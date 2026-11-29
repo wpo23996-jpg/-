@@ -162,7 +162,7 @@ func _circle_style(col: Color, border: Color) -> StyleBoxFlat:
 	sb.bg_color = col
 	sb.border_color = border
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(64)
+	sb.set_corner_radius_all(200)
 	sb.corner_detail = 16
 	sb.anti_aliasing = true
 	return sb
