@@ -3,7 +3,7 @@
 set -x
 GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview
-xvfb-run -a -s "-screen 0 720x1280x24" timeout 1200 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+xvfb-run -a -s "-screen 0 1280x720x24" timeout 1200 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
   --fixed-fps 30 --write-movie preview/raw.avi --quit-after 1100 -- --demo --out=res://preview > preview/log_render.txt 2>&1
 echo "exit $?" >> preview/log_render.txt
 if [ -s preview/raw.avi ]; then

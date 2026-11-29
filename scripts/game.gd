@@ -2,12 +2,22 @@ extends Node2D
 # Roguelike tower defense, level 1. Everything is drawn in _draw(); the HUD is
 # built from Control nodes in code. `-- --demo` plays itself for preview renders.
 
-const VW: float = 720.0
-const VH: float = 1280.0
+const VW: float = 1280.0
+const VH: float = 720.0
+const MW: float = 2400.0
+const MH: float = 1400.0
 const G: String = "res://assets/dl/game/"
 const ROAD: float = 40.0
-const WP: Array = [Vector2(150, 40), Vector2(150, 330), Vector2(560, 330), Vector2(560, 560), Vector2(190, 560), Vector2(190, 800), Vector2(540, 800), Vector2(540, 1062)]
-const SPOTS: Array = [Vector2(330, 215), Vector2(480, 215), Vector2(300, 445), Vector2(440, 445), Vector2(660, 440), Vector2(75, 680), Vector2(330, 680), Vector2(470, 680), Vector2(660, 690), Vector2(270, 930), Vector2(400, 930), Vector2(655, 930)]
+const PATHS: Array = [
+	[Vector2(-60, 260), Vector2(520, 260), Vector2(520, 560), Vector2(1000, 560), Vector2(1000, 300), Vector2(1500, 300), Vector2(1500, 700), Vector2(2215, 700)],
+	[Vector2(-60, 1150), Vector2(420, 1150), Vector2(420, 900), Vector2(900, 900), Vector2(900, 1180), Vector2(1500, 1180), Vector2(1500, 700), Vector2(2215, 700)],
+]
+const RIVER: Array = [Vector2(1840, -60), Vector2(1790, 220), Vector2(1830, 480), Vector2(1800, 700), Vector2(1760, 950), Vector2(1820, 1200), Vector2(1780, 1460)]
+const SPOTS: Array = [
+	Vector2(280, 150), Vector2(280, 390), Vector2(640, 410), Vector2(760, 680), Vector2(1120, 440), Vector2(1250, 190), Vector2(1250, 420), Vector2(1380, 520), Vector2(1620, 480),
+	Vector2(220, 1040), Vector2(220, 1265), Vector2(660, 790), Vector2(660, 1010), Vector2(1020, 1040), Vector2(1200, 1070), Vector2(1200, 1290), Vector2(1380, 940), Vector2(1620, 940),
+	Vector2(1960, 590), Vector2(1960, 810), Vector2(1650, 810),
+]
 
 const TOWERS: Dictionary = {
 	"fire": {"name": "烈焰塔", "note": "射速快 灼烧", "cost": 60, "dmg": 7.0, "rate": 0.34, "range": 175.0, "imgs": [12, 13, 14], "proj": 35},
@@ -17,11 +27,11 @@ const TOWERS: Dictionary = {
 }
 const ORDER: Array = ["fire", "rock", "chain", "spike"]
 const FOES: Dictionary = {
-	"grunt": {"mon": "A1", "hp": 30.0, "sp": 62.0, "h": 76.0, "pay": 6},
-	"runner": {"mon": "A4", "hp": 18.0, "sp": 112.0, "h": 62.0, "pay": 5},
-	"tank": {"mon": "A7", "hp": 115.0, "sp": 40.0, "h": 104.0, "pay": 14},
-	"swarm": {"mon": "A10", "hp": 10.0, "sp": 90.0, "h": 48.0, "pay": 2},
-	"boss": {"mon": "B10", "hp": 950.0, "sp": 30.0, "h": 170.0, "pay": 120},
+	"grunt": {"mon": "A1", "hp": 30.0, "sp": 78.0, "h": 76.0, "pay": 6},
+	"runner": {"mon": "A4", "hp": 18.0, "sp": 138.0, "h": 62.0, "pay": 5},
+	"tank": {"mon": "A7", "hp": 115.0, "sp": 52.0, "h": 104.0, "pay": 14},
+	"swarm": {"mon": "A10", "hp": 10.0, "sp": 112.0, "h": 48.0, "pay": 2},
+	"boss": {"mon": "B10", "hp": 1500.0, "sp": 38.0, "h": 170.0, "pay": 120},
 }
 const WAVES: Array = [
 	[["grunt", 8, 0.9]], [["grunt", 12, 0.7]], [["grunt", 6, 0.8], ["runner", 7, 0.5]], [["runner", 14, 0.4]],
@@ -37,11 +47,18 @@ const PERKS: Array = [
 	["工兵", "建造和升级花费 -15%", "cost"], ["拨款", "立刻获得 120 金币", "cash"], ["固门", "生命 +4", "life"],
 ]
 
-var cum: Array = [0.0]
-var total: float = 0.0
+var cums: Array = []
+var totals: Array = []
+var cam: Vector2 = Vector2(0, 340)
+var zoom: float = 0.62
+var touches: Dictionary = {}
+var press_pos: Vector2 = Vector2.ZERO
+var moved: float = 0.0
+var pinch0: float = 0.0
+var houses: Array = []
 var M: Dictionary = {}
-var gold: float = 180.0
-var lives: int = 15
+var gold: float = 260.0
+var lives: int = 20
 var wave: int = 0
 var state: String = "menu"
 var towers: Array = []
@@ -95,9 +112,12 @@ func _ready() -> void:
 			demo = true
 		elif a.begins_with("--out="):
 			out_dir = a.substr(6)
-	for i in range(1, WP.size()):
-		cum.append(cum[i - 1] + WP[i - 1].distance_to(WP[i]))
-	total = cum[cum.size() - 1]
+	for wp in PATHS:
+		var c: Array = [0.0]
+		for i in range(1, wp.size()):
+			c.append(c[i - 1] + wp[i - 1].distance_to(wp[i]))
+		cums.append(c)
+		totals.append(c[c.size() - 1])
 	font = SystemFont.new()
 	font.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", "sans-serif"])
 	font.font_weight = 600
@@ -141,67 +161,87 @@ func frames(mon: String, anim: String) -> Array:
 	return arr
 
 
-func pos_at(d: float) -> Vector2:
-	d = clampf(d, 0.0, total)
-	for i in range(1, WP.size()):
+func pos_at(pi: int, d: float) -> Vector2:
+	var wp: Array = PATHS[pi]
+	var cum: Array = cums[pi]
+	d = clampf(d, 0.0, totals[pi])
+	for i in range(1, wp.size()):
 		if d <= cum[i]:
-			return WP[i - 1].lerp(WP[i], (d - cum[i - 1]) / (cum[i] - cum[i - 1]))
-	return WP[WP.size() - 1]
+			return wp[i - 1].lerp(wp[i], (d - cum[i - 1]) / (cum[i] - cum[i - 1]))
+	return wp[wp.size() - 1]
 
 
-func dir_at(d: float) -> Vector2:
-	d = clampf(d, 0.0, total - 0.01)
-	for i in range(1, WP.size()):
+func dir_at(pi: int, d: float) -> Vector2:
+	var wp: Array = PATHS[pi]
+	var cum: Array = cums[pi]
+	d = clampf(d, 0.0, totals[pi] - 0.01)
+	for i in range(1, wp.size()):
 		if d <= cum[i]:
-			return (WP[i] - WP[i - 1]).normalized()
-	return Vector2.DOWN
+			return (wp[i] - wp[i - 1]).normalized()
+	return Vector2.RIGHT
 
 
-func path_dist(p: Vector2) -> float:
+func line_dist(pts: Array, p: Vector2) -> float:
 	var best: float = 1e9
-	for i in range(1, WP.size()):
-		var a: Vector2 = WP[i - 1]
-		var b: Vector2 = WP[i]
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1]
+		var b: Vector2 = pts[i]
 		var ab: Vector2 = b - a
 		var t: float = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 		best = minf(best, p.distance_to(a + ab * t))
 	return best
 
 
+func path_dist(p: Vector2) -> float:
+	return minf(line_dist(PATHS[0], p), line_dist(PATHS[1], p))
+
+
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261130
-	for i in 150:
-		blobs.append([Vector2(rng.randf_range(0, VW), rng.randf_range(0, 1100)), rng.randf_range(26, 90), rng.randf_range(-1.0, 1.0)])
-	for i in 260:
-		var p := Vector2(rng.randf_range(8, VW - 8), rng.randf_range(70, 1085))
-		if path_dist(p) > ROAD + 14:
+	for i in 520:
+		blobs.append([Vector2(rng.randf_range(0, MW), rng.randf_range(0, MH)), rng.randf_range(30, 110), rng.randf_range(-1.0, 1.0)])
+	for i in 1000:
+		var p := Vector2(rng.randf_range(8, MW - 8), rng.randf_range(8, MH - 8))
+		if path_dist(p) > ROAD + 14 and line_dist(RIVER, p) > 78:
 			tufts.append([p, rng.randf_range(0.7, 1.3), rng.randi_range(0, 9)])
-	for i in 110:
-		var d: float = rng.randf_range(0, total)
-		var n: Vector2 = dir_at(d).orthogonal()
-		pebbles.append([pos_at(d) + n * rng.randf_range(-ROAD + 9, ROAD - 9), rng.randf_range(2.5, 6.0), rng.randf_range(0.0, 1.0)])
+	for pi in 2:
+		for i in 190:
+			var d: float = rng.randf_range(0, totals[pi])
+			var n: Vector2 = dir_at(pi, d).orthogonal()
+			var pp: Vector2 = pos_at(pi, d) + n * rng.randf_range(-ROAD + 9, ROAD - 9)
+			if line_dist(RIVER, pp) > 70:
+				pebbles.append([pp, rng.randf_range(2.5, 6.0), rng.randf_range(0.0, 1.0)])
+	# a small village near the gate
+	for h in [Vector2(2040, 420), Vector2(2170, 360), Vector2(2290, 440), Vector2(2060, 990), Vector2(2200, 1050), Vector2(2310, 960), Vector2(2130, 250), Vector2(2260, 1190)]:
+		houses.append([h, rng.randf_range(0.9, 1.2), rng.randi_range(0, 2)])
 	var tries: int = 0
-	while bushes.size() < 30 and tries < 900:
+	while bushes.size() < 150 and tries < 6000:
 		tries += 1
-		var q := Vector2(rng.randf_range(20, VW - 20), rng.randf_range(90, 1075))
-		if path_dist(q) < ROAD + 42:
+		var q := Vector2(rng.randf_range(20, MW - 20), rng.randf_range(30, MH - 10))
+		if path_dist(q) < ROAD + 46 or line_dist(RIVER, q) < 104:
+			continue
+		if q.x > 2180 and absf(q.y - 700) < 230:
 			continue
 		var ok: bool = true
-		for s in SPOTS:
-			if q.distance_to(s) < 82:
+		for sp in SPOTS:
+			if q.distance_to(sp) < 86:
+				ok = false
+		for hh in houses:
+			if q.distance_to(hh[0]) < 96:
 				ok = false
 		for b in bushes:
-			if q.distance_to(b[0]) < 58:
+			if q.distance_to(b[0]) < 60:
 				ok = false
 		if ok:
-			bushes.append([q, rng.randf_range(0.8, 1.35), rng.randi_range(0, 3)])
+			bushes.append([q, rng.randf_range(0.8, 1.4), rng.randi_range(0, 4)])
+	bushes.sort_custom(func(a, b): return a[0].y < b[0].y)
 
 
 func _reset() -> void:
 	M = {"fire_rate": 1.0, "burn": 1.0, "rock_range": 1.0, "splash": 1.0, "slow": 0.0, "slow_t": 0.0, "shatter": 0.0, "spike_dmg": 1.0, "spike_rate": 1.0, "crit": 0.0, "gold": 1.0, "cost": 1.0}
-	gold = 180.0
-	lives = 15
+	gold = 260.0
+	lives = 20
 	wave = 0
 	state = "build"
 	towers.clear()
@@ -309,8 +349,8 @@ func _build_ui() -> void:
 
 	var top := PanelContainer.new()
 	top.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 18))
-	top.position = Vector2(12, 10)
-	top.size = Vector2(696, 60)
+	top.position = Vector2(16, 12)
+	top.size = Vector2(620, 60)
 	root.add_child(top)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 22)
@@ -322,31 +362,28 @@ func _build_ui() -> void:
 	hb.add_child(lbl_wave)
 	hb.add_child(lbl_life)
 	hb.add_child(lbl_gold)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(sp)
 	btn_speed = mk_button("×1", "card")
 	btn_speed.custom_minimum_size = Vector2(76, 0)
 	btn_speed.pressed.connect(_on_speed)
 	hb.add_child(btn_speed)
 
-	var bottom := Panel.new()
-	bottom.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 0, 5))
-	bottom.position = Vector2(-6, 1096)
-	bottom.size = Vector2(VW + 12, 196)
-	root.add_child(bottom)
-	hint = mk_label("点一块石台来建塔", 22, Color("e6d3ad"))
-	hint.position = Vector2(30, 1112)
+	hint = mk_label("点一块石台来建塔", 22, Color("fff6dc"))
+	hint.position = Vector2(0, 548)
+	hint.size = Vector2(VW, 36)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_color_override("font_outline_color", Color("2b1a0e"))
+	hint.add_theme_constant_override("outline_size", 8)
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint)
 	btn_next = mk_button("开始第 1 波", "gold")
-	btn_next.position = Vector2(200, 1160)
+	btn_next.position = Vector2(480, 612)
 	btn_next.size = Vector2(320, 78)
 	btn_next.add_theme_font_size_override("font_size", 30)
 	btn_next.pressed.connect(start_wave)
 	root.add_child(btn_next)
 
 	build_box = HBoxContainer.new()
-	build_box.position = Vector2(14, 1150)
+	build_box.position = Vector2(295, 590)
 	build_box.size = Vector2(692, 112)
 	build_box.add_theme_constant_override("separation", 10)
 	root.add_child(build_box)
@@ -365,7 +402,7 @@ func _build_ui() -> void:
 		build_btns.append(b)
 
 	act_box = HBoxContainer.new()
-	act_box.position = Vector2(60, 1160)
+	act_box.position = Vector2(340, 612)
 	act_box.size = Vector2(600, 78)
 	act_box.add_theme_constant_override("separation", 20)
 	root.add_child(act_box)
@@ -389,7 +426,7 @@ func _build_ui() -> void:
 	ps.content_margin_top = 28
 	ps.content_margin_bottom = 30
 	pc.add_theme_stylebox_override("panel", ps)
-	pc.position = Vector2(70, 360)
+	pc.position = Vector2(350, 90)
 	pc.size = Vector2(580, 0)
 	modal.add_child(pc)
 	modal_box = VBoxContainer.new()
@@ -472,7 +509,7 @@ func _show_end(win: bool) -> void:
 	state = "over"
 	_clear_modal()
 	if win:
-		var st: int = 3 if lives >= 12 else (2 if lives >= 6 else 1)
+		var st: int = 3 if lives >= 16 else (2 if lives >= 8 else 1)
 		_modal_title("胜利", "★".repeat(st) + "☆".repeat(3 - st) + "\n剩余生命 %d" % lives)
 	else:
 		_modal_title("防线失守", "撑到了第 %d 波" % wave)
@@ -563,20 +600,71 @@ func _on_sell() -> void:
 	_refresh()
 
 
+func to_world(p: Vector2) -> Vector2:
+	return p / zoom + cam
+
+
+func clamp_cam() -> void:
+	zoom = clampf(zoom, maxf(VW / MW, VH / MH), 1.25)
+	cam.x = clampf(cam.x, 0.0, maxf(0.0, MW - VW / zoom))
+	cam.y = clampf(cam.y, 0.0, maxf(0.0, MH - VH / zoom))
+	position = -cam * zoom
+	scale = Vector2(zoom, zoom)
+
+
+func zoom_at(screen: Vector2, z: float) -> void:
+	var w: Vector2 = to_world(screen)
+	zoom = clampf(z, maxf(VW / MW, VH / MH), 1.25)
+	cam = w - screen / zoom
+	clamp_cam()
+
+
+func tap(p: Vector2) -> void:
+	var w: Vector2 = to_world(p)
+	var best: int = -1
+	var bd: float = 70.0
+	for i in SPOTS.size():
+		var d: float = w.distance_to(SPOTS[i] + Vector2(0, -22))
+		if d < bd:
+			bd = d
+			best = i
+	sel = best
+	_refresh()
+
+
 func _unhandled_input(ev: InputEvent) -> void:
-	if demo or state == "over" or modal.visible:
+	if demo or modal.visible:
 		return
-	if ev is InputEventScreenTouch and ev.pressed:
-		var p: Vector2 = ev.position
-		var best: int = -1
-		var bd: float = 62.0
-		for i in SPOTS.size():
-			var d: float = p.distance_to(SPOTS[i] + Vector2(0, -22))
-			if d < bd:
-				bd = d
-				best = i
-		sel = best
-		_refresh()
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			touches[ev.index] = ev.position
+			if touches.size() == 1:
+				press_pos = ev.position
+				moved = 0.0
+			elif touches.size() == 2:
+				var ks: Array = touches.keys()
+				pinch0 = touches[ks[0]].distance_to(touches[ks[1]]) / zoom
+				moved = 999.0
+		else:
+			touches.erase(ev.index)
+			if touches.is_empty() and moved < 14.0 and state != "over":
+				tap(ev.position)
+	elif ev is InputEventScreenDrag:
+		touches[ev.index] = ev.position
+		if touches.size() == 1:
+			moved += ev.relative.length()
+			if moved >= 14.0:
+				cam -= ev.relative / zoom
+				clamp_cam()
+		elif touches.size() >= 2 and pinch0 > 0.0:
+			var k2: Array = touches.keys()
+			var mid: Vector2 = (touches[k2[0]] + touches[k2[1]]) * 0.5
+			zoom_at(mid, touches[k2[0]].distance_to(touches[k2[1]]) / pinch0)
+	elif ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_at(ev.position, zoom * 1.1)
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_at(ev.position, zoom / 1.1)
 
 
 # ---------- battle ----------
@@ -588,10 +676,12 @@ func start_wave() -> void:
 	queue.clear()
 	var t: float = 0.4
 	var sc: float = 1.0 + 0.24 * (wave - 1)
+	var lane: int = (wave - 1) % 2
 	for g in WAVES[wave - 1]:
-		for i in g[1]:
-			queue.append([t, g[0], sc])
-			t += g[2]
+		var n: int = int(ceil(g[1] * 1.5))
+		for i in n:
+			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
+			t += g[2] * 0.72
 		t += 0.8
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
@@ -629,7 +719,7 @@ func target_in(c: Vector2, rng: float):
 	for e in foes:
 		if e["dead"]:
 			continue
-		if e["pos"].distance_to(c) <= rng and (best == null or e["d"] > best["d"]):
+		if e["pos"].distance_to(c) <= rng and (best == null or totals[e["pi"]] - e["d"] < totals[best["pi"]] - best["d"]):
 			best = e
 	return best
 
@@ -641,7 +731,7 @@ func step(dt: float) -> void:
 		while queue.size() > 0 and queue[0][0] <= spawn_t:
 			var q: Array = queue.pop_front()
 			var f: Dictionary = FOES[q[1]]
-			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pos": WP[0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0})
+			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": PATHS[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0})
 	var i: int = foes.size() - 1
 	while i >= 0:
 		var e: Dictionary = foes[i]
@@ -660,11 +750,11 @@ func step(dt: float) -> void:
 			hurt(e, 4.0 * M["burn"] * dt)
 		e["hit"] = maxf(0.0, e["hit"] - dt)
 		e["d"] += sp * dt
-		e["pos"] = pos_at(e["d"])
-		var dr: Vector2 = dir_at(e["d"])
+		e["pos"] = pos_at(e["pi"], e["d"])
+		var dr: Vector2 = dir_at(e["pi"], e["d"])
 		if absf(dr.x) > 0.5:
 			e["face"] = signf(dr.x)
-		if e["d"] >= total and not e["dead"]:
+		if e["d"] >= totals[e["pi"]] and not e["dead"]:
 			foes.remove_at(i)
 			lives -= 10 if e["k"] == "boss" else 1
 			shake = maxf(shake, 0.25)
@@ -689,7 +779,7 @@ func step(dt: float) -> void:
 		if t["k"] == "fire":
 			shots.append({"kind": "fire", "p": top, "tg": tg, "dmg": s["dmg"]})
 		else:
-			var lead: Vector2 = pos_at(tg["d"] + FOES[tg["k"]]["sp"] * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * 0.45)
+			var lead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * 0.45)
 			var dist: float = top.distance_to(lead)
 			shots.append({"kind": "lob", "k": t["k"], "from": top, "to": lead, "p": 0.0, "dur": clampf(dist / 430.0, 0.3, 0.6), "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
 	i = shots.size() - 1
@@ -787,7 +877,7 @@ func _demo(dt: float) -> void:
 		return
 	if demo_t > 0.25:
 		demo_t = 0.0
-		var prio: Array = [2, 3, 6, 7, 0, 10, 4, 1, 9, 5, 11, 8]
+		var prio: Array = [7, 16, 8, 17, 20, 18, 3, 12, 4, 13, 2, 11, 19, 6, 14, 1, 9, 5, 15, 0, 10]
 		for s in prio:
 			if tower_at(s) == null:
 				var k: String = ORDER[ai_i % ORDER.size()]
@@ -800,7 +890,7 @@ func _demo(dt: float) -> void:
 					upgrade(t)
 					break
 		_refresh()
-	if state == "build" and (towers.size() >= 3 or gold < 60):
+	if state == "build" and (towers.size() >= 4 or gold < 60):
 		start_wave()
 
 
@@ -813,9 +903,24 @@ func _process(dt: float) -> void:
 			step(dt)
 	else:
 		time += dt
+	if demo:
+		# scripted camera: overview, then a slow push-in on the junction, then follow the gate road
+		var ft: float = frame / 30.0
+		if ft < 6.0:
+			zoom = maxf(VW / MW, VH / MH)
+			cam = Vector2(0, 0)
+		elif ft < 20.0:
+			var k: float = smoothstep(6.0, 12.0, ft)
+			zoom = lerpf(maxf(VW / MW, VH / MH), 0.95, k)
+			cam = Vector2(0, 0).lerp(Vector2(1500, 700) - Vector2(VW, VH) * 0.5 / 0.95, k)
+		else:
+			var k3: float = smoothstep(20.0, 27.0, ft)
+			zoom = lerpf(0.95, 0.7, k3)
+			cam = (Vector2(1500, 700) - Vector2(VW, VH) * 0.5 / 0.95).lerp(Vector2(560, 300), k3)
+	clamp_cam()
 	queue_redraw()
 	if demo:
-		var mark: int = [150, 420, 700].find(frame)
+		var mark: int = [150, 480, 760].find(frame)
 		if mark >= 0:
 			_save("shot_%d.png" % (mark + 1))
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
@@ -835,10 +940,73 @@ func ell(p: Vector2, rx: float, ry: float, col: Color) -> void:
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
+func strip(pts: Array, width: float, col: Color) -> void:
+	draw_polyline(PackedVector2Array(pts), col, width, true)
+	for i in range(1, pts.size() - 1):
+		draw_circle(pts[i], width * 0.5, col)
+
+
 func road(width: float, col: Color) -> void:
-	draw_polyline(PackedVector2Array(WP), col, width, true)
-	for i in range(1, WP.size() - 1):
-		draw_circle(WP[i], width * 0.5, col)
+	for wp in PATHS:
+		strip(wp, width, col)
+
+
+func house(q: Vector2, z: float, kind: int) -> void:
+	var ink := Color("2b1a0e")
+	var wall: Color = [Color("f1e3c2"), Color("e8d2a6"), Color("f4ead6")][kind]
+	var roof: Color = [Color("c9553c"), Color("3f7fb8"), Color("8a5a36")][kind]
+	ell(q + Vector2(6, 6) * z, 62 * z, 16 * z, Color(0, 0, 0, 0.2))
+	draw_rect(Rect2(q.x - 46 * z, q.y - 58 * z, 92 * z, 62 * z), ink)
+	draw_rect(Rect2(q.x - 41 * z, q.y - 53 * z, 82 * z, 52 * z), wall)
+	draw_rect(Rect2(q.x - 41 * z, q.y - 14 * z, 82 * z, 13 * z), wall.darkened(0.12))
+	draw_colored_polygon(PackedVector2Array([q + Vector2(-58, -52) * z, q + Vector2(0, -108) * z, q + Vector2(58, -52) * z]), ink)
+	draw_colored_polygon(PackedVector2Array([q + Vector2(-48, -56) * z, q + Vector2(0, -100) * z, q + Vector2(48, -56) * z]), roof)
+	draw_colored_polygon(PackedVector2Array([q + Vector2(-48, -56) * z, q + Vector2(0, -100) * z, q + Vector2(0, -56) * z]), roof.lightened(0.14))
+	draw_rect(Rect2(q.x - 10 * z, q.y - 34 * z, 20 * z, 34 * z), ink)
+	draw_rect(Rect2(q.x - 6 * z, q.y - 30 * z, 12 * z, 29 * z), Color("7a4f2a"))
+	for wx in [-30.0, 22.0]:
+		draw_rect(Rect2(q.x + (wx - 2) * z, q.y - 44 * z, 16 * z, 16 * z), ink)
+		draw_rect(Rect2(q.x + (wx + 1) * z, q.y - 41 * z, 10 * z, 10 * z), Color("a9dcf2"))
+	draw_rect(Rect2(q.x + 22 * z, q.y - 104 * z, 16 * z, 30 * z), ink)
+	draw_rect(Rect2(q.x + 25 * z, q.y - 101 * z, 10 * z, 26 * z), Color("9a8f86"))
+
+
+func castle(gp: Vector2) -> void:
+	var ink := Color("2b1a0e")
+	var st := Color("a9aeb5")
+	var st2 := Color("8d9299")
+	ell(gp + Vector2(100, 150), 150, 34, Color(0, 0, 0, 0.22))
+	# wall
+	draw_rect(Rect2(gp.x - 6, gp.y - 170, 62, 340), ink)
+	draw_rect(Rect2(gp.x, gp.y - 164, 50, 328), st)
+	for j in 9:
+		draw_line(Vector2(gp.x, gp.y - 130 + j * 36), Vector2(gp.x + 50, gp.y - 130 + j * 36), st2, 3.0)
+	# gate house
+	draw_rect(Rect2(gp.x - 28, gp.y - 96, 150, 176), ink)
+	draw_rect(Rect2(gp.x - 22, gp.y - 90, 138, 164), st)
+	for gx in 4:
+		draw_rect(Rect2(gp.x - 28 + gx * 40, gp.y - 122, 30, 30), ink)
+		draw_rect(Rect2(gp.x - 23 + gx * 40, gp.y - 117, 20, 26), st)
+	draw_rect(Rect2(gp.x - 26, gp.y - 46, 62, 92), ink)
+	draw_rect(Rect2(gp.x - 20, gp.y - 40, 50, 86), Color("5b3a21"))
+	draw_circle(Vector2(gp.x + 5, gp.y - 40), 31, ink)
+	draw_circle(Vector2(gp.x + 5, gp.y - 40), 25, Color("5b3a21"))
+	for k in 3:
+		draw_line(Vector2(gp.x - 10 + k * 15, gp.y - 60), Vector2(gp.x - 10 + k * 15, gp.y + 44), Color("3a2414"), 3.0)
+	# towers with roofs and flags
+	for ty in [-190.0, 190.0]:
+		var c: Vector2 = Vector2(gp.x + 26, gp.y + ty)
+		draw_rect(Rect2(c.x - 46, c.y - 70, 92, 130), ink)
+		draw_rect(Rect2(c.x - 40, c.y - 64, 80, 118), st)
+		draw_rect(Rect2(c.x - 40, c.y + 20, 80, 34), st2)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-58, -64), c + Vector2(0, -150), c + Vector2(58, -64)]), ink)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-48, -68), c + Vector2(0, -140), c + Vector2(48, -68)]), Color("c9553c"))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-48, -68), c + Vector2(0, -140), c + Vector2(0, -68)]), Color("de6a4c"))
+		draw_line(c + Vector2(0, -140), c + Vector2(0, -186), ink, 5.0)
+		var wv: float = sin(time * 4.0 + ty) * 5.0
+		draw_colored_polygon(PackedVector2Array([c + Vector2(2, -186), c + Vector2(40, -176 + wv), c + Vector2(2, -164)]), Color("ffd76a"))
+		draw_rect(Rect2(c.x - 9, c.y - 30, 18, 30), ink)
+		draw_rect(Rect2(c.x - 5, c.y - 26, 10, 22), Color("3a2414"))
 
 
 func sprite(t, foot: Vector2, h: float, flip: bool = false, mod: Color = Color.WHITE) -> void:
@@ -867,13 +1035,29 @@ func _draw() -> void:
 	_off = off
 	draw_set_transform(off, 0.0, Vector2.ONE)
 	var ink := Color("2b1a0e")
-	draw_rect(Rect2(-20, -20, VW + 40, VH + 40), Color("7cb24a"))
+	draw_rect(Rect2(-40, -40, MW + 80, MH + 80), Color("7cb24a"))
 	for b in blobs:
 		var c: Color = Color("86bd50") if b[2] > 0.0 else Color("6fa441")
 		c.a = 0.55
 		draw_set_transform(off + b[0], 0.0, Vector2(1.0, 0.6))
 		draw_circle(Vector2.ZERO, b[1], c)
 	draw_set_transform(off, 0.0, Vector2.ONE)
+	# wheat fields by the village
+	for fr in [Rect2(1920, 120, 190, 150), Rect2(2000, 1150, 210, 150)]:
+		draw_rect(fr.grow(5), ink)
+		draw_rect(fr, Color("e8c65a"))
+		for j in int(fr.size.y / 18):
+			draw_line(fr.position + Vector2(6, 12 + j * 18), fr.position + Vector2(fr.size.x - 6, 12 + j * 18), Color("c9a23e"), 4.0)
+	# river
+	strip(RIVER, 150.0, ink)
+	strip(RIVER, 138.0, Color("d9c68a"))
+	strip(RIVER, 116.0, Color("3f9ad6"))
+	strip(RIVER, 84.0, Color("57b3ea"))
+	for i in 26:
+		var ry: float = fposmod(i * 61.0 + time * 26.0, MH + 120.0) - 60.0
+		var seg: int = clampi(int(ry / 240.0), 0, RIVER.size() - 2)
+		var rx: float = lerpf(RIVER[seg].x, RIVER[seg + 1].x, clampf((ry - RIVER[seg].y) / (RIVER[seg + 1].y - RIVER[seg].y), 0.0, 1.0)) + sin(i * 2.4) * 34.0
+		draw_line(Vector2(rx - 12, ry), Vector2(rx + 12, ry), Color(1, 1, 1, 0.5), 3.0)
 	for t in tufts:
 		var p: Vector2 = t[0]
 		var s: float = t[1]
@@ -883,6 +1067,9 @@ func _draw() -> void:
 		elif t[2] == 1:
 			draw_circle(p, 4.5 * s, Color("f6c1d8"))
 			draw_circle(p, 2.0 * s, Color("d96a9a"))
+		elif t[2] == 2:
+			draw_circle(p + Vector2(0, 2), 8.0 * s, ink)
+			draw_circle(p, 6.5 * s, Color("a7adb5"))
 		else:
 			var g := Color("4f8a34")
 			draw_line(p, p + Vector2(-4, -9) * s, g, 2.5)
@@ -894,14 +1081,21 @@ func _draw() -> void:
 	road(ROAD * 2.0 - 12.0, Color("d9b074"))
 	for pb in pebbles:
 		draw_circle(pb[0], pb[1], Color("c29a62") if pb[2] > 0.5 else Color("e6c58d"))
-	# gate
-	var gp: Vector2 = WP[WP.size() - 1]
-	draw_rect(Rect2(gp.x - 78, gp.y - 6, 156, 44), ink)
-	draw_rect(Rect2(gp.x - 72, gp.y, 144, 36), Color("8d9299"))
-	for gx in 4:
-		draw_rect(Rect2(gp.x - 72 + gx * 40, gp.y - 16, 24, 18), ink)
-		draw_rect(Rect2(gp.x - 68 + gx * 40, gp.y - 12, 16, 14), Color("a9aeb5"))
-	draw_rect(Rect2(gp.x - 26, gp.y + 4, 52, 32), Color("5b3a21"))
+	# bridge over the river
+	draw_rect(Rect2(1708, 700 - ROAD - 16, 184, ROAD * 2 + 32), ink)
+	draw_rect(Rect2(1714, 700 - ROAD - 10, 172, ROAD * 2 + 20), Color("a8733f"))
+	for bx in 9:
+		draw_line(Vector2(1724 + bx * 19, 700 - ROAD - 10), Vector2(1724 + bx * 19, 700 + ROAD + 10), Color("7a4f2a"), 3.0)
+	for by in [700 - ROAD - 13, 700 + ROAD + 13]:
+		draw_line(Vector2(1704, by), Vector2(1896, by), ink, 12.0)
+		draw_line(Vector2(1708, by), Vector2(1892, by), Color("c98f52"), 6.0)
+	# boulders from the art pack as scenery
+	for rk in [[Vector2(120, 700), 50, 90.0], [Vector2(1130, 760), 45, 96.0], [Vector2(700, 150), 50, 70.0], [Vector2(1560, 1330), 45, 100.0], [Vector2(60, 60), 50, 110.0], [Vector2(1650, 120), 45, 90.0]]:
+		ell(rk[0] + Vector2(0, rk[2] * 0.36), rk[2] * 0.5, rk[2] * 0.14, Color(0, 0, 0, 0.2))
+		centered(tw(rk[1]), rk[0], rk[2])
+	for hs in houses:
+		house(hs[0], hs[1], hs[2])
+	castle(PATHS[0][PATHS[0].size() - 1])
 	# bushes
 	for bu in bushes:
 		var q: Vector2 = bu[0]
