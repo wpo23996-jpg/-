@@ -32,6 +32,8 @@ const FOES: Dictionary = {
 	"mage": {"mon": "B2", "hp": 80.0, "sp": 60.0, "h": 106.0, "pay": 14},
 	"tank": {"mon": "A7", "hp": 135.0, "sp": 50.0, "h": 108.0, "pay": 15},
 	"golem": {"mon": "A2", "hp": 270.0, "sp": 40.0, "h": 126.0, "pay": 28},
+	"zombie": {"mon": "Z1", "hp": 170.0, "sp": 44.0, "h": 98.0, "pay": 12},
+	"ghoul": {"mon": "Z2", "hp": 120.0, "sp": 70.0, "h": 94.0, "pay": 11},
 	"boss": {"mon": "B10", "hp": 1600.0, "sp": 38.0, "h": 176.0, "pay": 120},
 }
 const WAVES: Array = [
@@ -40,10 +42,10 @@ const WAVES: Array = [
 	[["runner", 12, 0.35], ["grunt", 12, 0.5]],
 	[["knight", 7, 0.9], ["goblin", 16, 0.3]],
 	[["orc", 7, 0.9], ["grunt", 14, 0.45], ["mage", 2, 1.5]],
-	[["swarm", 34, 0.16], ["runner", 14, 0.3]],
+	[["swarm", 34, 0.16], ["runner", 14, 0.3], ["zombie", 6, 1.2]],
 	[["tank", 7, 1.0], ["knight", 9, 0.7], ["mage", 3, 1.2]],
-	[["golem", 2, 2.5], ["orc", 9, 0.7], ["swarm", 24, 0.16]],
-	[["tank", 9, 0.8], ["runner", 18, 0.28], ["mage", 4, 1.0], ["knight", 9, 0.6]],
+	[["golem", 2, 2.5], ["orc", 9, 0.7], ["swarm", 24, 0.16], ["ghoul", 10, 0.6]],
+	[["tank", 9, 0.8], ["runner", 18, 0.28], ["mage", 4, 1.0], ["knight", 9, 0.6], ["zombie", 10, 0.9]],
 	[["golem", 3, 2.0], ["grunt", 18, 0.35], ["boss", 1, 1.0], ["swarm", 28, 0.16]],
 ]
 const PERKS: Array = [
@@ -78,6 +80,8 @@ var aiming: bool = false
 var aim_moved: bool = false
 var aim_pos: Vector2 = Vector2.ZERO
 var btn_cannon: Button
+var hero: Dictionary = {}
+var hero_sel: bool = false
 var decals: Array = []
 var flash_t: float = 0.0
 var banner_t: float = 0.0
@@ -377,6 +381,8 @@ func _reset() -> void:
 	sel = -1
 	cannon_cd = 0.0
 	aiming = false
+	hero = {"pos": Vector2(1690, 630), "to": Vector2(1690, 630), "cd": 0.0, "atk": 0.0, "face": -1.0, "walk": false}
+	hero_sel = false
 	_refresh()
 
 
@@ -709,6 +715,8 @@ func _refresh() -> void:
 		hint.text = "第 %d 波进行中，点石台可以继续建塔" % wave
 	else:
 		hint.text = "点一块石台来建塔"
+	if hero_sel:
+		hint.text = "点地图上任意位置，英雄会走过去"
 	if aiming:
 		hint.text = "拖到敌人堆里，松手发射"
 
@@ -842,6 +850,11 @@ func zoom_at(screen: Vector2, z: float) -> void:
 
 func tap(p: Vector2) -> void:
 	var w: Vector2 = to_world(p)
+	if w.distance_to(hero["pos"] + Vector2(0, -44)) < 62.0:
+		hero_sel = not hero_sel
+		sel = -1
+		_refresh()
+		return
 	var best: int = -1
 	var bd: float = 70.0
 	for i in spots.size():
@@ -849,6 +862,13 @@ func tap(p: Vector2) -> void:
 		if d < bd:
 			bd = d
 			best = i
+	if best < 0 and hero_sel:
+		hero["to"] = Vector2(clampf(w.x, 40, MW - 40), clampf(w.y, 60, MH - 30))
+		hero_sel = false
+		fx.append({"kind": "ring", "p": hero["to"], "t": 0.0, "life": 0.4, "r": 40.0, "col": Color("8dff8a")})
+		_refresh()
+		return
+	hero_sel = false
 	sel = best
 	_refresh()
 
@@ -1016,6 +1036,23 @@ func step(dt: float) -> void:
 				_show_end(false)
 				return
 		i -= 1
+	hero["cd"] -= dt
+	hero["atk"] = maxf(0.0, hero["atk"] - dt)
+	var hv: Vector2 = hero["to"] - hero["pos"]
+	hero["walk"] = hv.length() > 5.0
+	if hero["walk"]:
+		hero["pos"] += hv.normalized() * minf(hv.length(), 165.0 * dt)
+		if absf(hv.x) > 2.0:
+			hero["face"] = signf(hv.x)
+	else:
+		var ht: Variant = target_in(hero["pos"], 225.0)
+		if ht != null:
+			if absf(ht["pos"].x - hero["pos"].x) > 4.0:
+				hero["face"] = signf(ht["pos"].x - hero["pos"].x)
+			if hero["cd"] <= 0.0:
+				hero["cd"] = 0.7
+				hero["atk"] = 0.32
+				shots.append({"kind": "arrow", "p": hero["pos"] + Vector2(hero["face"] * 18.0, -58), "tg": ht, "dmg": 14.0 + wave * 1.8})
 	for t in towers:
 		var s: Dictionary = stat(t)
 		t["cd"] -= dt
@@ -1045,7 +1082,7 @@ func step(dt: float) -> void:
 	i = shots.size() - 1
 	while i >= 0:
 		var b: Dictionary = shots[i]
-		if b["kind"] == "fire":
+		if b["kind"] == "fire" or b["kind"] == "arrow":
 			var tgt: Dictionary = b["tg"]
 			if tgt["dead"]:
 				shots.remove_at(i)
@@ -1053,12 +1090,19 @@ func step(dt: float) -> void:
 				var aim: Vector2 = tgt["pos"] + Vector2(0, -FOES[tgt["k"]]["h"] * 0.45)
 				var dv: Vector2 = aim - b["p"]
 				var st: float = 640.0 * dt
-				fx.append({"kind": "dot", "p": b["p"] + Vector2(randf_range(-3, 3), randf_range(-3, 3)), "v": Vector2.ZERO, "t": 0.0, "life": 0.22, "col": Color("ff9a2a"), "r": 6.0})
+				b["dir"] = dv.normalized()
+				if b["kind"] == "arrow":
+					st = 900.0 * dt
+				else:
+					fx.append({"kind": "dot", "p": b["p"] + Vector2(randf_range(-3, 3), randf_range(-3, 3)), "v": Vector2.ZERO, "t": 0.0, "life": 0.22, "col": Color("ff9a2a"), "r": 6.0})
 				if dv.length() <= st + 6.0:
-					hurt(tgt, b["dmg"], true)
-					tgt["burn_t"] = 2.0
-					puff(aim, Color("ffb347"), 6)
-					fx.append({"kind": "ring", "p": aim, "t": 0.0, "life": 0.2, "r": 22.0, "col": Color("ffd98a")})
+					hurt(tgt, b["dmg"], true, 3.0 if b["kind"] == "arrow" else 0.0)
+					if b["kind"] == "fire":
+						tgt["burn_t"] = 2.0
+						puff(aim, Color("ffb347"), 6)
+						fx.append({"kind": "ring", "p": aim, "t": 0.0, "life": 0.2, "r": 22.0, "col": Color("ffd98a")})
+					else:
+						puff(aim, Color("ffffff"), 4)
 					shots.remove_at(i)
 				else:
 					b["p"] += dv.normalized() * st
@@ -1186,6 +1230,13 @@ func _demo(dt: float) -> void:
 					upgrade(t)
 					break
 		_refresh()
+	if state == "wave" and frame % 150 == 0:
+		var hl: Variant = null
+		for e in foes:
+			if not e["dead"] and e["d"] > 400.0 and (hl == null or totals[e["pi"]] - e["d"] < totals[hl["pi"]] - hl["d"]):
+				hl = e
+		if hl != null:
+			hero["to"] = pos_at(hl["pi"], hl["d"] + 260.0) + Vector2(70, 80)
 	if state == "wave" and cannon_cd <= 0.0:
 		var lead: Variant = null
 		for e in foes:
@@ -1536,10 +1587,13 @@ func _draw() -> void:
 		items.append([spots[t2["spot"]].y + 6.0, 0, t2])
 	for e in foes:
 		items.append([e["pos"].y, 1, e])
+	items.append([hero["pos"].y, 2, hero])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		if it[1] == 0:
 			_draw_tower(it[2])
+		elif it[1] == 2:
+			_draw_hero()
 		else:
 			_draw_foe(it[2])
 	# projectiles
@@ -1547,6 +1601,11 @@ func _draw() -> void:
 		if b2["kind"] == "fire":
 			draw_circle(b2["p"], 9.0, Color("ff7a1a"))
 			draw_circle(b2["p"], 5.0, Color("ffe08a"))
+		elif b2["kind"] == "arrow":
+			var ad: Vector2 = b2.get("dir", Vector2.LEFT)
+			draw_line(b2["p"] - ad * 26.0, b2["p"], Color("2b1a0e"), 7.0)
+			draw_line(b2["p"] - ad * 24.0, b2["p"], Color("e9dcc0"), 3.5)
+			draw_circle(b2["p"], 4.5, Color("c9ced6"))
 		elif b2["kind"] == "cannon":
 			var cq: float = clampf(b2["p"], 0.0, 1.0)
 			var cg: Vector2 = b2["from"].lerp(b2["to"], cq)
@@ -1700,3 +1759,44 @@ func _draw_foe(e: Dictionary) -> void:
 		draw_rect(Rect2(p.x - w * 0.5 - 2, y - 2, w + 4, 11), Color("2b1a0e"))
 		var r: float = clampf(e["hp"] / e["max"], 0.0, 1.0)
 		draw_rect(Rect2(p.x - w * 0.5, y, w * r, 7), Color("7ed957") if r > 0.4 else Color("f0624a"))
+
+
+func _draw_hero() -> void:
+	var p: Vector2 = hero["pos"]
+	var h: float = 104.0
+	if hero_sel:
+		draw_set_transform(_off + p + Vector2(0, 10), 0.0, Vector2(1.0, 0.5))
+		draw_arc(Vector2.ZERO, 54.0 + 4.0 * sin(time * 6.0), 0.0, TAU, 48, Color("8dff8a"), 6.0, true)
+		draw_set_transform(_off, 0.0, Vector2.ONE)
+	ell(p + Vector2(0, 10), 36, 12, Color(0, 0, 0, 0.28))
+	var fr: Array = frames_h("idle")
+	var idx: int = int(time * 12.0)
+	if hero["walk"] and frames_h("walk").size() > 0:
+		fr = frames_h("walk")
+		idx = int(time * 16.0)
+	elif hero["atk"] > 0.0 and frames_h("attack").size() > 0:
+		fr = frames_h("attack")
+		idx = int((1.0 - hero["atk"] / 0.32) * fr.size())
+	if fr.size() > 0:
+		sprite(fr[clampi(idx % fr.size() if hero["atk"] <= 0.0 or hero["walk"] else idx, 0, fr.size() - 1)], p + Vector2(0, 14), h, hero["face"] < 0.0)
+	else:
+		draw_circle(p + Vector2(0, -44), 30.0, Color("2b1a0e"))
+		draw_circle(p + Vector2(0, -44), 26.0, Color("57b36a"))
+	# marker so the hero is easy to find in a crowd
+	var my: float = p.y - h - 14.0 + sin(time * 4.0) * 3.0
+	draw_colored_polygon(PackedVector2Array([Vector2(p.x - 13, my - 13), Vector2(p.x + 13, my - 13), Vector2(p.x, my + 5)]), Color("2b1a0e"))
+	draw_colored_polygon(PackedVector2Array([Vector2(p.x - 8, my - 10), Vector2(p.x + 8, my - 10), Vector2(p.x, my + 1)]), Color("ffd76a"))
+
+
+func frames_h(anim: String) -> Array:
+	var key: String = "hero" + anim
+	if _fc.has(key):
+		return _fc[key]
+	var arr: Array = []
+	for i in 40:
+		var t = tx("hero/E1/%s_%d.png" % [anim, i])
+		if t == null:
+			break
+		arr.append(t)
+	_fc[key] = arr
+	return arr
