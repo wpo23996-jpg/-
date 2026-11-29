@@ -187,7 +187,7 @@ def main():
         plants = sorted(a for a, m in mods.items() if any(k in words(m, a) for k in ("tree", "shrub", "bush", "grass", "plant")))
         log("plant-like models:", ", ".join(plants))
         wanted = (("rock", ("boulder",), 2, ("moss", "wall", "cliff")),
-                  ("tree", ("tree",), 3, ("stump", "trunk", "branch", "bark", "log", "dead", "christmas", "root", "potted", "pot", "street", "bonsai", "palm")),
+                  ("tree", ("tree",), 2, ("stump", "trunk", "branch", "bark", "log", "dead", "christmas", "root", "potted", "pot", "street", "bonsai", "palm")),
                   ("shrub", ("shrub", "bush"), 2, ("potted", "pot", "rose", "flower")),
                   ("grass", ("grass",), 2, ("mower", "potted", "pot")),
                   ("fence", ("chainlink", "fence"), 1, ("gate",)),

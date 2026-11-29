@@ -6,11 +6,13 @@ const TerrainScript = preload("res://scripts/terrain.gd")
 const DozerScript = preload("res://scripts/dozer.gd")
 const DL: String = "res://assets/dl/"
 const LANE_Z: float = 3.2
+const SHOT_FRAMES: Array = [75, 150, 240, 330]
 
 var terrain
 var dozer
 var cam: Camera3D
 var demo: bool = false
+var stills: bool = false
 var out_dir: String = "res://preview"
 var t: float = 0.0
 var frame: int = 0
@@ -31,6 +33,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--demo":
 			demo = true
+		elif a == "--stills":
+			demo = true
+			stills = true
 		elif a.begins_with("--out="):
 			out_dir = a.substr(6)
 	_build_env()
@@ -46,12 +51,6 @@ func _ready() -> void:
 	cam.fov = 52.0
 	cam.near = 0.2
 	cam.far = 900.0
-	var ca := CameraAttributesPractical.new()
-	ca.dof_blur_far_enabled = true
-	ca.dof_blur_far_distance = 70.0
-	ca.dof_blur_far_transition = 120.0
-	ca.dof_blur_amount = 0.05
-	cam.attributes = ca
 	add_child(cam)
 	cam.current = true
 	_build_hud()
@@ -195,17 +194,17 @@ func _build_props() -> void:
 					var d: float = rng.randf_range(half + 6.0, half + 30.0)
 					_spawn(ps, Vector3(cos(a) * d, 0.0, sin(a) * d), rng.randf_range(0.0, TAU), rng.randf_range(1.0, 2.2))
 			"tree":
-				for k in 5:
+				for k in 4:
 					var a2: float = rng.randf_range(0.0, TAU)
 					var d2: float = rng.randf_range(half + 16.0, half + 85.0)
 					_spawn(ps, Vector3(cos(a2) * d2, 0.0, sin(a2) * d2), rng.randf_range(0.0, TAU), rng.randf_range(0.85, 1.35))
 			"shrub":
-				for k in 9:
+				for k in 6:
 					var a3: float = rng.randf_range(0.0, TAU)
 					var d3: float = rng.randf_range(half + 5.0, half + 40.0)
 					_spawn(ps, Vector3(cos(a3) * d3, 0.0, sin(a3) * d3), rng.randf_range(0.0, TAU), rng.randf_range(0.8, 1.5))
 			"grass":
-				for k in 70:
+				for k in 40:
 					var gx: float = rng.randf_range(-half - 22.0, half + 22.0)
 					var gz: float = rng.randf_range(-half - 22.0, half + 22.0)
 					if absf(gx) < half + 1.5 and absf(gz) < half + 1.5:
@@ -371,6 +370,13 @@ func _prepare_demo() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	frame += 1
+	if stills:
+		# only draw the few frames that become screenshots
+		var need: bool = frame < 3
+		for mk in SHOT_FRAMES:
+			if frame >= mk - 3 and frame <= mk + 1:
+				need = true
+		RenderingServer.render_loop_enabled = need
 	if demo:
 		dozer.blade_down = true
 		dozer.throttle = 1.0 if t > 0.4 else 0.0
@@ -447,9 +453,9 @@ func _update_camera(dt: float) -> void:
 
 
 func _demo_shots() -> void:
-	var marks: Dictionary = {75: 1, 150: 2, 240: 3, 330: 4}
-	if marks.has(frame):
-		var n: int = marks[frame]
+	var at: int = SHOT_FRAMES.find(frame)
+	if at >= 0 and stills:
+		var n: int = at + 1
 		await RenderingServer.frame_post_draw
 		var im: Image = get_viewport().get_texture().get_image()
 		im.save_png(out_dir + "/shot_%d.png" % n)
