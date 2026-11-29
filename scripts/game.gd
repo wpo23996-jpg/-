@@ -7,17 +7,13 @@ const VH: float = 720.0
 const MW: float = 2400.0
 const MH: float = 1400.0
 const G: String = "res://assets/dl/game/"
-const ROAD: float = 40.0
-const PATHS: Array = [
-	[Vector2(-60, 260), Vector2(520, 260), Vector2(520, 560), Vector2(1000, 560), Vector2(1000, 300), Vector2(1500, 300), Vector2(1500, 700), Vector2(2215, 700)],
-	[Vector2(-60, 1150), Vector2(420, 1150), Vector2(420, 900), Vector2(900, 900), Vector2(900, 1180), Vector2(1500, 1180), Vector2(1500, 700), Vector2(2215, 700)],
+const ROAD: float = 46.0
+const LANES: Array = [
+	[Vector2(-80, 240), Vector2(300, 220), Vector2(560, 330), Vector2(620, 560), Vector2(860, 640), Vector2(1060, 520), Vector2(1080, 330), Vector2(1300, 250), Vector2(1520, 340), Vector2(1560, 560), Vector2(1640, 700), Vector2(1900, 720), Vector2(2215, 700)],
+	[Vector2(-80, 1160), Vector2(260, 1180), Vector2(450, 1040), Vector2(520, 880), Vector2(760, 840), Vector2(940, 960), Vector2(1000, 1160), Vector2(1240, 1230), Vector2(1460, 1120), Vector2(1540, 900), Vector2(1640, 700), Vector2(1900, 720), Vector2(2215, 700)],
 ]
-const RIVER: Array = [Vector2(1840, -60), Vector2(1790, 220), Vector2(1830, 480), Vector2(1800, 700), Vector2(1760, 950), Vector2(1820, 1200), Vector2(1780, 1460)]
-const SPOTS: Array = [
-	Vector2(280, 150), Vector2(280, 390), Vector2(640, 410), Vector2(760, 680), Vector2(1120, 440), Vector2(1250, 190), Vector2(1250, 420), Vector2(1380, 520), Vector2(1620, 480),
-	Vector2(220, 1040), Vector2(220, 1265), Vector2(660, 790), Vector2(660, 1010), Vector2(1020, 1040), Vector2(1200, 1070), Vector2(1200, 1290), Vector2(1380, 940), Vector2(1620, 940),
-	Vector2(1960, 590), Vector2(1960, 810), Vector2(1650, 810),
-]
+const RIVER: Array = [Vector2(1850, -80), Vector2(1790, 220), Vector2(1840, 480), Vector2(1800, 712), Vector2(1760, 950), Vector2(1830, 1200), Vector2(1780, 1480)]
+const GATE: Vector2 = Vector2(2215, 700)
 
 const TOWERS: Dictionary = {
 	"fire": {"name": "烈焰塔", "note": "射速快 灼烧", "cost": 60, "dmg": 7.0, "rate": 0.34, "range": 175.0, "imgs": [12, 13, 14], "proj": 35},
@@ -49,13 +45,22 @@ const PERKS: Array = [
 
 var cums: Array = []
 var totals: Array = []
-var cam: Vector2 = Vector2(0, 340)
-var zoom: float = 0.62
+var cam: Vector2 = Vector2(700, 330)
+var zoom: float = 0.85
 var touches: Dictionary = {}
 var press_pos: Vector2 = Vector2.ZERO
 var moved: float = 0.0
 var pinch0: float = 0.0
 var houses: Array = []
+var paths: Array = []
+var coarse: Array = []
+var river: Array = []
+var spots: Array = []
+var trees: Array = []
+var props: Array = []
+var fringe: Array = []
+var patches: Array = []
+var demo_prio: Array = []
 var decals: Array = []
 var flash_t: float = 0.0
 var banner_t: float = 0.0
@@ -117,12 +122,21 @@ func _ready() -> void:
 			demo = true
 		elif a.begins_with("--out="):
 			out_dir = a.substr(6)
-	for wp in PATHS:
+	for ln in LANES:
+		var wp: Array = smooth(ln, 14.0)
 		var c: Array = [0.0]
 		for i in range(1, wp.size()):
 			c.append(c[i - 1] + wp[i - 1].distance_to(wp[i]))
+		paths.append(wp)
 		cums.append(c)
 		totals.append(c[c.size() - 1])
+		var cs: Array = []
+		for i in range(0, wp.size(), 4):
+			cs.append(wp[i])
+		cs.append(wp[wp.size() - 1])
+		coarse.append(cs)
+	river = smooth(RIVER, 30.0)
+	_make_spots()
 	font = SystemFont.new()
 	font.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", "sans-serif"])
 	font.font_weight = 600
@@ -166,24 +180,36 @@ func frames(mon: String, anim: String) -> Array:
 	return arr
 
 
+func smooth(ctrl: Array, step: float) -> Array:
+	var out: Array = []
+	var n: int = ctrl.size()
+	for i in n - 1:
+		var p0: Vector2 = ctrl[maxi(i - 1, 0)]
+		var p1: Vector2 = ctrl[i]
+		var p2: Vector2 = ctrl[i + 1]
+		var p3: Vector2 = ctrl[mini(i + 2, n - 1)]
+		var seg: int = maxi(2, int(p1.distance_to(p2) / step))
+		for j in seg:
+			var t: float = float(j) / seg
+			out.append(0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t))
+	out.append(ctrl[n - 1])
+	return out
+
+
+func _seg(pi: int, d: float) -> int:
+	return clampi(cums[pi].bsearch(d), 1, paths[pi].size() - 1)
+
+
 func pos_at(pi: int, d: float) -> Vector2:
-	var wp: Array = PATHS[pi]
-	var cum: Array = cums[pi]
 	d = clampf(d, 0.0, totals[pi])
-	for i in range(1, wp.size()):
-		if d <= cum[i]:
-			return wp[i - 1].lerp(wp[i], (d - cum[i - 1]) / (cum[i] - cum[i - 1]))
-	return wp[wp.size() - 1]
+	var i: int = _seg(pi, d)
+	var a: float = cums[pi][i - 1]
+	return paths[pi][i - 1].lerp(paths[pi][i], (d - a) / maxf(0.001, cums[pi][i] - a))
 
 
 func dir_at(pi: int, d: float) -> Vector2:
-	var wp: Array = PATHS[pi]
-	var cum: Array = cums[pi]
-	d = clampf(d, 0.0, totals[pi] - 0.01)
-	for i in range(1, wp.size()):
-		if d <= cum[i]:
-			return (wp[i] - wp[i - 1]).normalized()
-	return Vector2.RIGHT
+	var i: int = _seg(pi, clampf(d, 0.0, totals[pi]))
+	return (paths[pi][i] - paths[pi][i - 1]).normalized()
 
 
 func line_dist(pts: Array, p: Vector2) -> float:
@@ -192,55 +218,127 @@ func line_dist(pts: Array, p: Vector2) -> float:
 		var a: Vector2 = pts[i - 1]
 		var b: Vector2 = pts[i]
 		var ab: Vector2 = b - a
-		var t: float = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var t: float = clampf((p - a).dot(ab) / maxf(0.001, ab.length_squared()), 0.0, 1.0)
 		best = minf(best, p.distance_to(a + ab * t))
 	return best
 
 
 func path_dist(p: Vector2) -> float:
-	return minf(line_dist(PATHS[0], p), line_dist(PATHS[1], p))
+	return minf(line_dist(coarse[0], p), line_dist(coarse[1], p))
+
+
+func river_dist(p: Vector2) -> float:
+	return line_dist(river, p)
+
+
+func _spot_ok(p: Vector2) -> bool:
+	if p.x < 80 or p.x > 2120 or p.y < 120 or p.y > MH - 70:
+		return false
+	if path_dist(p) < ROAD + 50.0 or river_dist(p) < 112.0:
+		return false
+	for sp in spots:
+		if p.distance_to(sp) < 128.0:
+			return false
+	return true
+
+
+func _make_spots() -> void:
+	for pi in 2:
+		var d: float = 190.0
+		var side: float = 1.0 if pi == 0 else -1.0
+		while d < totals[pi] - 170.0:
+			var base: Vector2 = pos_at(pi, d)
+			var nrm: Vector2 = dir_at(pi, d).orthogonal()
+			var a: Vector2 = base + nrm * side * (ROAD + 68.0)
+			var b: Vector2 = base - nrm * side * (ROAD + 68.0)
+			if _spot_ok(a):
+				spots.append(a)
+			elif _spot_ok(b):
+				spots.append(b)
+			side = -side
+			d += 205.0
+	var idx: Array = range(spots.size())
+	idx.sort_custom(func(x, y): return spots[x].distance_to(Vector2(1640, 700)) < spots[y].distance_to(Vector2(1640, 700)))
+	demo_prio = idx
 
 
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261130
-	for i in 520:
-		blobs.append([Vector2(rng.randf_range(0, MW), rng.randf_range(0, MH)), rng.randf_range(30, 110), rng.randf_range(-1.0, 1.0)])
-	for i in 1000:
+	var noise := FastNoiseLite.new()
+	noise.seed = 9
+	noise.frequency = 0.0032
+	for i in 420:
+		blobs.append([Vector2(rng.randf_range(0, MW), rng.randf_range(0, MH)), rng.randf_range(40, 130), rng.randf_range(-1.0, 1.0)])
+	for i in 900:
 		var p := Vector2(rng.randf_range(8, MW - 8), rng.randf_range(8, MH - 8))
-		if path_dist(p) > ROAD + 14 and line_dist(RIVER, p) > 78:
+		if path_dist(p) > ROAD + 22 and river_dist(p) > 80:
 			tufts.append([p, rng.randf_range(0.7, 1.3), rng.randi_range(0, 9)])
 	for pi in 2:
-		for i in 190:
-			var d: float = rng.randf_range(0, totals[pi])
+		var d: float = 0.0
+		var k: int = 0
+		while d < totals[pi]:
+			var c: Vector2 = pos_at(pi, d)
 			var n: Vector2 = dir_at(pi, d).orthogonal()
-			var pp: Vector2 = pos_at(pi, d) + n * rng.randf_range(-ROAD + 9, ROAD - 9)
-			if line_dist(RIVER, pp) > 70:
-				pebbles.append([pp, rng.randf_range(2.5, 6.0), rng.randf_range(0.0, 1.0)])
-	# a small village near the gate
+			# ragged grass edge on both sides of the road
+			for sd in [-1.0, 1.0]:
+				fringe.append([c + n * sd * (ROAD + rng.randf_range(4.0, 12.0)), rng.randf_range(9.0, 19.0)])
+			if k % 3 == 0:
+				patches.append([c + n * rng.randf_range(-ROAD * 0.5, ROAD * 0.5), rng.randf_range(16.0, 30.0)])
+			if k % 2 == 0:
+				var pp: Vector2 = c + n * rng.randf_range(-ROAD + 10, ROAD - 10)
+				pebbles.append([pp, rng.randf_range(2.5, 5.5), rng.randf_range(0.0, 1.0)])
+			d += 15.0
+			k += 1
 	for h in [Vector2(2040, 420), Vector2(2170, 360), Vector2(2290, 440), Vector2(2060, 990), Vector2(2200, 1050), Vector2(2310, 960), Vector2(2130, 250), Vector2(2260, 1190)]:
 		houses.append([h, rng.randf_range(0.9, 1.2), rng.randi_range(0, 2)])
+	# forest masses: dense canopies wherever there is room, thickest at the map edges
+	var y: float = -10.0
+	while y < MH + 50.0:
+		var x: float = -20.0
+		while x < MW + 40.0:
+			var q := Vector2(x + rng.randf_range(-22, 22), y + rng.randf_range(-15, 15))
+			x += 56.0
+			var edge: float = minf(minf(q.x, q.y), minf(MW - q.x, MH - q.y))
+			if not (noise.get_noise_2d(q.x, q.y) > 0.1 or edge < 100.0):
+				continue
+			if path_dist(q) < 150.0 or river_dist(q) < 125.0:
+				continue
+			if q.x > 2130 and absf(q.y - 700) < 250:
+				continue
+			var ok: bool = true
+			for sp in spots:
+				if q.distance_to(sp) < 108:
+					ok = false
+			for hh in houses:
+				if q.distance_to(hh[0]) < 112:
+					ok = false
+			if ok:
+				trees.append([q, rng.randf_range(34.0, 52.0), rng.randi_range(0, 2)])
+		y += 42.0
+	trees.sort_custom(func(a, b): return a[0].y < b[0].y)
+	# camp props beside the roads
 	var tries: int = 0
-	while bushes.size() < 150 and tries < 6000:
+	while props.size() < 54 and tries < 5000:
 		tries += 1
-		var q := Vector2(rng.randf_range(20, MW - 20), rng.randf_range(30, MH - 10))
-		if path_dist(q) < ROAD + 46 or line_dist(RIVER, q) < 104:
+		var r := Vector2(rng.randf_range(40, 2100), rng.randf_range(60, MH - 50))
+		var pd: float = path_dist(r)
+		if pd < ROAD + 44.0 or pd > ROAD + 150.0 or river_dist(r) < 105.0:
 			continue
-		if q.x > 2180 and absf(q.y - 700) < 230:
-			continue
-		var ok: bool = true
-		for sp in SPOTS:
-			if q.distance_to(sp) < 86:
-				ok = false
-		for hh in houses:
-			if q.distance_to(hh[0]) < 96:
-				ok = false
-		for b in bushes:
-			if q.distance_to(b[0]) < 60:
-				ok = false
-		if ok:
-			bushes.append([q, rng.randf_range(0.8, 1.4), rng.randi_range(0, 4)])
-	bushes.sort_custom(func(a, b): return a[0].y < b[0].y)
+		var good: bool = true
+		for sp in spots:
+			if r.distance_to(sp) < 96:
+				good = false
+		for pr in props:
+			if r.distance_to(pr[0]) < 86:
+				good = false
+		for tr in trees:
+			if r.distance_to(tr[0]) < 52:
+				good = false
+				break
+		if good:
+			props.append([r, rng.randi_range(0, 7), rng.randf_range(0.9, 1.15)])
+	props.sort_custom(func(a, b): return a[0].y < b[0].y)
 
 
 func _reset() -> void:
@@ -591,10 +689,10 @@ func build(spot: int, k: String) -> bool:
 		return false
 	gold -= cost_of(k, 0)
 	towers.append({"k": k, "spot": spot, "lvl": 1, "cd": 0.5, "flash": 0.0, "anim": 0.0, "born": 0.0, "pop": 0.0})
-	fx.append({"kind": "ring", "p": SPOTS[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
+	fx.append({"kind": "ring", "p": spots[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
 	for i in 14:
 		var a: float = randf() * TAU
-		fx.append({"kind": "dot", "p": SPOTS[spot] + Vector2(cos(a) * 30, 6 + sin(a) * 10), "v": Vector2(cos(a) * 150, sin(a) * 50 - 30), "t": -0.22, "life": 0.5, "col": Color("e9dcc0"), "r": randf_range(4.0, 8.0)})
+		fx.append({"kind": "dot", "p": spots[spot] + Vector2(cos(a) * 30, 6 + sin(a) * 10), "v": Vector2(cos(a) * 150, sin(a) * 50 - 30), "t": -0.22, "life": 0.5, "col": Color("e9dcc0"), "r": randf_range(4.0, 8.0)})
 	return true
 
 
@@ -604,10 +702,10 @@ func upgrade(t: Dictionary) -> bool:
 	gold -= cost_of(t["k"], t["lvl"])
 	t["lvl"] += 1
 	t["pop"] = 0.35
-	fx.append({"kind": "ring", "p": SPOTS[t["spot"]] + Vector2(0, -30), "t": 0.0, "life": 0.45, "r": 96.0, "col": Color("ffd76a")})
+	fx.append({"kind": "ring", "p": spots[t["spot"]] + Vector2(0, -30), "t": 0.0, "life": 0.45, "r": 96.0, "col": Color("ffd76a")})
 	for i in 18:
 		var a: float = randf() * TAU
-		fx.append({"kind": "star", "p": SPOTS[t["spot"]] + Vector2(randf_range(-36, 36), randf_range(-70, 10)), "v": Vector2(cos(a) * 40, -randf_range(60, 190)), "t": 0.0, "life": randf_range(0.4, 0.8), "col": Color("ffe58a"), "r": randf_range(4.0, 8.0)})
+		fx.append({"kind": "star", "p": spots[t["spot"]] + Vector2(randf_range(-36, 36), randf_range(-70, 10)), "v": Vector2(cos(a) * 40, -randf_range(60, 190)), "t": 0.0, "life": randf_range(0.4, 0.8), "col": Color("ffe58a"), "r": randf_range(4.0, 8.0)})
 	return true
 
 
@@ -650,8 +748,8 @@ func tap(p: Vector2) -> void:
 	var w: Vector2 = to_world(p)
 	var best: int = -1
 	var bd: float = 70.0
-	for i in SPOTS.size():
-		var d: float = w.distance_to(SPOTS[i] + Vector2(0, -22))
+	for i in spots.size():
+		var d: float = w.distance_to(spots[i] + Vector2(0, -22))
 		if d < bd:
 			bd = d
 			best = i
@@ -773,7 +871,7 @@ func step(dt: float) -> void:
 		while queue.size() > 0 and queue[0][0] <= spawn_t:
 			var q: Array = queue.pop_front()
 			var f: Dictionary = FOES[q[1]]
-			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": PATHS[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
+			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": paths[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
 	var i: int = foes.size() - 1
 	while i >= 0:
 		var e: Dictionary = foes[i]
@@ -819,17 +917,17 @@ func step(dt: float) -> void:
 		t["pop"] = maxf(0.0, t["pop"] - dt)
 		t["born"] += dt
 		if t["k"] == "fire" and randf() < dt * 7.0:
-			fx.append({"kind": "dot", "p": SPOTS[t["spot"]] + Vector2(randf_range(-10, 10), -58), "v": Vector2(randf_range(-8, 8), -55), "t": 0.0, "life": 0.5, "col": Color("ffb03a"), "r": randf_range(2.5, 5.0)})
+			fx.append({"kind": "dot", "p": spots[t["spot"]] + Vector2(randf_range(-10, 10), -58), "v": Vector2(randf_range(-8, 8), -55), "t": 0.0, "life": 0.5, "col": Color("ffb03a"), "r": randf_range(2.5, 5.0)})
 		if t["cd"] > 0.0 or t["born"] < 0.4:
 			continue
-		var c: Vector2 = SPOTS[t["spot"]] + Vector2(0, -24)
+		var c: Vector2 = spots[t["spot"]] + Vector2(0, -24)
 		var tg = target_in(c, s["range"])
 		if tg == null:
 			continue
 		t["cd"] = s["rate"]
 		t["flash"] = 0.12
 		t["anim"] = 0.26
-		var top: Vector2 = SPOTS[t["spot"]] + Vector2(0, -92)
+		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92)
 		if t["k"] == "fire":
 			shots.append({"kind": "fire", "p": top + Vector2(0, 30), "tg": tg, "dmg": s["dmg"]})
 		else:
@@ -921,6 +1019,8 @@ func land(b: Dictionary) -> void:
 		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.25, "r": 46.0, "col": Color("ffffff")})
 		chips(at, Color("8d949c"), 9, 260.0)
 		decals.append({"p": at, "r": 26.0, "t": 0.0, "life": 3.0})
+		if randf() < 0.6:
+			texts.append({"p": at + Vector2(randf_range(-20, 20), -50), "s": "砰!", "t": 0.0, "col": Color("ffffff"), "sz": 40, "rot": randf_range(-0.3, 0.3)})
 		shake = maxf(shake, 0.06)
 		return
 	var sr: float = d["splash"] * (1.0 + 0.12 * (b["lvl"] - 1))
@@ -938,6 +1038,7 @@ func land(b: Dictionary) -> void:
 		chips(at, Color("8a5a36"), 12, 300.0)
 		chips(at, Color("d9b074"), 6, 220.0)
 		decals.append({"p": at, "r": sr * 0.7, "t": 0.0, "life": 4.0})
+		texts.append({"p": at + Vector2(randf_range(-20, 20), -50), "s": "轰!", "t": 0.0, "col": Color("ffe04a"), "sz": 46, "rot": randf_range(-0.3, 0.3)})
 		shake = maxf(shake, 0.1)
 	else:
 		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.45, "r": sr, "col": Color("9fd8ff")})
@@ -959,7 +1060,7 @@ func _demo(dt: float) -> void:
 		return
 	if demo_t > 0.25:
 		demo_t = 0.0
-		var prio: Array = [7, 16, 8, 17, 20, 18, 3, 12, 4, 13, 2, 11, 19, 6, 14, 1, 9, 5, 15, 0, 10]
+		var prio: Array = demo_prio
 		for s in prio:
 			if tower_at(s) == null:
 				var k: String = ORDER[ai_i % ORDER.size()]
@@ -988,17 +1089,20 @@ func _process(dt: float) -> void:
 	if demo:
 		# scripted camera: overview, then a slow push-in on the junction, then follow the gate road
 		var ft: float = frame / 30.0
-		if ft < 6.0:
-			zoom = maxf(VW / MW, VH / MH)
+		var zmin: float = maxf(VW / MW, VH / MH)
+		var c1: Vector2 = Vector2(1540, 700) - Vector2(VW, VH) * 0.5 / 0.9
+		var c2: Vector2 = Vector2(760, 640) - Vector2(VW, VH) * 0.5 / 0.85
+		if ft < 4.0:
+			zoom = zmin
 			cam = Vector2(0, 0)
-		elif ft < 20.0:
-			var k: float = smoothstep(6.0, 12.0, ft)
-			zoom = lerpf(maxf(VW / MW, VH / MH), 0.95, k)
-			cam = Vector2(0, 0).lerp(Vector2(1500, 700) - Vector2(VW, VH) * 0.5 / 0.95, k)
+		elif ft < 26.0:
+			var k: float = smoothstep(4.0, 9.0, ft)
+			zoom = lerpf(zmin, 0.9, k)
+			cam = Vector2(0, 0).lerp(c1, k)
 		else:
-			var k3: float = smoothstep(20.0, 27.0, ft)
-			zoom = lerpf(0.95, 0.7, k3)
-			cam = (Vector2(1500, 700) - Vector2(VW, VH) * 0.5 / 0.95).lerp(Vector2(560, 300), k3)
+			var k3: float = smoothstep(26.0, 32.0, ft)
+			zoom = lerpf(0.9, 0.85, k3)
+			cam = c1.lerp(c2, k3)
 	flash_t = maxf(0.0, flash_t - dt * 2.4)
 	flash_rect.color.a = flash_t * 0.32
 	if banner_t > 0.0:
@@ -1011,7 +1115,7 @@ func _process(dt: float) -> void:
 	clamp_cam()
 	queue_redraw()
 	if demo:
-		var mark: int = [150, 560, 900].find(frame)
+		var mark: int = [100, 600, 1150].find(frame)
 		if mark >= 0:
 			_save("shot_%d.png" % (mark + 1))
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
@@ -1038,8 +1142,91 @@ func strip(pts: Array, width: float, col: Color) -> void:
 
 
 func road(width: float, col: Color) -> void:
-	for wp in PATHS:
-		strip(wp, width, col)
+	for wp in paths:
+		draw_polyline(PackedVector2Array(wp), col, width, true)
+
+
+func outlined(pts: Array, fill: Color, ol: Color) -> void:
+	var c := Vector2.ZERO
+	for q in pts:
+		c += q
+	c /= pts.size()
+	var big: Array = []
+	for q in pts:
+		big.append(q + (q - c).normalized() * 4.0)
+	draw_colored_polygon(PackedVector2Array(big), ol)
+	draw_colored_polygon(PackedVector2Array(pts), fill)
+
+
+func prop(q: Vector2, kind: int, z: float) -> void:
+	var ol := Color("3a2a16")
+	match kind:
+		0:  # tent
+			ell(q + Vector2(6, 6) * z, 56 * z, 14 * z, Color(0, 0, 0, 0.2))
+			outlined([q + Vector2(-50, 0) * z, q + Vector2(0, -78) * z, q + Vector2(50, 0) * z], Color("e9e2cc"), ol)
+			draw_colored_polygon(PackedVector2Array([q + Vector2(-50, 0) * z, q + Vector2(0, -78) * z, q + Vector2(-18, 0) * z]), Color("3f6fb0"))
+			draw_colored_polygon(PackedVector2Array([q + Vector2(22, 0) * z, q + Vector2(0, -78) * z, q + Vector2(50, 0) * z]), Color("c9c2ac"))
+			draw_colored_polygon(PackedVector2Array([q + Vector2(-12, 0) * z, q + Vector2(0, -40) * z, q + Vector2(12, 0) * z]), Color("2b2018"))
+			draw_line(q + Vector2(0, -78) * z, q + Vector2(0, -98) * z, ol, 4.0)
+			draw_colored_polygon(PackedVector2Array([q + Vector2(2, -98) * z, q + Vector2(24, -90) * z, q + Vector2(2, -82) * z]), Color("d9483b"))
+		1:  # barrels
+			for o in [Vector2(-16, 0), Vector2(16, -4)]:
+				var b: Vector2 = q + o * z
+				ell(b + Vector2(3, 4) * z, 17 * z, 6 * z, Color(0, 0, 0, 0.2))
+				draw_rect(Rect2(b.x - 15 * z, b.y - 36 * z, 30 * z, 38 * z), ol)
+				draw_rect(Rect2(b.x - 12 * z, b.y - 33 * z, 24 * z, 32 * z), Color("9a6233"))
+				draw_rect(Rect2(b.x - 12 * z, b.y - 33 * z, 9 * z, 32 * z), Color("b47a44"))
+				draw_rect(Rect2(b.x - 13 * z, b.y - 27 * z, 26 * z, 4 * z), Color("5a5f66"))
+				draw_rect(Rect2(b.x - 13 * z, b.y - 11 * z, 26 * z, 4 * z), Color("5a5f66"))
+		2:  # log pile
+			ell(q + Vector2(4, 6) * z, 44 * z, 10 * z, Color(0, 0, 0, 0.2))
+			for o in [Vector2(-20, 0), Vector2(8, 0), Vector2(-6, -18)]:
+				var c: Vector2 = q + o * z
+				draw_rect(Rect2(c.x - 2 * z, c.y - 24 * z, 40 * z, 24 * z), ol)
+				draw_rect(Rect2(c.x, c.y - 21 * z, 35 * z, 18 * z), Color("8a5a36"))
+				draw_circle(c + Vector2(0, -12) * z, 13 * z, ol)
+				draw_circle(c + Vector2(0, -12) * z, 10 * z, Color("e2bf8a"))
+				draw_circle(c + Vector2(0, -12) * z, 4 * z, Color("c79a5f"))
+		3:  # signpost
+			ell(q + Vector2(2, 3) * z, 14 * z, 5 * z, Color(0, 0, 0, 0.2))
+			draw_rect(Rect2(q.x - 5 * z, q.y - 52 * z, 10 * z, 54 * z), ol)
+			draw_rect(Rect2(q.x - 2.5 * z, q.y - 50 * z, 5 * z, 50 * z), Color("8a5a36"))
+			outlined([q + Vector2(-24, -58) * z, q + Vector2(20, -58) * z, q + Vector2(30, -46) * z, q + Vector2(20, -34) * z, q + Vector2(-24, -34) * z], Color("e2bf8a"), ol)
+		4:  # fence
+			for i in 4:
+				var fx2: float = q.x + (-45 + i * 30) * z
+				draw_rect(Rect2(fx2 - 5 * z, q.y - 34 * z, 10 * z, 36 * z), ol)
+				draw_rect(Rect2(fx2 - 2.5 * z, q.y - 31 * z, 5 * z, 31 * z), Color("b47a44"))
+			for ry in [-24.0, -11.0]:
+				draw_line(q + Vector2(-50, ry) * z, q + Vector2(50, ry) * z, ol, 9.0 * z)
+				draw_line(q + Vector2(-48, ry) * z, q + Vector2(48, ry) * z, Color("c98f52"), 4.5 * z)
+		5:  # hay
+			ell(q + Vector2(4, 6) * z, 40 * z, 10 * z, Color(0, 0, 0, 0.2))
+			for o in [Vector2(-16, 0), Vector2(18, 2), Vector2(0, -16)]:
+				draw_circle(q + (o + Vector2(0, -14)) * z, 25 * z, ol)
+			for o in [Vector2(-16, 0), Vector2(18, 2), Vector2(0, -16)]:
+				draw_circle(q + (o + Vector2(0, -14)) * z, 21.5 * z, Color("e3b947"))
+				draw_circle(q + (o + Vector2(-6, -21)) * z, 9 * z, Color("f2d36a"))
+		6:  # stump
+			ell(q + Vector2(3, 3) * z, 24 * z, 8 * z, Color(0, 0, 0, 0.2))
+			draw_rect(Rect2(q.x - 19 * z, q.y - 22 * z, 38 * z, 24 * z), ol)
+			draw_rect(Rect2(q.x - 16 * z, q.y - 20 * z, 32 * z, 20 * z), Color("7a4f2a"))
+			ell(q + Vector2(0, -21) * z, 19 * z, 9 * z, ol)
+			ell(q + Vector2(0, -21) * z, 16 * z, 7 * z, Color("e2bf8a"))
+			ell(q + Vector2(0, -21) * z, 8 * z, 3.5 * z, Color("c79a5f"))
+		_:  # boulder from the art pack
+			ell(q + Vector2(0, 20 * z), 34 * z, 10 * z, Color(0, 0, 0, 0.2))
+			centered(tw(50 if int(q.x) % 2 == 0 else 45), q + Vector2(0, -10) * z, 70.0 * z)
+
+
+func tree(q: Vector2, r: float, tone: int) -> void:
+	var base: Color = [Color("4f9a3a"), Color("458f34"), Color("58a540")][tone]
+	draw_circle(q + Vector2(0, 3), r + 3.5, Color("2a5320"))
+	draw_circle(q, r, base)
+	draw_circle(q + Vector2(r * 0.12, r * 0.3), r * 0.66, base.darkened(0.16))
+	draw_circle(q + Vector2(-r * 0.32, -r * 0.28), r * 0.56, base.lightened(0.16))
+	draw_circle(q + Vector2(r * 0.34, -r * 0.34), r * 0.38, base.lightened(0.1))
+	draw_circle(q + Vector2(-r * 0.4, -r * 0.44), r * 0.2, base.lightened(0.34))
 
 
 func house(q: Vector2, z: float, kind: int) -> void:
@@ -1140,15 +1327,15 @@ func _draw() -> void:
 		for j in int(fr.size.y / 18):
 			draw_line(fr.position + Vector2(6, 12 + j * 18), fr.position + Vector2(fr.size.x - 6, 12 + j * 18), Color("c9a23e"), 4.0)
 	# river
-	strip(RIVER, 150.0, ink)
-	strip(RIVER, 138.0, Color("d9c68a"))
-	strip(RIVER, 116.0, Color("3f9ad6"))
-	strip(RIVER, 84.0, Color("57b3ea"))
-	for i in 26:
-		var ry: float = fposmod(i * 61.0 + time * 26.0, MH + 120.0) - 60.0
-		var seg: int = clampi(int(ry / 240.0), 0, RIVER.size() - 2)
-		var rx: float = lerpf(RIVER[seg].x, RIVER[seg + 1].x, clampf((ry - RIVER[seg].y) / (RIVER[seg + 1].y - RIVER[seg].y), 0.0, 1.0)) + sin(i * 2.4) * 34.0
-		draw_line(Vector2(rx - 12, ry), Vector2(rx + 12, ry), Color(1, 1, 1, 0.5), 3.0)
+	draw_polyline(PackedVector2Array(river), Color("4d8a36"), 168.0, true)
+	draw_polyline(PackedVector2Array(river), Color("d9c68a"), 144.0, true)
+	draw_polyline(PackedVector2Array(river), Color("3a8fcf"), 122.0, true)
+	draw_polyline(PackedVector2Array(river), Color("4fa8e3"), 96.0, true)
+	draw_polyline(PackedVector2Array(river), Color("6cbdf0"), 46.0, true)
+	for i in 30:
+		var ri: float = fposmod(i * 2.37 + time * 0.9, float(river.size() - 2))
+		var rp: Vector2 = river[int(ri)].lerp(river[int(ri) + 1], ri - int(ri)) + Vector2(sin(i * 2.4) * 40.0, 0)
+		draw_line(rp + Vector2(-13, 0), rp + Vector2(13, 0), Color(1, 1, 1, 0.55), 3.0)
 	for t in tufts:
 		var p: Vector2 = t[0]
 		var s: float = t[1]
@@ -1159,20 +1346,26 @@ func _draw() -> void:
 			draw_circle(p, 4.5 * s, Color("f6c1d8"))
 			draw_circle(p, 2.0 * s, Color("d96a9a"))
 		elif t[2] == 2:
-			draw_circle(p + Vector2(0, 2), 8.0 * s, ink)
-			draw_circle(p, 6.5 * s, Color("a7adb5"))
+			draw_circle(p + Vector2(0, 2), 7.5 * s, Color("5d646c"))
+			draw_circle(p, 6.0 * s, Color("a7adb5"))
+			draw_circle(p + Vector2(-2, -2) * s, 2.5 * s, Color("c9ced6"))
 		else:
 			var g := Color("4f8a34")
 			draw_line(p, p + Vector2(-4, -9) * s, g, 2.5)
 			draw_line(p, p + Vector2(0, -12) * s, g, 2.5)
 			draw_line(p, p + Vector2(4, -9) * s, g, 2.5)
-	# road with a dark outline, like the towers
-	road(ROAD * 2.0 + 14.0, ink)
-	road(ROAD * 2.0 + 2.0, Color("b98a52"))
-	road(ROAD * 2.0 - 12.0, Color("d9b074"))
+	# sandy road: soft dark-grass rim, sand, lighter worn centre, ragged grass edge
+	road(ROAD * 2.0 + 34.0, Color("5f9c3a"))
+	road(ROAD * 2.0 + 12.0, Color("b99555"))
+	road(ROAD * 2.0, Color("dfc07a"))
+	for pt in patches:
+		draw_circle(pt[0], pt[1], Color("e9cf8e"))
+	for fg in fringe:
+		draw_circle(fg[0], fg[1], Color("6aa83e"))
 	for pb in pebbles:
-		draw_circle(pb[0], pb[1], Color("c29a62") if pb[2] > 0.5 else Color("e6c58d"))
+		draw_circle(pb[0], pb[1], Color("c3a062") if pb[2] > 0.5 else Color("f0dba4"))
 	# bridge over the river
+	draw_set_transform(_off + Vector2(0, 12), 0.0, Vector2.ONE)
 	draw_rect(Rect2(1708, 700 - ROAD - 16, 184, ROAD * 2 + 32), ink)
 	draw_rect(Rect2(1714, 700 - ROAD - 10, 172, ROAD * 2 + 20), Color("a8733f"))
 	for bx in 9:
@@ -1180,36 +1373,22 @@ func _draw() -> void:
 	for by in [700 - ROAD - 13, 700 + ROAD + 13]:
 		draw_line(Vector2(1704, by), Vector2(1896, by), ink, 12.0)
 		draw_line(Vector2(1708, by), Vector2(1892, by), Color("c98f52"), 6.0)
-	# boulders from the art pack as scenery
-	for rk in [[Vector2(120, 700), 50, 90.0], [Vector2(1130, 760), 45, 96.0], [Vector2(700, 150), 50, 70.0], [Vector2(1560, 1330), 45, 100.0], [Vector2(60, 60), 50, 110.0], [Vector2(1650, 120), 45, 90.0]]:
-		ell(rk[0] + Vector2(0, rk[2] * 0.36), rk[2] * 0.5, rk[2] * 0.14, Color(0, 0, 0, 0.2))
-		centered(tw(rk[1]), rk[0], rk[2])
+	draw_set_transform(_off, 0.0, Vector2.ONE)
 	for hs in houses:
 		house(hs[0], hs[1], hs[2])
-	castle(PATHS[0][PATHS[0].size() - 1])
-	# bushes
-	for bu in bushes:
-		var q: Vector2 = bu[0]
-		var z: float = bu[1]
-		ell(q + Vector2(0, 12 * z), 30 * z, 10 * z, Color(0, 0, 0, 0.18))
-		if bu[2] == 0:
-			draw_rect(Rect2(q.x - 5 * z, q.y - 6 * z, 10 * z, 20 * z), ink)
-			draw_rect(Rect2(q.x - 3 * z, q.y - 6 * z, 6 * z, 18 * z), Color("7a4f2a"))
-			draw_circle(q + Vector2(0, -30 * z), 31 * z, ink)
-			draw_circle(q + Vector2(0, -30 * z), 27 * z, Color("3f8a3a"))
-			draw_circle(q + Vector2(-8 * z, -38 * z), 12 * z, Color("58a84c"))
-		else:
-			for o in [Vector2(-16, 0), Vector2(14, 2), Vector2(0, -12)]:
-				draw_circle(q + o * z, 20 * z, ink)
-			for o2 in [Vector2(-16, 0), Vector2(14, 2), Vector2(0, -12)]:
-				draw_circle(q + o2 * z, 16.5 * z, Color("4a9440"))
-			draw_circle(q + Vector2(-5, -16) * z, 7 * z, Color("66b455"))
+	castle(GATE)
+	for pr in props:
+		prop(pr[0], pr[1], pr[2])
+	for tr in trees:
+		ell(tr[0] + Vector2(10, tr[1] * 0.62), tr[1] * 0.95, tr[1] * 0.36, Color(0, 0, 0, 0.16))
+	for tr in trees:
+		tree(tr[0], tr[1], tr[2])
 	for dc2 in decals:
 		var da: float = 0.3 * (1.0 - dc2["t"] / dc2["life"])
 		ell(dc2["p"] + Vector2(0, 6), dc2["r"], dc2["r"] * 0.45, Color(0.16, 0.1, 0.05, da))
 	# build spots
-	for i in SPOTS.size():
-		var sp: Vector2 = SPOTS[i]
+	for i in spots.size():
+		var sp: Vector2 = spots[i]
 		if tower_at(i) == null:
 			ell(sp + Vector2(0, 4), 50, 24, ink)
 			ell(sp, 46, 21, Color("9aa0a8"))
@@ -1230,7 +1409,7 @@ func _draw() -> void:
 	# towers and monsters, sorted by depth
 	var items: Array = []
 	for t2 in towers:
-		items.append([SPOTS[t2["spot"]].y + 6.0, 0, t2])
+		items.append([spots[t2["spot"]].y + 6.0, 0, t2])
 	for e in foes:
 		items.append([e["pos"].y, 1, e])
 	items.sort_custom(func(a, b): return a[0] < b[0])
@@ -1296,16 +1475,19 @@ func _draw() -> void:
 		var tu: float = tt["t"] / 0.7
 		var ta: float = 1.0 - tu * tu
 		var szf: int = int(tt["sz"] * (1.0 + 0.35 * maxf(0.0, 1.0 - tu * 6.0)))
-		var tp: Vector2 = tt["p"] + Vector2(-szf * 0.3 * tt["s"].length(), -60.0 * (1.0 - (1.0 - tu) * (1.0 - tu)))
-		draw_string_outline(font, tp, tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, 7, Color(0.17, 0.1, 0.05, ta))
+		var tp: Vector2 = tt["p"] + Vector2(0, -60.0 * (1.0 - (1.0 - tu) * (1.0 - tu)))
 		var tc: Color = tt["col"]
 		tc.a = ta
-		draw_string(font, tp, tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, tc)
+		var half: float = szf * 0.3 * tt["s"].length()
+		draw_set_transform(_off + tp, tt.get("rot", 0.0), Vector2.ONE)
+		draw_string_outline(font, Vector2(-half, 0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, 9 if tt.has("rot") else 7, Color(0.17, 0.1, 0.05, ta))
+		draw_string(font, Vector2(-half, 0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, tc)
+		draw_set_transform(_off, 0.0, Vector2.ONE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_tower(t: Dictionary) -> void:
-	var sp: Vector2 = SPOTS[t["spot"]]
+	var sp: Vector2 = spots[t["spot"]]
 	var d: Dictionary = TOWERS[t["k"]]
 	var img = tw(d["imgs"][t["lvl"] - 1])
 	ell(sp + Vector2(4, 8), 54, 20, Color(0, 0, 0, 0.25))
