@@ -34,6 +34,13 @@ def export(name, groups, sub, lineup, scale=2, step=2):
             c.save(os.path.join(out, "%s_%d.png" % (k, i)))
             if first is None or (k == "walk" and i == 0):
                 first = c
+    # where the body's centre sits inside the shared crop box (weapons can widen one side)
+    ref = (imgs.get("idle") or imgs.get("walk") or [None])[0]
+    if ref is not None:
+        bb = ref.getbbox()
+        if bb:
+            with open(os.path.join(out, "cx.txt"), "w") as f:
+                f.write("%.4f" % (((bb[0] + bb[2]) / 2.0 - box[0]) / max(1, box[2] - box[0])))
     lineup.append((name, first, ",".join(sorted(groups.keys()))))
 
 

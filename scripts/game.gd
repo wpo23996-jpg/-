@@ -92,6 +92,7 @@ var use_bg: bool = false
 var bg_tex: Variant = null
 var ES: float = 1.0
 var SPD: float = 1.0
+var hero_cx: float = 0.5
 var decals: Array = []
 var flash_t: float = 0.0
 var banner_t: float = 0.0
@@ -153,6 +154,9 @@ func _ready() -> void:
 			demo = true
 		elif a.begins_with("--out="):
 			out_dir = a.substr(6)
+	var cxp: String = G + "hero/E3/cx.txt"
+	if FileAccess.file_exists(cxp):
+		hero_cx = FileAccess.get_file_as_string(cxp).to_float()
 	bg_tex = tx("bg/5.png")
 	var lane_src: Array = LANES
 	if bg_tex != null:
@@ -1279,7 +1283,7 @@ func _demo(dt: float) -> void:
 				lead = e
 		if lead != null:
 			fire_cannon(pos_at(lead["pi"], lead["d"] + 60.0))
-	if state == "build" and (towers.size() >= 10 or gold < 60):
+	if state == "build" and (towers.size() >= mini(10, spots.size()) or gold < 60):
 		start_wave()
 
 
@@ -1748,7 +1752,10 @@ func _draw_hero() -> void:
 		fr = frames_h("attack")
 		idx = int((1.0 - hero["atk"] / 0.32) * fr.size())
 	if fr.size() > 0:
-		sprite(fr[clampi(idx % fr.size() if hero["atk"] <= 0.0 or hero["walk"] else idx, 0, fr.size() - 1)], p + Vector2(0, 14), h, hero["face"] < 0.0)
+		var ht2 = fr[clampi(idx % fr.size() if hero["atk"] <= 0.0 or hero["walk"] else idx, 0, fr.size() - 1)]
+		var hw: float = h * ht2.get_width() / float(ht2.get_height())
+		var shift: float = (0.5 - hero_cx) * hw * (-1.0 if hero["face"] < 0.0 else 1.0)
+		sprite(ht2, p + Vector2(shift, 14), h, hero["face"] < 0.0)
 	else:
 		draw_circle(p + Vector2(0, -44), 30.0, Color("2b1a0e"))
 		draw_circle(p + Vector2(0, -44), 26.0, Color("57b36a"))
