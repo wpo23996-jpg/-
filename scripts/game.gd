@@ -27,25 +27,25 @@ const K_LANES: Array = [
 const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280), Vector2(749, 340), Vector2(1328, 327), Vector2(421, 474), Vector2(596, 512), Vector2(904, 480), Vector2(1277, 484), Vector2(1511, 541), Vector2(325, 645), Vector2(1136, 634), Vector2(1433, 692)]
 # kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
 const K_TOWERS: Dictionary = {
-	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 118.0],
-	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 0, 104.0],
-	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 112.0],
-	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 112.0],
+	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 100.0],
+	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 0, 90.0],
+	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 96.0],
+	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 96.0],
 }
 # foe -> [sprite, height, tint]
 const K_FOES: Dictionary = {
-	"grunt": ["r1", 82.0, Color(1, 1, 1)],
-	"goblin": ["r1", 64.0, Color(1.0, 0.92, 0.8)],
-	"runner": ["r2", 44.0, Color(1, 1, 1)],
-	"swarm": ["r2", 32.0, Color(0.92, 0.88, 1.0)],
-	"knight": ["r3", 84.0, Color(1, 1, 1)],
-	"orc": ["r3", 100.0, Color(0.86, 0.8, 0.78)],
-	"mage": ["r5", 92.0, Color(0.85, 1.0, 0.85)],
-	"tank": ["r4", 108.0, Color(1, 1, 1)],
-	"golem": ["r4", 140.0, Color(0.8, 0.74, 0.74)],
-	"zombie": ["r1", 92.0, Color(0.78, 0.95, 0.74)],
-	"ghoul": ["r5", 86.0, Color(1, 1, 1)],
-	"boss": ["r6", 176.0, Color(1, 1, 1)],
+	"grunt": ["r1", 68.9, Color(1, 1, 1)],
+	"goblin": ["r1", 53.8, Color(1.0, 0.92, 0.8)],
+	"runner": ["r2", 37.0, Color(1, 1, 1)],
+	"swarm": ["r2", 26.9, Color(0.92, 0.88, 1.0)],
+	"knight": ["r3", 70.6, Color(1, 1, 1)],
+	"orc": ["r3", 84.0, Color(0.86, 0.8, 0.78)],
+	"mage": ["r5", 77.3, Color(0.85, 1.0, 0.85)],
+	"tank": ["r4", 90.7, Color(1, 1, 1)],
+	"golem": ["r4", 117.6, Color(0.8, 0.74, 0.74)],
+	"zombie": ["r1", 77.3, Color(0.78, 0.95, 0.74)],
+	"ghoul": ["r5", 72.2, Color(1, 1, 1)],
+	"boss": ["r6", 147.8, Color(1, 1, 1)],
 }
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
@@ -1388,7 +1388,7 @@ func _process(dt: float) -> void:
 			var focus: Vector2 = Vector2(960, 480) if kitchen else Vector2(1500, 700)
 			if cnt > 0.0:
 				focus = sum / cnt
-			zoom = lerpf(zoom, 0.95 if kitchen else 0.82, minf(1.0, dt * 1.2))
+			zoom = lerpf(zoom, 0.78 if kitchen else 0.82, minf(1.0, dt * 1.2))
 			cam = cam.lerp(focus - Vector2(VW, VH) * 0.5 / zoom, minf(1.0, dt * 1.6))
 	flash_t = maxf(0.0, flash_t - dt * 2.4)
 	flash_rect.color.a = flash_t * 0.32
