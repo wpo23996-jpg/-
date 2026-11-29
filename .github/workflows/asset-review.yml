@@ -1,0 +1,31 @@
+name: asset-review
+on:
+  push:
+    branches: [asset-review]
+permissions:
+  contents: write
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unpack the kit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pip install --quiet --break-system-packages pillow || true
+          mkdir -p /tmp/kitzip /tmp/kit preview
+          gh release download assets -R "$GITHUB_REPOSITORY" -p "*.zip" -D /tmp/kitzip
+          ls -la /tmp/kitzip
+          unzip -q -o /tmp/kitzip/*.zip -d /tmp/kit || true
+          # some kits nest more zips inside
+          find /tmp/kit -name "*.zip" | head -50 > preview/inner_zips.txt || true
+          while read -r z; do d="${z%.zip}"; mkdir -p "$d"; unzip -q -o "$z" -d "$d" || true; done < preview/inner_zips.txt
+          du -sh /tmp/kit > preview/size.txt
+          python3 tools/review_kit.py /tmp/kit preview
+      - name: Publish review
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/publish_preview.sh review asset-review-output
