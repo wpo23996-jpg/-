@@ -24,15 +24,27 @@ const TOWERS: Dictionary = {
 const ORDER: Array = ["fire", "rock", "chain", "spike"]
 const FOES: Dictionary = {
 	"grunt": {"mon": "A1", "hp": 30.0, "sp": 78.0, "h": 76.0, "pay": 6},
-	"runner": {"mon": "A4", "hp": 18.0, "sp": 138.0, "h": 62.0, "pay": 5},
-	"tank": {"mon": "A7", "hp": 115.0, "sp": 52.0, "h": 104.0, "pay": 14},
-	"swarm": {"mon": "A10", "hp": 10.0, "sp": 112.0, "h": 48.0, "pay": 2},
-	"boss": {"mon": "B10", "hp": 1500.0, "sp": 38.0, "h": 170.0, "pay": 120},
+	"goblin": {"mon": "A4", "hp": 16.0, "sp": 122.0, "h": 58.0, "pay": 4},
+	"runner": {"mon": "B1", "hp": 22.0, "sp": 146.0, "h": 46.0, "pay": 5},
+	"swarm": {"mon": "A10", "hp": 10.0, "sp": 112.0, "h": 50.0, "pay": 2},
+	"knight": {"mon": "A3", "hp": 72.0, "sp": 64.0, "h": 84.0, "pay": 10},
+	"orc": {"mon": "A9", "hp": 98.0, "sp": 58.0, "h": 92.0, "pay": 12},
+	"mage": {"mon": "B2", "hp": 80.0, "sp": 60.0, "h": 106.0, "pay": 14},
+	"tank": {"mon": "A7", "hp": 135.0, "sp": 50.0, "h": 108.0, "pay": 15},
+	"golem": {"mon": "A2", "hp": 270.0, "sp": 40.0, "h": 126.0, "pay": 28},
+	"boss": {"mon": "B10", "hp": 1600.0, "sp": 38.0, "h": 176.0, "pay": 120},
 }
 const WAVES: Array = [
-	[["grunt", 8, 0.9]], [["grunt", 12, 0.7]], [["grunt", 6, 0.8], ["runner", 7, 0.5]], [["runner", 14, 0.4]],
-	[["grunt", 10, 0.6], ["tank", 3, 1.6]], [["swarm", 26, 0.22]], [["tank", 6, 1.2], ["runner", 8, 0.45]],
-	[["grunt", 14, 0.5], ["swarm", 18, 0.22]], [["tank", 9, 1.0], ["runner", 12, 0.4]], [["grunt", 10, 0.5], ["boss", 1, 1.0], ["swarm", 16, 0.25]],
+	[["grunt", 12, 0.7]],
+	[["grunt", 10, 0.6], ["goblin", 12, 0.35]],
+	[["runner", 12, 0.35], ["grunt", 12, 0.5]],
+	[["knight", 7, 0.9], ["goblin", 16, 0.3]],
+	[["orc", 7, 0.9], ["grunt", 14, 0.45], ["mage", 2, 1.5]],
+	[["swarm", 34, 0.16], ["runner", 14, 0.3]],
+	[["tank", 7, 1.0], ["knight", 9, 0.7], ["mage", 3, 1.2]],
+	[["golem", 2, 2.5], ["orc", 9, 0.7], ["swarm", 24, 0.16]],
+	[["tank", 9, 0.8], ["runner", 18, 0.28], ["mage", 4, 1.0], ["knight", 9, 0.6]],
+	[["golem", 3, 2.0], ["grunt", 18, 0.35], ["boss", 1, 1.0], ["swarm", 28, 0.16]],
 ]
 const PERKS: Array = [
 	["连发", "烈焰塔攻速 +30%", "fire_rate"], ["烈火", "灼烧伤害翻倍", "burn"],
@@ -40,7 +52,7 @@ const PERKS: Array = [
 	["重锁", "锁链减速更强，持续更久", "slow"], ["碎骨", "被减速的敌人受到伤害 +25%", "shatter"],
 	["淬火", "铁刺塔伤害 +40%", "spike_dmg"], ["速装", "铁刺塔攻速 +25%", "spike_rate"],
 	["精准", "所有塔 15% 概率双倍伤害", "crit"], ["战利品", "击杀金币 +25%", "gold"],
-	["工兵", "建造和升级花费 -15%", "cost"], ["拨款", "立刻获得 120 金币", "cash"], ["固门", "生命 +4", "life"],
+	["工兵", "建造和升级花费 -15%", "cost"], ["急装", "主炮冷却 -25%", "cannon_cd"], ["巨石", "主炮范围 +30%", "cannon_r"], ["火油", "主炮命中后点燃敌人", "cannon_burn"], ["拨款", "立刻获得 120 金币", "cash"], ["固门", "生命 +4", "life"],
 ]
 
 var cums: Array = []
@@ -61,6 +73,11 @@ var props: Array = []
 var fringe: Array = []
 var patches: Array = []
 var demo_prio: Array = []
+var cannon_cd: float = 0.0
+var aiming: bool = false
+var aim_moved: bool = false
+var aim_pos: Vector2 = Vector2.ZERO
+var btn_cannon: Button
 var decals: Array = []
 var flash_t: float = 0.0
 var banner_t: float = 0.0
@@ -342,7 +359,7 @@ func _scatter() -> void:
 
 
 func _reset() -> void:
-	M = {"fire_rate": 1.0, "burn": 1.0, "rock_range": 1.0, "splash": 1.0, "slow": 0.0, "slow_t": 0.0, "shatter": 0.0, "spike_dmg": 1.0, "spike_rate": 1.0, "crit": 0.0, "gold": 1.0, "cost": 1.0}
+	M = {"fire_rate": 1.0, "burn": 1.0, "rock_range": 1.0, "splash": 1.0, "slow": 0.0, "slow_t": 0.0, "shatter": 0.0, "spike_dmg": 1.0, "spike_rate": 1.0, "crit": 0.0, "gold": 1.0, "cost": 1.0, "cannon_cd": 1.0, "cannon_r": 1.0, "cannon_burn": 0.0}
 	gold = 260.0
 	lives = 20
 	wave = 0
@@ -355,6 +372,8 @@ func _reset() -> void:
 	texts.clear()
 	queue.clear()
 	sel = -1
+	cannon_cd = 0.0
+	aiming = false
 	_refresh()
 
 
@@ -500,6 +519,13 @@ func _build_ui() -> void:
 	btn_next.pressed.connect(start_wave)
 	root.add_child(btn_next)
 
+	btn_cannon = mk_button("主炮", "gold")
+	btn_cannon.position = Vector2(1104, 592)
+	btn_cannon.size = Vector2(160, 108)
+	btn_cannon.add_theme_font_size_override("font_size", 24)
+	btn_cannon.button_down.connect(_on_cannon_down)
+	root.add_child(btn_cannon)
+
 	build_box = HBoxContainer.new()
 	build_box.position = Vector2(295, 590)
 	build_box.size = Vector2(692, 112)
@@ -616,6 +642,9 @@ func pick_perk(i: int) -> void:
 		"crit": M["crit"] += 0.15
 		"gold": M["gold"] *= 1.25
 		"cost": M["cost"] *= 0.85
+		"cannon_cd": M["cannon_cd"] *= 0.75
+		"cannon_r": M["cannon_r"] *= 1.3
+		"cannon_burn": M["cannon_burn"] = 1.0
 		"cash": gold += 120
 		"life": lives += 4
 	modal.visible = false
@@ -644,6 +673,12 @@ func _refresh() -> void:
 	lbl_wave.text = "波次 %d/10" % mini(wave, 10)
 	lbl_life.text = "生命 %d" % maxi(0, lives)
 	lbl_gold.text = "金币 %d" % int(gold)
+	if cannon_cd > 0.0:
+		btn_cannon.text = "主炮\n%d 秒" % int(ceil(cannon_cd))
+		btn_cannon.disabled = true
+	else:
+		btn_cannon.text = "主炮\n按住拖到目标"
+		btn_cannon.disabled = false
 	var t: Variant = null
 	if sel >= 0:
 		t = tower_at(sel)
@@ -671,6 +706,8 @@ func _refresh() -> void:
 		hint.text = "第 %d 波进行中，点石台可以继续建塔" % wave
 	else:
 		hint.text = "点一块石台来建塔"
+	if aiming:
+		hint.text = "拖到敌人堆里，松手发射"
 
 
 func _on_speed() -> void:
@@ -723,6 +760,62 @@ func _on_sell() -> void:
 		towers.erase(t)
 	sel = -1
 	_refresh()
+
+
+func _on_cannon_down() -> void:
+	if cannon_cd > 0.0 or demo or modal.visible or state == "over":
+		return
+	aiming = true
+	aim_moved = false
+	aim_pos = to_world(get_viewport().get_mouse_position())
+	sel = -1
+	_refresh()
+
+
+func _input(ev: InputEvent) -> void:
+	if not aiming:
+		return
+	if ev is InputEventScreenDrag:
+		aim_pos = to_world(ev.position)
+		if not Rect2(btn_cannon.position, btn_cannon.size).has_point(ev.position):
+			aim_moved = true
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventScreenTouch and not ev.pressed:
+		aiming = false
+		if aim_moved and not Rect2(btn_cannon.position, btn_cannon.size).has_point(ev.position):
+			fire_cannon(to_world(ev.position))
+		_refresh()
+
+
+func fire_cannon(target: Vector2) -> void:
+	if cannon_cd > 0.0:
+		return
+	cannon_cd = 12.0 * M["cannon_cd"]
+	var from: Vector2 = GATE + Vector2(30, -150)
+	shots.append({"kind": "cannon", "from": from, "to": target, "p": 0.0, "dur": clampf(from.distance_to(target) / 950.0, 0.55, 1.3), "rot": randf() * TAU})
+	puff(from, Color("e9dcc0"), 14)
+	shake = maxf(shake, 0.08)
+	_refresh()
+
+
+func cannon_land(at: Vector2) -> void:
+	var r: float = 135.0 * M["cannon_r"]
+	var dmg: float = 70.0 + 18.0 * wave
+	for e in foes:
+		if not e["dead"] and e["pos"].distance_to(at) <= r:
+			hurt(e, dmg, true, 14.0)
+			if M["cannon_burn"] > 0.0 and not e["dead"]:
+				e["burn_t"] = 4.0
+	fx.append({"kind": "seq", "p": at + Vector2(0, -30), "t": 0.0, "life": 0.55, "ids": [54, 55, 56, 57, 58], "size": r * 2.7})
+	for i in 4:
+		fx.append({"kind": "seq", "p": at + Vector2(randf_range(-r, r) * 0.6, randf_range(-r, r) * 0.35), "t": -0.06 * (i + 1), "life": 0.4, "ids": [54, 55, 56, 57, 58], "size": r * 1.3})
+	fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.45, "r": r * 1.25, "col": Color("fff1c9")})
+	fx.append({"kind": "ring", "p": at, "t": -0.08, "life": 0.5, "r": r * 0.9, "col": Color("ffb347")})
+	chips(at, Color("8a5a36"), 26, 420.0)
+	chips(at, Color("d9b074"), 14, 320.0)
+	decals.append({"p": at, "r": r * 0.8, "t": 0.0, "life": 6.0})
+	texts.append({"p": at + Vector2(0, -80), "s": "轰隆!", "t": 0.0, "col": Color("ffe04a"), "sz": 64, "rot": randf_range(-0.2, 0.2)})
+	shake = maxf(shake, 0.32)
 
 
 func to_world(p: Vector2) -> Vector2:
@@ -800,13 +893,12 @@ func start_wave() -> void:
 	state = "wave"
 	queue.clear()
 	var t: float = 0.4
-	var sc: float = 1.0 + 0.24 * (wave - 1)
+	var sc: float = 1.0 + 0.2 * (wave - 1)
 	var lane: int = (wave - 1) % 2
 	for g in WAVES[wave - 1]:
-		var n: int = int(ceil(g[1] * 1.5))
-		for i in n:
+		for i in g[1]:
 			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
-			t += g[2] * 0.72
+			t += g[2]
 		t += 0.8
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
@@ -866,6 +958,18 @@ func target_in(c: Vector2, rng: float):
 
 func step(dt: float) -> void:
 	time += dt
+	if cannon_cd > 0.0:
+		var before: int = int(ceil(cannon_cd))
+		cannon_cd = maxf(0.0, cannon_cd - dt)
+		if int(ceil(cannon_cd)) != before:
+			_refresh()
+	for hm in foes:
+		if hm["k"] == "mage" and not hm["dead"]:
+			for o in foes:
+				if not o["dead"] and o["hp"] < o["max"] and o["pos"].distance_to(hm["pos"]) < 125.0:
+					o["hp"] = minf(o["max"], o["hp"] + 9.0 * dt)
+					if randf() < dt * 3.0:
+						fx.append({"kind": "star", "p": o["pos"] + Vector2(randf_range(-14, 14), -FOES[o["k"]]["h"] * 0.6), "v": Vector2(0, -60), "t": 0.0, "life": 0.5, "col": Color("8dff8a"), "r": 5.0})
 	if state == "wave":
 		spawn_t += dt
 		while queue.size() > 0 and queue[0][0] <= spawn_t:
@@ -957,8 +1061,14 @@ func step(dt: float) -> void:
 					b["p"] += dv.normalized() * st
 		else:
 			b["p"] += dt / b["dur"]
+			if b["kind"] == "cannon":
+				var cp: float = clampf(b["p"], 0.0, 1.0)
+				fx.append({"kind": "dot", "p": b["from"].lerp(b["to"], cp) - Vector2(0, sin(cp * PI) * 300.0), "v": Vector2(randf_range(-20, 20), randf_range(-20, 20)), "t": 0.0, "life": 0.5, "col": Color("d8d2c6"), "r": randf_range(6.0, 12.0)})
 			if b["p"] >= 1.0:
-				land(b)
+				if b["kind"] == "cannon":
+					cannon_land(b["to"])
+				else:
+					land(b)
 				shots.remove_at(i)
 		i -= 1
 	i = fx.size() - 1
@@ -1073,6 +1183,13 @@ func _demo(dt: float) -> void:
 					upgrade(t)
 					break
 		_refresh()
+	if state == "wave" and cannon_cd <= 0.0:
+		var lead: Variant = null
+		for e in foes:
+			if not e["dead"] and e["d"] > 500.0 and (lead == null or totals[e["pi"]] - e["d"] < totals[lead["pi"]] - lead["d"]):
+				lead = e
+		if lead != null:
+			fire_cannon(pos_at(lead["pi"], lead["d"] + 60.0))
 	if state == "build" and (towers.size() >= 4 or gold < 60):
 		start_wave()
 
@@ -1423,6 +1540,15 @@ func _draw() -> void:
 		if b2["kind"] == "fire":
 			draw_circle(b2["p"], 9.0, Color("ff7a1a"))
 			draw_circle(b2["p"], 5.0, Color("ffe08a"))
+		elif b2["kind"] == "cannon":
+			var cq: float = clampf(b2["p"], 0.0, 1.0)
+			var cg: Vector2 = b2["from"].lerp(b2["to"], cq)
+			ell(cg, 30.0 * (0.5 + 0.5 * cq), 12.0 * (0.5 + 0.5 * cq), Color(0, 0, 0, 0.3))
+			var cimg = tw(50)
+			if cimg != null:
+				centered(cimg, cg - Vector2(0, sin(cq * PI) * 300.0), 82.0, b2["rot"] + time * 7.0)
+			else:
+				draw_circle(cg - Vector2(0, sin(cq * PI) * 300.0), 26.0, ink)
 		else:
 			var pp: float = clampf(b2["p"], 0.0, 1.0)
 			var g2: Vector2 = b2["from"].lerp(b2["to"], pp)
@@ -1469,6 +1595,17 @@ func _draw() -> void:
 				centered(im, x["p"], x["size"] * (0.75 + 0.35 * u), 0.0, Color(1, 1, 1, 1.0 - u * u * 0.6))
 			else:
 				draw_circle(x["p"], x["size"] * 0.3 * u, Color(1, 0.6, 0.2, 1.0 - u))
+	if aiming:
+		var ar: float = 135.0 * M["cannon_r"]
+		var af: Vector2 = GATE + Vector2(30, -150)
+		for k in 24:
+			var u2: float = (k + fposmod(time * 2.0, 1.0)) / 24.0
+			draw_circle(af.lerp(aim_pos, u2) - Vector2(0, sin(u2 * PI) * 300.0), 6.0, Color(1, 1, 1, 0.85))
+		draw_set_transform(_off + aim_pos, 0.0, Vector2(1.0, 0.6))
+		draw_circle(Vector2.ZERO, ar, Color(1.0, 0.35, 0.2, 0.22))
+		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 64, Color(1.0, 0.9, 0.5, 0.95), 6.0, true)
+		draw_arc(Vector2.ZERO, ar * 0.5, 0.0, TAU, 40, Color(1.0, 0.9, 0.5, 0.6), 3.0, true)
+		draw_set_transform(_off, 0.0, Vector2.ONE)
 	for tt in texts:
 		if tt["t"] < 0.0:
 			continue
