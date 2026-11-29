@@ -164,6 +164,9 @@ func _ready() -> void:
 		speed = 2
 		modal.visible = false
 		state = "build"
+		wave = 3
+		gold = 900.0
+		_refresh()
 	else:
 		_show_intro()
 
@@ -1186,11 +1189,11 @@ func _demo(dt: float) -> void:
 	if state == "wave" and cannon_cd <= 0.0:
 		var lead: Variant = null
 		for e in foes:
-			if not e["dead"] and e["d"] > 500.0 and (lead == null or totals[e["pi"]] - e["d"] < totals[lead["pi"]] - lead["d"]):
+			if not e["dead"] and e["d"] > 1300.0 and (lead == null or totals[e["pi"]] - e["d"] < totals[lead["pi"]] - lead["d"]):
 				lead = e
 		if lead != null:
 			fire_cannon(pos_at(lead["pi"], lead["d"] + 60.0))
-	if state == "build" and (towers.size() >= 4 or gold < 60):
+	if state == "build" and (towers.size() >= 10 or gold < 60):
 		start_wave()
 
 
@@ -1207,19 +1210,23 @@ func _process(dt: float) -> void:
 		# scripted camera: overview, then a slow push-in on the junction, then follow the gate road
 		var ft: float = frame / 30.0
 		var zmin: float = maxf(VW / MW, VH / MH)
-		var c1: Vector2 = Vector2(1540, 700) - Vector2(VW, VH) * 0.5 / 0.9
-		var c2: Vector2 = Vector2(760, 640) - Vector2(VW, VH) * 0.5 / 0.85
-		if ft < 4.0:
+		if ft < 3.0:
 			zoom = zmin
 			cam = Vector2(0, 0)
-		elif ft < 26.0:
-			var k: float = smoothstep(4.0, 9.0, ft)
-			zoom = lerpf(zmin, 0.9, k)
-			cam = Vector2(0, 0).lerp(c1, k)
 		else:
-			var k3: float = smoothstep(26.0, 32.0, ft)
-			zoom = lerpf(0.9, 0.85, k3)
-			cam = c1.lerp(c2, k3)
+			# follow the thick of the fight
+			var sum := Vector2.ZERO
+			var cnt: float = 0.0
+			for e in foes:
+				if not e["dead"] and e["d"] > 250.0:
+					var wgt: float = 1.0 + e["d"] / 600.0
+					sum += e["pos"] * wgt
+					cnt += wgt
+			var focus: Vector2 = Vector2(1500, 700)
+			if cnt > 0.0:
+				focus = sum / cnt
+			zoom = lerpf(zoom, 0.82, minf(1.0, dt * 1.2))
+			cam = cam.lerp(focus - Vector2(VW, VH) * 0.5 / zoom, minf(1.0, dt * 1.6))
 	flash_t = maxf(0.0, flash_t - dt * 2.4)
 	flash_rect.color.a = flash_t * 0.32
 	if banner_t > 0.0:
@@ -1232,7 +1239,7 @@ func _process(dt: float) -> void:
 	clamp_cam()
 	queue_redraw()
 	if demo:
-		var mark: int = [100, 600, 1150].find(frame)
+		var mark: int = [80, 520, 900].find(frame)
 		if mark >= 0:
 			_save("shot_%d.png" % (mark + 1))
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
