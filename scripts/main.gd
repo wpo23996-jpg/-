@@ -46,6 +46,12 @@ func _ready() -> void:
 	cam.fov = 52.0
 	cam.near = 0.2
 	cam.far = 900.0
+	var ca := CameraAttributesPractical.new()
+	ca.dof_blur_far_enabled = true
+	ca.dof_blur_far_distance = 70.0
+	ca.dof_blur_far_transition = 120.0
+	ca.dof_blur_amount = 0.05
+	cam.attributes = ca
 	add_child(cam)
 	cam.current = true
 	_build_hud()
@@ -78,6 +84,12 @@ func _build_env() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.92
 	env.tonemap_white = 6.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.06
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.03
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.74, 0.78, 0.82)
 	env.fog_density = 0.0018
@@ -87,8 +99,14 @@ func _build_env() -> void:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-50.0), 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 2.4
+	var man: Dictionary = _read_manifest()
+	if man.has("sun_dir") and man["sun_dir"] is Array and man["sun_dir"].size() == 3:
+		var sd := Vector3(man["sun_dir"][0], man["sun_dir"][1], man["sun_dir"][2])
+		if sd.y > 0.12:
+			sun.transform = Transform3D().looking_at(-sd.normalized(), Vector3.UP)
+	sun.light_color = Color(1.0, 0.94, 0.84)
+	sun.light_energy = 2.2
+	sun.light_angular_distance = 0.8
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 90.0
@@ -119,19 +137,50 @@ func _build_surroundings() -> void:
 		add_child(mi)
 
 
-func _build_props() -> void:
+func _read_manifest() -> Dictionary:
 	var path := DL + "manifest.json"
 	if not FileAccess.file_exists(path):
-		return
+		return {}
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (parsed is Dictionary) or not parsed.has("models"):
+	if parsed is Dictionary:
+		return parsed
+	return {}
+
+
+func _bounds(n: Node, xf: Transform3D, acc: Array) -> void:
+	if n is MeshInstance3D and n.mesh != null:
+		var bb: AABB = xf * n.transform * n.mesh.get_aabb()
+		if acc.is_empty():
+			acc.append(bb)
+		else:
+			acc[0] = acc[0].merge(bb)
+	var nx: Transform3D = xf
+	if n is Node3D:
+		nx = xf * n.transform
+	for c in n.get_children():
+		_bounds(c, nx, acc)
+
+
+func _spawn(ps: PackedScene, pos: Vector3, yaw: float, sc: float) -> Node3D:
+	var inst = ps.instantiate()
+	if not (inst is Node3D):
+		return null
+	add_child(inst)
+	inst.position = pos
+	inst.rotation.y = yaw
+	inst.scale = Vector3(sc, sc, sc)
+	return inst
+
+
+func _build_props() -> void:
+	var man: Dictionary = _read_manifest()
+	if not man.has("models"):
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var rock_spots: Array = [Vector2(-37, -20), Vector2(-39, 6), Vector2(-36, 24), Vector2(37, -26), Vector2(40, 2), Vector2(36, 21), Vector2(-12, -39), Vector2(15, -38), Vector2(28, -36)]
-	var ri: int = 0
-	var edge_x: float = -26.0
-	for m in parsed["models"]:
+	var half: float = TerrainScript.SIZE * 0.5
+	var clutter_i: int = 0
+	for m in man["models"]:
 		var p: String = m.get("path", "")
 		if p == "" or not ResourceLoader.exists(p):
 			continue
@@ -139,22 +188,50 @@ func _build_props() -> void:
 		if not (ps is PackedScene):
 			continue
 		var kind: String = m.get("kind", "")
-		var count: int = 3 if kind == "rock" else 4
-		for k in count:
-			var inst = ps.instantiate()
-			if not (inst is Node3D):
-				continue
-			add_child(inst)
-			if kind == "rock":
-				var sp: Vector2 = rock_spots[ri % rock_spots.size()]
-				ri += 1
-				inst.position = Vector3(sp.x + rng.randf_range(-2, 2), 0.0, sp.y + rng.randf_range(-2, 2))
-				var sc: float = rng.randf_range(1.2, 2.6)
-				inst.scale = Vector3(sc, sc, sc)
-			else:
-				inst.position = Vector3(edge_x, 0.0, 34.0 + rng.randf_range(-0.3, 0.3))
-				edge_x += rng.randf_range(2.6, 4.2)
-			inst.rotation.y = rng.randf_range(0.0, TAU)
+		match kind:
+			"rock":
+				for k in 4:
+					var a: float = rng.randf_range(0.0, TAU)
+					var d: float = rng.randf_range(half + 6.0, half + 30.0)
+					_spawn(ps, Vector3(cos(a) * d, 0.0, sin(a) * d), rng.randf_range(0.0, TAU), rng.randf_range(1.0, 2.2))
+			"tree":
+				for k in 5:
+					var a2: float = rng.randf_range(0.0, TAU)
+					var d2: float = rng.randf_range(half + 16.0, half + 85.0)
+					_spawn(ps, Vector3(cos(a2) * d2, 0.0, sin(a2) * d2), rng.randf_range(0.0, TAU), rng.randf_range(0.85, 1.35))
+			"shrub":
+				for k in 9:
+					var a3: float = rng.randf_range(0.0, TAU)
+					var d3: float = rng.randf_range(half + 5.0, half + 40.0)
+					_spawn(ps, Vector3(cos(a3) * d3, 0.0, sin(a3) * d3), rng.randf_range(0.0, TAU), rng.randf_range(0.8, 1.5))
+			"grass":
+				for k in 70:
+					var gx: float = rng.randf_range(-half - 22.0, half + 22.0)
+					var gz: float = rng.randf_range(-half - 22.0, half + 22.0)
+					if absf(gx) < half + 1.5 and absf(gz) < half + 1.5:
+						continue
+					_spawn(ps, Vector3(gx, 0.0, gz), rng.randf_range(0.0, TAU), rng.randf_range(0.9, 1.6))
+			"fence":
+				var probe = ps.instantiate()
+				var acc: Array = []
+				_bounds(probe, Transform3D(), acc)
+				probe.free()
+				if acc.is_empty():
+					continue
+				var bb: AABB = acc[0]
+				var along_x: bool = bb.size.x >= bb.size.z
+				var length: float = maxf(bb.size.x if along_x else bb.size.z, 0.5)
+				var n: int = int(ceil((half * 2.0 + 6.0) / length))
+				for k in n:
+					var off: float = -half - 3.0 + (k + 0.5) * length
+					# far side (-z) and the end of the lanes (+x)
+					_spawn(ps, Vector3(off, 0.0, -half - 3.0), 0.0 if along_x else PI * 0.5, 1.0)
+					_spawn(ps, Vector3(half + 3.0, 0.0, off), PI * 0.5 if along_x else 0.0, 1.0)
+			_:
+				for k in 3:
+					var cx: float = -half + 5.0 + clutter_i * 2.2 + rng.randf_range(-0.4, 0.4)
+					_spawn(ps, Vector3(cx, 0.0, half + 2.5 + rng.randf_range(-0.8, 0.8)), rng.randf_range(0.0, TAU), 1.0)
+					clutter_i += 1
 
 
 func _circle_style(col: Color, border: Color) -> StyleBoxFlat:

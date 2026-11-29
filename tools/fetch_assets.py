@@ -89,8 +89,9 @@ def fetch_ground(assets, slot, preferred, must_any, avoid):
 
 
 def fetch_sky(assets):
-    preferred = ["kloofendal_48d_partly_cloudy_puresky", "kloofendal_43d_clear_puresky", "syferfontein_1d_clear_puresky", "sunflowers_puresky", "kloppenheim_06_puresky"]
-    aid = pick(assets, preferred, ("puresky", "partly cloudy", "clear"), ("night", "indoor", "studio", "sunset", "sunrise"))
+    # A sky that still has its real landscape, so the horizon shows hills and trees.
+    preferred = ["kloofendal_48d_partly_cloudy", "kloofendal_43d_clear", "syferfontein_1d_clear", "kloofendal_38d_partly_cloudy", "kloofendal_48d_partly_cloudy_puresky"]
+    aid = pick(assets, preferred, ("field", "meadow", "rural"), ("puresky", "night", "indoor", "studio", "sunset", "sunrise", "snow", "urban", "overcast"))
     if not aid:
         log("sky: nothing suitable found")
         return None
@@ -100,9 +101,28 @@ def fetch_sky(assets):
     if not url:
         log("sky", aid, ": no hdr url, keys:", ",".join(files.keys()))
         return None
-    n = download(url, os.path.join(OUT, "sky.hdr"))
+    dest = os.path.join(OUT, "sky.hdr")
+    n = download(url, dest)
     log("sky =", aid, "(%d MB)" % (n >> 20))
     return aid
+
+
+def sun_direction(path):
+    """Brightest point of the panorama as a world direction (Godot: u=0.5 faces -Z)."""
+    import math
+    import cv2
+    img = cv2.imread(path, cv2.IMREAD_ANYDEPTH | cv2.IMREAD_COLOR)
+    small = cv2.resize(img, (512, 256), interpolation=cv2.INTER_AREA)
+    lum = small.sum(axis=2)
+    lum = cv2.GaussianBlur(lum, (0, 0), 2.0)
+    _, mx, _, loc = cv2.minMaxLoc(lum)
+    u = (loc[0] + 0.5) / 512.0
+    v = (loc[1] + 0.5) / 256.0
+    el = (0.5 - v) * math.pi
+    az = (u - 0.5) * 2.0 * math.pi
+    d = [math.sin(az) * math.cos(el), math.sin(el), -math.cos(az) * math.cos(el)]
+    log("sun: u=%.3f v=%.3f elevation=%.1f deg peak=%.0f" % (u, v, math.degrees(el), mx))
+    return d
 
 
 def fetch_model(aid, kind, manifest):
@@ -142,12 +162,20 @@ def main():
             tex, "b",
             ["brown_mud_03", "brown_mud_02", "brown_mud", "mud_forest", "wet_mud", "red_mud_stones", "brown_mud_dry"],
             ("mud",), ("brick", "wall", "tile", "wood", "snow", "leaves", "plaster", "cracked"))
+        manifest["ground_c"] = fetch_ground(
+            tex, "c",
+            ["aerial_grass_rock", "grass_path_2", "leafy_grass", "forrest_ground_01", "brown_mud_leaves_01"],
+            ("grass",), ("brick", "wall", "tile", "wood", "snow", "plaster", "roof", "artificial", "fabric"))
     except Exception as e:  # noqa
         log("textures failed:", repr(e))
     try:
         hd = get_json(API + "/assets?t=hdris")
         log("hdris listed:", len(hd))
         manifest["sky"] = fetch_sky(hd)
+        try:
+            manifest["sun_dir"] = sun_direction(os.path.join(OUT, "sky.hdr"))
+        except Exception as e:  # noqa
+            log("sun direction failed:", repr(e))
     except Exception as e:  # noqa
         log("sky failed:", repr(e))
     try:
@@ -156,10 +184,16 @@ def main():
         vehicles = [a for a, m in mods.items() if any(k in words(m, a) for k in ("bulldozer", "excavator", "tractor", "digger", "vehicle", "truck", "machinery"))]
         log("vehicle-like models on Poly Haven:", ", ".join(sorted(vehicles)) or "none")
         manifest["vehicle_like"] = sorted(vehicles)
-        wanted = (("rock", ("boulder", "rock"), 2, ("rocket", "rocking", "face", "moss", "wall", "cliff")),
-                  ("barrier", ("barrier", "jersey"), 1, ()),
-                  ("cone", ("traffic cone", "traffic_cone", "road cone"), 1, ()),
-                  ("barrel", ("barrel", "oil drum"), 1, ("wine", "wood")))
+        plants = sorted(a for a, m in mods.items() if any(k in words(m, a) for k in ("tree", "shrub", "bush", "grass", "plant")))
+        log("plant-like models:", ", ".join(plants))
+        wanted = (("rock", ("boulder",), 2, ("moss", "wall", "cliff")),
+                  ("tree", ("tree",), 3, ("stump", "trunk", "branch", "bark", "log", "dead", "christmas", "root", "potted", "pot", "street", "bonsai", "palm")),
+                  ("shrub", ("shrub", "bush"), 2, ("potted", "pot", "rose", "flower")),
+                  ("grass", ("grass",), 2, ("mower", "potted", "pot")),
+                  ("fence", ("chainlink", "fence"), 1, ("gate",)),
+                  ("clutter", ("barrel", "oil drum"), 1, ("wine", "wood")),
+                  ("clutter", ("pallet", "crate"), 1, ()),
+                  ("clutter", ("traffic cone", "traffic_cone", "road cone", "concrete barrier", "jersey"), 2, ()))
         for kind, keys, limit, avoid in wanted:
             n = 0
             for aid, meta in sorted(mods.items(), key=lambda kv: -int(kv[1].get("download_count", 0) or 0)):

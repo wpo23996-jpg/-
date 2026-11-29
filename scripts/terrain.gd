@@ -43,6 +43,7 @@ func _ready() -> void:
 	smat.set_shader_parameter("cells", float(N))
 	_bind("a")
 	_bind("b")
+	_bind("c")
 	material_override = smat
 
 
