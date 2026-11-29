@@ -6,7 +6,7 @@ extends MeshInstance3D
 const N: int = 160
 const SIZE: float = 64.0
 const CELL: float = SIZE / N
-const MAXD: float = 0.27
+const MAXD: float = 0.2
 const TOL: float = 0.12
 const DL: String = "res://assets/dl/"
 
@@ -142,10 +142,11 @@ func doze(bc: Vector2, fwd: Vector2, halfw: float, grade: float) -> float:
 				var ex: float = hh - grade
 				data[i * 3] = grade
 				data[i * 3 + 1] = 1.0
-				var j: int = _cell(p + fwd * 0.9)
-				if j >= 0:
-					data[j * 3] += ex
-					data[j * 3 + 1] = 1.0
+				for ahead in [0.9, 1.5]:
+					var j: int = _cell(p + fwd * ahead)
+					if j >= 0:
+						data[j * 3] += ex * 0.5
+						data[j * 3 + 1] = 1.0
 				moved += ex
 			elif hh > grade - 0.03:
 				data[i * 3 + 1] = maxf(data[i * 3 + 1], 0.6)
@@ -162,13 +163,13 @@ func relax(bc: Vector2, fwd: Vector2, halfw: float) -> void:
 	var c: Vector2 = bc + fwd * 1.2
 	var cx: int = int(floor((c.x + SIZE * 0.5) / CELL))
 	var cz: int = int(floor((c.y + SIZE * 0.5) / CELL))
-	var rad: int = 12
+	var rad: int = 14
 	var offs: Array = [1, -1, N, -N]
 	var x0: int = maxi(2, cx - rad)
 	var x1: int = mini(N - 2, cx + rad + 1)
 	var z0: int = maxi(2, cz - rad)
 	var z1: int = mini(N - 2, cz + rad + 1)
-	for it in 3:
+	for it in 5:
 		for iz in range(z0, z1):
 			for ix in range(x0, x1):
 				var i: int = iz * N + ix
@@ -184,7 +185,7 @@ func relax(bc: Vector2, fwd: Vector2, halfw: float) -> void:
 						var rel := Vector2((jx + 0.5) * CELL - SIZE * 0.5, (jz + 0.5) * CELL - SIZE * 0.5) - bc
 						if rel.dot(fwd) < -0.05 and absf(rel.dot(right)) < halfw + 0.2:
 							continue
-						var mv: float = (df - MAXD) * 0.25
+						var mv: float = (df - MAXD) * 0.3
 						data[i * 3] -= mv
 						hh -= mv
 						data[j * 3] += mv

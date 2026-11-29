@@ -47,8 +47,8 @@ void fragment() {
 
 	vec2 ua = wp.xz * tile_a;
 	vec2 ub = wp.xz * tile_b;
-	vec3 ca = mix(vec3(0.43, 0.36, 0.27), texture(alb_a, ua).rgb, has_a);
-	float macro = mix(1.0, 0.72 + 0.7 * texture(alb_a, wp.xz * 0.013).g, has_a);
+	vec3 ca = mix(vec3(0.43, 0.36, 0.27), texture(alb_a, ua).rgb * vec3(0.72, 0.63, 0.52), has_a);
+	float macro = mix(1.0, 0.55 + 1.0 * texture(alb_a, wp.xz * 0.013).g, has_a);
 	vec3 cb = mix(vec3(0.24, 0.17, 0.11), texture(alb_b, ub).rgb * 0.8, has_b);
 	float f = smoothstep(0.05, 0.7, hm.g);
 	float slope = 1.0 - n.y;

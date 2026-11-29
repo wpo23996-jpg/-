@@ -76,7 +76,7 @@ func _build_env() -> void:
 	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.92
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.74, 0.78, 0.82)
@@ -162,7 +162,9 @@ func _circle_style(col: Color, border: Color) -> StyleBoxFlat:
 	sb.bg_color = col
 	sb.border_color = border
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(200)
+	sb.set_corner_radius_all(64)
+	sb.corner_detail = 16
+	sb.anti_aliasing = true
 	return sb
 
 
@@ -274,7 +276,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _prepare_demo() -> void:
 	# Level three lanes beforehand so the footage shows finished strips next to raw ground.
 	var dt: float = 1.0 / 30.0
-	for lane in [13.4, 10.0, 6.6]:
+	for lane in [12.2, 9.2, 6.2]:
 		dozer.place(-26.0, lane, -PI * 0.5)
 		dozer.blade_down = true
 		dozer.throttle = 1.0

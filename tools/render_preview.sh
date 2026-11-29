@@ -19,7 +19,7 @@ if [ ! -s preview/shot_4.png ]; then
 fi
 echo "$tag" > preview/renderer.txt
 if [ -s preview/raw.avi ]; then
-  ffmpeg -loglevel error -y -i preview/raw.avi -c:v libx264 -pix_fmt yuv420p -crf 24 -an preview/preview.mp4
+  ffmpeg -loglevel error -y -i preview/raw.avi -c:v libx264 -pix_fmt yuv420p -preset slow -crf 28 -an preview/preview.mp4
   rm -f preview/raw.avi
 fi
 cp assets/dl/fetch_log.txt preview/ 2>/dev/null || true
