@@ -282,6 +282,20 @@ func kimg(n: String):
 	return t
 
 
+func kwalk(n: String) -> Array:
+	var key: String = "kw:" + n
+	if _fc.has(key):
+		return _fc[key]
+	var arr: Array = []
+	for i in 12:
+		var t = kimg("%s_w%d" % [n, i])
+		if t == null:
+			break
+		arr.append(t)
+	_fc[key] = arr
+	return arr
+
+
 func tw(n: int):
 	return tx("tw/%d.png" % n)
 
@@ -1853,6 +1867,17 @@ func _draw_kfoe(e: Dictionary) -> void:
 		mod = mod * Color(0.7, 0.88, 1.0)
 	elif e["burn_t"] > 0.0:
 		mod = mod * Color(1.0, 0.72, 0.6)
+	var wk: Array = kwalk(kd[0])
+	if wk.size() > 0:
+		# drawn walk cycle: the legs do the work, so only a hint of extra motion
+		img = wk[int(ph / PI * 2.0) % wk.size()]
+		h *= 1.06
+		w = h * img.get_width() / float(img.get_height())
+		hop = 0.0
+		tilt = 0.0
+		sx = 1.0
+		if e["hit"] <= 0.0:
+			sy = 1.0
 	draw_set_transform(_off + p + Vector2(0, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
