@@ -20,8 +20,14 @@ jobs:
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 ffmpeg fonts-noto-cjk unzip libxcursor1 libxinerama1 libxrandr2 libxi6 libfontconfig1 libpulse0 libasound2t64
           pip install --quiet --break-system-packages pillow || true
       - name: Fetch and prepare art
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 tools/fetch_td_assets.py || true
+          mkdir -p /tmp/kitzip assets/dl/kit
+          gh release download assets -R "$GITHUB_REPOSITORY" -p "*.zip" -D /tmp/kitzip || true
+          unzip -q -o /tmp/kitzip/*.zip "td-tilesets/*" -d assets/dl/kit || true
+          rm -rf /tmp/kitzip
           rm -rf preview/sheets preview/assets_listing.json
           python3 tools/prepare_assets.py || true
       - name: Download Godot 4.3

@@ -88,6 +88,18 @@ def main():
         groups = {"idle": anims.get("idle") or [], "walk": anims.get("walk") or anims.get("run") or [], "attack": anims.get("attack") or []}
         export("E%d" % n, groups, "hero", heroes, scale=3)
         print("elf", n, {k: len(v) for k, v in anims.items()})
+    # ready-made hand-painted maps from the purchased kit (if it was downloaded)
+    bgs = []
+    for d, _, fs in os.walk(os.path.join(DL, "kit", "td-tilesets")):
+        for f in fs:
+            if re.match(r"game_background_\d+\.png$", f):
+                bgs.append(os.path.join(d, f))
+    bgs.sort()
+    if bgs:
+        os.makedirs(os.path.join(GAME, "bg"), exist_ok=True)
+        for i, pth in enumerate(bgs):
+            shutil.copy(pth, os.path.join(GAME, "bg", "%d.png" % (i + 1)))
+        print("backgrounds:", len(bgs))
     src = os.path.join(DL, "stone-tower-game-assets", "PNG")
     if os.path.isdir(src):
         os.makedirs(os.path.join(GAME, "tw"), exist_ok=True)
