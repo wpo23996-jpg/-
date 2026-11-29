@@ -1794,7 +1794,7 @@ func frames_h(anim: String) -> Array:
 		return _fc[key]
 	var arr: Array = []
 	for i in 40:
-		var t = tx("hero/E1/%s_%d.png" % [anim, i])
+		var t = tx("hero/E3/%s_%d.png" % [anim, i])
 		if t == null:
 			break
 		arr.append(t)
