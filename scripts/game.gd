@@ -19,9 +19,12 @@ const BG_LANES: Array = [
 	[Vector2(-90, 147), Vector2(180, 147), Vector2(600, 144), Vector2(1050, 144), Vector2(1320, 158), Vector2(1448, 225), Vector2(1478, 338), Vector2(1425, 435), Vector2(1290, 477), Vector2(1110, 483), Vector2(975, 510), Vector2(900, 600), Vector2(870, 705), Vector2(855, 810), Vector2(960, 885), Vector2(1110, 930), Vector2(1200, 1020), Vector2(1215, 1150)],
 	[Vector2(-90, 147), Vector2(180, 147), Vector2(600, 144), Vector2(1050, 144), Vector2(1320, 158), Vector2(1448, 225), Vector2(1478, 338), Vector2(1425, 435), Vector2(1290, 477), Vector2(1110, 483), Vector2(975, 510), Vector2(900, 600), Vector2(870, 705), Vector2(855, 810), Vector2(720, 870), Vector2(600, 930), Vector2(540, 1035), Vector2(525, 1150)],
 ]
-# kitchen level 1, traced in the 1672x941 map image and scaled to the world at load
-const K_LANE: Array = [Vector2(-90, 311), Vector2(0, 311), Vector2(120, 302), Vector2(200, 316), Vector2(260, 375), Vector2(330, 420), Vector2(400, 420), Vector2(480, 389), Vector2(560, 351), Vector2(640, 327), Vector2(690, 330), Vector2(740, 385), Vector2(800, 430), Vector2(860, 482), Vector2(920, 495), Vector2(970, 470), Vector2(1020, 430), Vector2(1070, 385), Vector2(1120, 340), Vector2(1200, 337), Vector2(1250, 358), Vector2(1300, 410), Vector2(1360, 450), Vector2(1420, 476), Vector2(1500, 470), Vector2(1580, 470), Vector2(1650, 470)]
-const K_SPOTS: Array = [Vector2(375, 268), Vector2(878, 276), Vector2(1331, 271), Vector2(278, 556), Vector2(686, 588), Vector2(1188, 581)]
+# kitchen level 1: two entrances (left, top) merging before the exit; traced in the 1672x941 map image
+const K_LANES: Array = [
+	[Vector2(-90, 215), Vector2(0, 215), Vector2(200, 205), Vector2(380, 220), Vector2(500, 250), Vector2(570, 295), Vector2(560, 340), Vector2(480, 375), Vector2(360, 400), Vector2(280, 440), Vector2(262, 500), Vector2(300, 560), Vector2(400, 598), Vector2(560, 602), Vector2(690, 590), Vector2(760, 540), Vector2(790, 480), Vector2(850, 430), Vector2(950, 418), Vector2(1060, 432), Vector2(1150, 470), Vector2(1200, 530), Vector2(1300, 560), Vector2(1420, 590), Vector2(1540, 640), Vector2(1620, 720), Vector2(1672, 790), Vector2(1740, 880)],
+	[Vector2(745, -90), Vector2(750, 0), Vector2(735, 110), Vector2(715, 190), Vector2(750, 245), Vector2(850, 268), Vector2(1000, 272), Vector2(1120, 285), Vector2(1190, 335), Vector2(1195, 395), Vector2(1170, 460), Vector2(1200, 530), Vector2(1300, 560), Vector2(1420, 590), Vector2(1540, 640), Vector2(1620, 720), Vector2(1672, 790), Vector2(1740, 880)],
+]
+const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280), Vector2(749, 340), Vector2(1328, 327), Vector2(421, 474), Vector2(596, 512), Vector2(904, 480), Vector2(1277, 484), Vector2(1511, 541), Vector2(325, 645), Vector2(1136, 634), Vector2(1433, 692)]
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
 const TOWERS: Dictionary = {
@@ -167,10 +170,12 @@ func _ready() -> void:
 		bg_tex = load("res://assets/kitchen/map1.png")
 		kitchen = true
 		var ks: float = 1920.0 / 1672.0
-		var kl: Array = []
-		for p in K_LANE:
-			kl.append(p * ks)
-		lane_src = [kl, kl]
+		lane_src = []
+		for ln in K_LANES:
+			var kl: Array = []
+			for p in ln:
+				kl.append(p * ks)
+			lane_src.append(kl)
 		spot_src = []
 		for p in K_SPOTS:
 			spot_src.append(p * ks)
