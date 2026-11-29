@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Renders the scripted demo to preview/ : four screenshots first (only those
-# frames are drawn, so it is quick), then a short video if time allows.
+# Renders four preview screenshots to preview/ (only those frames are drawn).
 set -x
 GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview
@@ -18,13 +17,5 @@ if [ ! -s preview/shot_4.png ]; then
 fi
 echo "$tag" > preview/renderer.txt
 
-if [ "$tag" = vulkan ]; then
-  "${XV[@]}" timeout 1320 "$GODOT" "${COMMON[@]}" --rendering-driver vulkan --write-movie preview/raw.avi --quit-after 364 -- --demo > preview/log_movie.txt 2>&1
-  echo "exit $? (movie)" >> preview/log_movie.txt
-fi
-if [ -s preview/raw.avi ]; then
-  ffmpeg -loglevel error -y -i preview/raw.avi -c:v libx264 -preset slow -pix_fmt yuv420p -crf 28 -an preview/preview.mp4
-fi
-rm -f preview/raw.avi
 for f in preview/log_*.txt; do tail -c 20000 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
 ls -la preview

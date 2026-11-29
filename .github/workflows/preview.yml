@@ -31,23 +31,19 @@ jobs:
           python3 tools/fetch_assets.py || true
       - name: Import assets
         run: timeout 900 "$HOME/godot" --headless --path . --import > import_log.txt 2>&1 || true
-      - name: Render preview
+      - name: Render screenshots
         run: |
-          bash tools/render_preview.sh
+          bash tools/render_stills.sh
           tail -c 6000 import_log.txt > preview/import_log.txt || true
-      - name: Publish preview branch
+      - name: Publish screenshots
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          SHA=$(git rev-parse --short HEAD)
-          mkdir -p preview
-          rm -rf /tmp/out && mkdir /tmp/out && cp -r preview/. /tmp/out/
-          cd /tmp/out
-          echo "$SHA" > source_commit.txt
-          git init -q -b preview-output
-          git config user.name "preview-bot"
-          git config user.email "preview-bot@users.noreply.github.com"
-          git add -A
-          git commit -q -m "preview for $SHA"
-          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" preview-output
+        run: bash tools/publish_preview.sh stills
+      - name: Render video
+        run: bash tools/render_movie.sh
+      - name: Publish video
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/publish_preview.sh full
