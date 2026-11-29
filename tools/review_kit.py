@@ -42,13 +42,7 @@ for rel, d, pngs in png_dirs:
     if n >= 70:
         break
     # collapse frame sequences: keep the first frame of each numbered run
-    seen = {}
-    for p in pngs:
-        seen.setdefault(seq_key(p), p)
-    pick = list(seen.values())
-    if len(pick) > 40:
-        step = len(pick) / 40.0
-        pick = [pick[int(i * step)] for i in range(40)]
+    pick = sorted([p for p in pngs if not p.lower().startswith("all")], key=lambda x: (len(x), x))[:80]
     thumbs = []
     for p in pick:
         try:
