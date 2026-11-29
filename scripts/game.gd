@@ -1,0 +1,1041 @@
+extends Node2D
+# Roguelike tower defense, level 1. Everything is drawn in _draw(); the HUD is
+# built from Control nodes in code. `-- --demo` plays itself for preview renders.
+
+const VW: float = 720.0
+const VH: float = 1280.0
+const G: String = "res://assets/dl/game/"
+const ROAD: float = 40.0
+const WP: Array = [Vector2(150, 40), Vector2(150, 330), Vector2(560, 330), Vector2(560, 560), Vector2(190, 560), Vector2(190, 800), Vector2(540, 800), Vector2(540, 1062)]
+const SPOTS: Array = [Vector2(330, 215), Vector2(480, 215), Vector2(300, 445), Vector2(440, 445), Vector2(660, 440), Vector2(75, 680), Vector2(330, 680), Vector2(470, 680), Vector2(660, 690), Vector2(270, 930), Vector2(400, 930), Vector2(655, 930)]
+
+const TOWERS: Dictionary = {
+	"fire": {"name": "烈焰塔", "note": "射速快 灼烧", "cost": 60, "dmg": 7.0, "rate": 0.34, "range": 175.0, "imgs": [12, 13, 14], "proj": 35},
+	"rock": {"name": "投石塔", "note": "范围爆炸", "cost": 70, "dmg": 24.0, "rate": 1.25, "range": 190.0, "imgs": [3, 6, 7], "proj": 29, "splash": 62.0},
+	"chain": {"name": "锁链塔", "note": "范围减速", "cost": 80, "dmg": 9.0, "rate": 1.05, "range": 180.0, "imgs": [24, 25, 26], "proj": 52, "splash": 72.0},
+	"spike": {"name": "铁刺塔", "note": "单体重击", "cost": 100, "dmg": 62.0, "rate": 1.6, "range": 235.0, "imgs": [15, 16, 17], "proj": 49},
+}
+const ORDER: Array = ["fire", "rock", "chain", "spike"]
+const FOES: Dictionary = {
+	"grunt": {"mon": "A1", "hp": 30.0, "sp": 62.0, "h": 76.0, "pay": 6},
+	"runner": {"mon": "A4", "hp": 18.0, "sp": 112.0, "h": 62.0, "pay": 5},
+	"tank": {"mon": "A7", "hp": 115.0, "sp": 40.0, "h": 104.0, "pay": 14},
+	"swarm": {"mon": "A10", "hp": 10.0, "sp": 90.0, "h": 48.0, "pay": 2},
+	"boss": {"mon": "B10", "hp": 950.0, "sp": 30.0, "h": 170.0, "pay": 120},
+}
+const WAVES: Array = [
+	[["grunt", 8, 0.9]], [["grunt", 12, 0.7]], [["grunt", 6, 0.8], ["runner", 7, 0.5]], [["runner", 14, 0.4]],
+	[["grunt", 10, 0.6], ["tank", 3, 1.6]], [["swarm", 26, 0.22]], [["tank", 6, 1.2], ["runner", 8, 0.45]],
+	[["grunt", 14, 0.5], ["swarm", 18, 0.22]], [["tank", 9, 1.0], ["runner", 12, 0.4]], [["grunt", 10, 0.5], ["boss", 1, 1.0], ["swarm", 16, 0.25]],
+]
+const PERKS: Array = [
+	["连发", "烈焰塔攻速 +30%", "fire_rate"], ["烈火", "灼烧伤害翻倍", "burn"],
+	["长臂", "投石塔射程 +25%", "rock_range"], ["碎石", "投石爆炸范围 +35%", "splash"],
+	["重锁", "锁链减速更强，持续更久", "slow"], ["碎骨", "被减速的敌人受到伤害 +25%", "shatter"],
+	["淬火", "铁刺塔伤害 +40%", "spike_dmg"], ["速装", "铁刺塔攻速 +25%", "spike_rate"],
+	["精准", "所有塔 15% 概率双倍伤害", "crit"], ["战利品", "击杀金币 +25%", "gold"],
+	["工兵", "建造和升级花费 -15%", "cost"], ["拨款", "立刻获得 120 金币", "cash"], ["固门", "生命 +4", "life"],
+]
+
+var cum: Array = [0.0]
+var total: float = 0.0
+var M: Dictionary = {}
+var gold: float = 180.0
+var lives: int = 15
+var wave: int = 0
+var state: String = "menu"
+var towers: Array = []
+var foes: Array = []
+var shots: Array = []
+var fx: Array = []
+var texts: Array = []
+var queue: Array = []
+var spawn_t: float = 0.0
+var sel: int = -1
+var speed: int = 1
+var time: float = 0.0
+var shake: float = 0.0
+var perk_choices: Array = []
+var _off: Vector2 = Vector2.ZERO
+
+var _tc: Dictionary = {}
+var _fc: Dictionary = {}
+var font: SystemFont
+var blobs: Array = []
+var tufts: Array = []
+var pebbles: Array = []
+var bushes: Array = []
+
+var lbl_wave: Label
+var lbl_life: Label
+var lbl_gold: Label
+var btn_speed: Button
+var hint: Label
+var btn_next: Button
+var build_box: HBoxContainer
+var build_btns: Array = []
+var act_box: HBoxContainer
+var btn_up: Button
+var btn_sell: Button
+var modal: ColorRect
+var modal_box: VBoxContainer
+
+var demo: bool = false
+var out_dir: String = "res://preview"
+var frame: int = 0
+var demo_t: float = 0.0
+var perk_wait: float = 0.0
+var perk_shot: bool = false
+var ai_i: int = 0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--demo":
+			demo = true
+		elif a.begins_with("--out="):
+			out_dir = a.substr(6)
+	for i in range(1, WP.size()):
+		cum.append(cum[i - 1] + WP[i - 1].distance_to(WP[i]))
+	total = cum[cum.size() - 1]
+	font = SystemFont.new()
+	font.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", "sans-serif"])
+	font.font_weight = 600
+	_scatter()
+	_build_ui()
+	_reset()
+	if demo:
+		speed = 2
+		modal.visible = false
+		state = "build"
+	else:
+		_show_intro()
+
+
+# ---------- helpers ----------
+func tx(rel: String):
+	if _tc.has(rel):
+		return _tc[rel]
+	var t = null
+	if ResourceLoader.exists(G + rel):
+		t = load(G + rel)
+	_tc[rel] = t
+	return t
+
+
+func tw(n: int):
+	return tx("tw/%d.png" % n)
+
+
+func frames(mon: String, anim: String) -> Array:
+	var key: String = mon + anim
+	if _fc.has(key):
+		return _fc[key]
+	var arr: Array = []
+	for i in 40:
+		var t = tx("mon/%s/%s_%d.png" % [mon, anim, i])
+		if t == null:
+			break
+		arr.append(t)
+	_fc[key] = arr
+	return arr
+
+
+func pos_at(d: float) -> Vector2:
+	d = clampf(d, 0.0, total)
+	for i in range(1, WP.size()):
+		if d <= cum[i]:
+			return WP[i - 1].lerp(WP[i], (d - cum[i - 1]) / (cum[i] - cum[i - 1]))
+	return WP[WP.size() - 1]
+
+
+func dir_at(d: float) -> Vector2:
+	d = clampf(d, 0.0, total - 0.01)
+	for i in range(1, WP.size()):
+		if d <= cum[i]:
+			return (WP[i] - WP[i - 1]).normalized()
+	return Vector2.DOWN
+
+
+func path_dist(p: Vector2) -> float:
+	var best: float = 1e9
+	for i in range(1, WP.size()):
+		var a: Vector2 = WP[i - 1]
+		var b: Vector2 = WP[i]
+		var ab: Vector2 = b - a
+		var t: float = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+func _scatter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261130
+	for i in 150:
+		blobs.append([Vector2(rng.randf_range(0, VW), rng.randf_range(0, 1100)), rng.randf_range(26, 90), rng.randf_range(-1.0, 1.0)])
+	for i in 260:
+		var p := Vector2(rng.randf_range(8, VW - 8), rng.randf_range(70, 1085))
+		if path_dist(p) > ROAD + 14:
+			tufts.append([p, rng.randf_range(0.7, 1.3), rng.randi_range(0, 9)])
+	for i in 110:
+		var d: float = rng.randf_range(0, total)
+		var n: Vector2 = dir_at(d).orthogonal()
+		pebbles.append([pos_at(d) + n * rng.randf_range(-ROAD + 9, ROAD - 9), rng.randf_range(2.5, 6.0), rng.randf_range(0.0, 1.0)])
+	var tries: int = 0
+	while bushes.size() < 30 and tries < 900:
+		tries += 1
+		var q := Vector2(rng.randf_range(20, VW - 20), rng.randf_range(90, 1075))
+		if path_dist(q) < ROAD + 42:
+			continue
+		var ok: bool = true
+		for s in SPOTS:
+			if q.distance_to(s) < 82:
+				ok = false
+		for b in bushes:
+			if q.distance_to(b[0]) < 58:
+				ok = false
+		if ok:
+			bushes.append([q, rng.randf_range(0.8, 1.35), rng.randi_range(0, 3)])
+
+
+func _reset() -> void:
+	M = {"fire_rate": 1.0, "burn": 1.0, "rock_range": 1.0, "splash": 1.0, "slow": 0.0, "slow_t": 0.0, "shatter": 0.0, "spike_dmg": 1.0, "spike_rate": 1.0, "crit": 0.0, "gold": 1.0, "cost": 1.0}
+	gold = 180.0
+	lives = 15
+	wave = 0
+	state = "build"
+	towers.clear()
+	foes.clear()
+	shots.clear()
+	fx.clear()
+	texts.clear()
+	queue.clear()
+	sel = -1
+	_refresh()
+
+
+func cost_of(k: String, lvl: int) -> int:
+	var c: float = TOWERS[k]["cost"]
+	if lvl > 0:
+		c *= 0.8 * lvl
+	return int(round(c * M["cost"]))
+
+
+func tower_at(spot: int):
+	for t in towers:
+		if t["spot"] == spot:
+			return t
+	return null
+
+
+func stat(t: Dictionary) -> Dictionary:
+	var d: Dictionary = TOWERS[t["k"]]
+	var lv: int = t["lvl"] - 1
+	var dmg: float = d["dmg"] * pow(1.6, lv)
+	var rng: float = d["range"] + 22.0 * lv
+	var rate: float = d["rate"]
+	if t["k"] == "fire":
+		rate *= M["fire_rate"]
+	elif t["k"] == "rock":
+		rng *= M["rock_range"]
+	elif t["k"] == "spike":
+		dmg *= M["spike_dmg"]
+		rate *= M["spike_rate"]
+	return {"dmg": dmg, "range": rng, "rate": rate}
+
+
+func sell_value(t: Dictionary) -> int:
+	var v: float = TOWERS[t["k"]]["cost"]
+	for l in range(1, t["lvl"]):
+		v += TOWERS[t["k"]]["cost"] * 0.8 * l
+	return int(round(v * 0.6))
+
+
+# ---------- UI ----------
+func sbox(bg: Color, border: Color, radius: int = 16, bw: int = 4) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	s.anti_aliasing = true
+	return s
+
+
+func mk_button(text: String, kind: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	var ink := Color("2b1a0e")
+	var base := Color("f2c14e")
+	if kind == "card":
+		base = Color("f3e2b5")
+	elif kind == "dark":
+		base = Color("6b4a2c")
+	b.add_theme_stylebox_override("normal", sbox(base, ink))
+	b.add_theme_stylebox_override("hover", sbox(base.lightened(0.08), ink))
+	b.add_theme_stylebox_override("pressed", sbox(base.darkened(0.12), ink))
+	b.add_theme_stylebox_override("disabled", sbox(Color(base.r, base.g, base.b, 0.45), Color(ink.r, ink.g, ink.b, 0.5)))
+	var fc := ink if kind != "dark" else Color("f6ead0")
+	for n in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(n, fc)
+	b.add_theme_color_override("font_disabled_color", Color(fc.r, fc.g, fc.b, 0.55))
+	return b
+
+
+func mk_label(text: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.size = Vector2(VW, VH)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var th := Theme.new()
+	th.default_font = font
+	th.default_font_size = 24
+	root.theme = th
+	layer.add_child(root)
+
+	var top := PanelContainer.new()
+	top.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 18))
+	top.position = Vector2(12, 10)
+	top.size = Vector2(696, 60)
+	root.add_child(top)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 22)
+	top.add_child(hb)
+	var cream := Color("f6ead0")
+	lbl_wave = mk_label("", 24, cream)
+	lbl_life = mk_label("", 24, Color("ff8f7a"))
+	lbl_gold = mk_label("", 24, Color("ffd76a"))
+	hb.add_child(lbl_wave)
+	hb.add_child(lbl_life)
+	hb.add_child(lbl_gold)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(sp)
+	btn_speed = mk_button("×1", "card")
+	btn_speed.custom_minimum_size = Vector2(76, 0)
+	btn_speed.pressed.connect(_on_speed)
+	hb.add_child(btn_speed)
+
+	var bottom := Panel.new()
+	bottom.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 0, 5))
+	bottom.position = Vector2(-6, 1096)
+	bottom.size = Vector2(VW + 12, 196)
+	root.add_child(bottom)
+	hint = mk_label("点一块石台来建塔", 22, Color("e6d3ad"))
+	hint.position = Vector2(30, 1112)
+	root.add_child(hint)
+	btn_next = mk_button("开始第 1 波", "gold")
+	btn_next.position = Vector2(200, 1160)
+	btn_next.size = Vector2(320, 78)
+	btn_next.add_theme_font_size_override("font_size", 30)
+	btn_next.pressed.connect(start_wave)
+	root.add_child(btn_next)
+
+	build_box = HBoxContainer.new()
+	build_box.position = Vector2(14, 1150)
+	build_box.size = Vector2(692, 112)
+	build_box.add_theme_constant_override("separation", 10)
+	root.add_child(build_box)
+	for k in ORDER:
+		var b := mk_button("", "card")
+		b.custom_minimum_size = Vector2(165, 112)
+		b.add_theme_font_size_override("font_size", 20)
+		var ic = tw(TOWERS[k]["imgs"][0])
+		if ic != null:
+			b.icon = ic
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 58)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(_on_build.bind(k))
+		build_box.add_child(b)
+		build_btns.append(b)
+
+	act_box = HBoxContainer.new()
+	act_box.position = Vector2(60, 1160)
+	act_box.size = Vector2(600, 78)
+	act_box.add_theme_constant_override("separation", 20)
+	root.add_child(act_box)
+	btn_up = mk_button("升级", "gold")
+	btn_up.custom_minimum_size = Vector2(340, 78)
+	btn_up.pressed.connect(_on_upgrade)
+	act_box.add_child(btn_up)
+	btn_sell = mk_button("出售", "dark")
+	btn_sell.custom_minimum_size = Vector2(240, 78)
+	btn_sell.pressed.connect(_on_sell)
+	act_box.add_child(btn_sell)
+
+	modal = ColorRect.new()
+	modal.color = Color(0.05, 0.03, 0.02, 0.62)
+	modal.size = Vector2(VW, VH)
+	root.add_child(modal)
+	var pc := PanelContainer.new()
+	var ps := sbox(Color("f3e2b5"), Color("2b1a0e"), 26, 6)
+	ps.content_margin_left = 30
+	ps.content_margin_right = 30
+	ps.content_margin_top = 28
+	ps.content_margin_bottom = 30
+	pc.add_theme_stylebox_override("panel", ps)
+	pc.position = Vector2(70, 360)
+	pc.size = Vector2(580, 0)
+	modal.add_child(pc)
+	modal_box = VBoxContainer.new()
+	modal_box.add_theme_constant_override("separation", 16)
+	pc.add_child(modal_box)
+
+
+func _clear_modal() -> void:
+	for c in modal_box.get_children():
+		modal_box.remove_child(c)
+		c.queue_free()
+
+
+func _modal_title(t: String, sub: String) -> void:
+	var a := mk_label(t, 42, Color("2b1a0e"))
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	modal_box.add_child(a)
+	if sub != "":
+		var b := mk_label(sub, 23, Color("6b4a2c"))
+		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(500, 0)
+		modal_box.add_child(b)
+
+
+func _show_intro() -> void:
+	_clear_modal()
+	_modal_title("守线", "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。")
+	var b := mk_button("开始", "gold")
+	b.custom_minimum_size = Vector2(0, 76)
+	b.add_theme_font_size_override("font_size", 30)
+	b.pressed.connect(func(): modal.visible = false)
+	modal_box.add_child(b)
+	modal.visible = true
+
+
+func _show_perks() -> void:
+	_clear_modal()
+	_modal_title("第 %d 波守住了" % wave, "选一个强化")
+	var pool: Array = PERKS.duplicate()
+	pool.shuffle()
+	perk_choices = pool.slice(0, 3)
+	for i in 3:
+		var p: Array = perk_choices[i]
+		var b := mk_button("%s\n%s" % [p[0], p[1]], "dark")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 96)
+		b.add_theme_font_size_override("font_size", 23)
+		b.pressed.connect(pick_perk.bind(i))
+		modal_box.add_child(b)
+	modal.visible = true
+
+
+func pick_perk(i: int) -> void:
+	if state != "perk":
+		return
+	var id: String = perk_choices[i][2]
+	match id:
+		"fire_rate": M["fire_rate"] *= 0.77
+		"burn": M["burn"] *= 2.0
+		"rock_range": M["rock_range"] *= 1.25
+		"splash": M["splash"] *= 1.35
+		"slow":
+			M["slow"] += 0.12
+			M["slow_t"] += 0.6
+		"shatter": M["shatter"] += 0.25
+		"spike_dmg": M["spike_dmg"] *= 1.4
+		"spike_rate": M["spike_rate"] *= 0.8
+		"crit": M["crit"] += 0.15
+		"gold": M["gold"] *= 1.25
+		"cost": M["cost"] *= 0.85
+		"cash": gold += 120
+		"life": lives += 4
+	modal.visible = false
+	state = "build"
+	_refresh()
+
+
+func _show_end(win: bool) -> void:
+	state = "over"
+	_clear_modal()
+	if win:
+		var st: int = 3 if lives >= 12 else (2 if lives >= 6 else 1)
+		_modal_title("胜利", "★".repeat(st) + "☆".repeat(3 - st) + "\n剩余生命 %d" % lives)
+	else:
+		_modal_title("防线失守", "撑到了第 %d 波" % wave)
+	var b := mk_button("再来一次", "gold")
+	b.custom_minimum_size = Vector2(0, 76)
+	b.pressed.connect(func():
+		modal.visible = false
+		_reset())
+	modal_box.add_child(b)
+	modal.visible = true
+
+
+func _refresh() -> void:
+	lbl_wave.text = "波次 %d/10" % mini(wave, 10)
+	lbl_life.text = "生命 %d" % maxi(0, lives)
+	lbl_gold.text = "金币 %d" % int(gold)
+	var t = tower_at(sel) if sel >= 0 else null
+	var building: bool = sel >= 0 and t == null
+	build_box.visible = building
+	act_box.visible = t != null
+	btn_next.visible = sel < 0 and state == "build"
+	btn_next.text = "开始第 %d 波" % (wave + 1)
+	if building:
+		hint.text = "选一种塔"
+		for i in ORDER.size():
+			var k: String = ORDER[i]
+			build_btns[i].text = "%s\n%d 金" % [TOWERS[k]["name"], cost_of(k, 0)]
+			build_btns[i].disabled = gold < cost_of(k, 0)
+	elif t != null:
+		hint.text = "%s  %d 级  %s" % [TOWERS[t["k"]]["name"], t["lvl"], TOWERS[t["k"]]["note"]]
+		if t["lvl"] >= 3:
+			btn_up.text = "已满级"
+			btn_up.disabled = true
+		else:
+			btn_up.text = "升级  %d 金" % cost_of(t["k"], t["lvl"])
+			btn_up.disabled = gold < cost_of(t["k"], t["lvl"])
+		btn_sell.text = "出售 +%d" % sell_value(t)
+	elif state == "wave":
+		hint.text = "第 %d 波进行中，点石台可以继续建塔" % wave
+	else:
+		hint.text = "点一块石台来建塔"
+
+
+func _on_speed() -> void:
+	speed = 2 if speed == 1 else 1
+	btn_speed.text = "×%d" % speed
+
+
+func _on_build(k: String) -> void:
+	build(sel, k)
+	sel = -1
+	_refresh()
+
+
+func build(spot: int, k: String) -> bool:
+	if spot < 0 or tower_at(spot) != null or gold < cost_of(k, 0):
+		return false
+	gold -= cost_of(k, 0)
+	towers.append({"k": k, "spot": spot, "lvl": 1, "cd": 0.3, "flash": 0.0})
+	puff(SPOTS[spot] + Vector2(0, -20), Color("f6ead0"), 12)
+	return true
+
+
+func upgrade(t: Dictionary) -> bool:
+	if t["lvl"] >= 3 or gold < cost_of(t["k"], t["lvl"]):
+		return false
+	gold -= cost_of(t["k"], t["lvl"])
+	t["lvl"] += 1
+	puff(SPOTS[t["spot"]] + Vector2(0, -40), Color("ffd76a"), 16)
+	return true
+
+
+func _on_upgrade() -> void:
+	var t = tower_at(sel)
+	if t != null:
+		upgrade(t)
+	_refresh()
+
+
+func _on_sell() -> void:
+	var t = tower_at(sel)
+	if t != null:
+		gold += sell_value(t)
+		towers.erase(t)
+	sel = -1
+	_refresh()
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if demo or state == "over" or modal.visible:
+		return
+	if ev is InputEventScreenTouch and ev.pressed:
+		var p: Vector2 = ev.position
+		var best: int = -1
+		var bd: float = 62.0
+		for i in SPOTS.size():
+			var d: float = p.distance_to(SPOTS[i] + Vector2(0, -22))
+			if d < bd:
+				bd = d
+				best = i
+		sel = best
+		_refresh()
+
+
+# ---------- battle ----------
+func start_wave() -> void:
+	if state != "build":
+		return
+	wave += 1
+	state = "wave"
+	queue.clear()
+	var t: float = 0.4
+	var sc: float = 1.0 + 0.24 * (wave - 1)
+	for g in WAVES[wave - 1]:
+		for i in g[1]:
+			queue.append([t, g[0], sc])
+			t += g[2]
+		t += 0.8
+	queue.sort_custom(func(a, b): return a[0] < b[0])
+	spawn_t = 0.0
+	_refresh()
+
+
+func puff(p: Vector2, col: Color, n: int) -> void:
+	for i in n:
+		var a: float = randf() * TAU
+		var s: float = randf_range(30, 170)
+		fx.append({"kind": "dot", "p": p, "v": Vector2(cos(a), sin(a)) * s, "t": 0.0, "life": randf_range(0.25, 0.55), "col": col, "r": randf_range(2.5, 6.0)})
+
+
+func hurt(e: Dictionary, dmg: float) -> void:
+	if e["dead"]:
+		return
+	if e["slow_t"] > 0.0:
+		dmg *= 1.0 + M["shatter"]
+	if randf() < M["crit"]:
+		dmg *= 2.0
+		texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"]), "s": "%d!" % int(dmg), "t": 0.0})
+	e["hp"] -= dmg
+	e["hit"] = 0.12
+	if e["hp"] <= 0.0:
+		e["dead"] = true
+		e["die_t"] = 0.0
+		gold += FOES[e["k"]]["pay"] * M["gold"]
+		if e["k"] == "boss":
+			shake = 0.5
+		_refresh()
+
+
+func target_in(c: Vector2, rng: float):
+	var best = null
+	for e in foes:
+		if e["dead"]:
+			continue
+		if e["pos"].distance_to(c) <= rng and (best == null or e["d"] > best["d"]):
+			best = e
+	return best
+
+
+func step(dt: float) -> void:
+	time += dt
+	if state == "wave":
+		spawn_t += dt
+		while queue.size() > 0 and queue[0][0] <= spawn_t:
+			var q: Array = queue.pop_front()
+			var f: Dictionary = FOES[q[1]]
+			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pos": WP[0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0})
+	var i: int = foes.size() - 1
+	while i >= 0:
+		var e: Dictionary = foes[i]
+		if e["dead"]:
+			e["die_t"] += dt
+			if e["die_t"] > 0.6:
+				foes.remove_at(i)
+			i -= 1
+			continue
+		var sp: float = FOES[e["k"]]["sp"]
+		if e["slow_t"] > 0.0:
+			e["slow_t"] -= dt
+			sp *= 1.0 - e["slow_f"]
+		if e["burn_t"] > 0.0:
+			e["burn_t"] -= dt
+			hurt(e, 4.0 * M["burn"] * dt)
+		e["hit"] = maxf(0.0, e["hit"] - dt)
+		e["d"] += sp * dt
+		e["pos"] = pos_at(e["d"])
+		var dr: Vector2 = dir_at(e["d"])
+		if absf(dr.x) > 0.5:
+			e["face"] = signf(dr.x)
+		if e["d"] >= total and not e["dead"]:
+			foes.remove_at(i)
+			lives -= 10 if e["k"] == "boss" else 1
+			shake = maxf(shake, 0.25)
+			_refresh()
+			if lives <= 0:
+				_show_end(false)
+				return
+		i -= 1
+	for t in towers:
+		var s: Dictionary = stat(t)
+		t["cd"] -= dt
+		t["flash"] = maxf(0.0, t["flash"] - dt)
+		if t["cd"] > 0.0:
+			continue
+		var c: Vector2 = SPOTS[t["spot"]] + Vector2(0, -24)
+		var tg = target_in(c, s["range"])
+		if tg == null:
+			continue
+		t["cd"] = s["rate"]
+		t["flash"] = 0.12
+		var top: Vector2 = SPOTS[t["spot"]] + Vector2(0, -92)
+		if t["k"] == "fire":
+			shots.append({"kind": "fire", "p": top, "tg": tg, "dmg": s["dmg"]})
+		else:
+			var lead: Vector2 = pos_at(tg["d"] + FOES[tg["k"]]["sp"] * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * 0.45)
+			var dist: float = top.distance_to(lead)
+			shots.append({"kind": "lob", "k": t["k"], "from": top, "to": lead, "p": 0.0, "dur": clampf(dist / 430.0, 0.3, 0.6), "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
+	i = shots.size() - 1
+	while i >= 0:
+		var b: Dictionary = shots[i]
+		if b["kind"] == "fire":
+			var tgt: Dictionary = b["tg"]
+			if tgt["dead"]:
+				shots.remove_at(i)
+			else:
+				var aim: Vector2 = tgt["pos"] + Vector2(0, -FOES[tgt["k"]]["h"] * 0.45)
+				var dv: Vector2 = aim - b["p"]
+				var st: float = 640.0 * dt
+				if dv.length() <= st + 6.0:
+					hurt(tgt, b["dmg"])
+					tgt["burn_t"] = 2.0
+					puff(aim, Color("ffb347"), 4)
+					shots.remove_at(i)
+				else:
+					b["p"] += dv.normalized() * st
+		else:
+			b["p"] += dt / b["dur"]
+			if b["p"] >= 1.0:
+				land(b)
+				shots.remove_at(i)
+		i -= 1
+	i = fx.size() - 1
+	while i >= 0:
+		var x: Dictionary = fx[i]
+		x["t"] += dt
+		if x["t"] > x["life"]:
+			fx.remove_at(i)
+		elif x["kind"] == "dot":
+			x["p"] += x["v"] * dt
+			x["v"] *= 0.92
+		i -= 1
+	i = texts.size() - 1
+	while i >= 0:
+		texts[i]["t"] += dt
+		if texts[i]["t"] > 0.7:
+			texts.remove_at(i)
+		i -= 1
+	shake = maxf(0.0, shake - dt * 1.5)
+	if state == "wave" and queue.is_empty() and foes.is_empty():
+		gold += 20 + wave * 4
+		if wave >= 10:
+			_show_end(true)
+		else:
+			state = "perk"
+			_refresh()
+			_show_perks()
+			perk_wait = 0.0
+
+
+func land(b: Dictionary) -> void:
+	var at: Vector2 = b["to"]
+	var d: Dictionary = TOWERS[b["k"]]
+	if b["k"] == "spike":
+		var tg: Dictionary = b["tg"]
+		if not tg["dead"] and tg["pos"].distance_to(at) < 70.0:
+			hurt(tg, b["dmg"])
+		else:
+			var alt = target_in(at, 48.0)
+			if alt != null:
+				hurt(alt, b["dmg"])
+		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.3, "ids": [41, 42, 43, 44], "size": 110.0})
+		puff(at, Color("9aa3ad"), 6)
+		return
+	var sr: float = d["splash"] * (1.0 + 0.12 * (b["lvl"] - 1))
+	if b["k"] == "rock":
+		sr *= M["splash"]
+	for e in foes:
+		if not e["dead"] and e["pos"].distance_to(at) <= sr:
+			hurt(e, b["dmg"])
+			if b["k"] == "chain":
+				e["slow_t"] = 1.8 + M["slow_t"] + 0.3 * (b["lvl"] - 1)
+				e["slow_f"] = minf(0.78, 0.42 + M["slow"] + 0.06 * (b["lvl"] - 1))
+	if b["k"] == "rock":
+		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.42, "ids": [54, 55, 56, 57, 58], "size": sr * 2.3})
+		shake = maxf(shake, 0.07)
+	else:
+		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.4, "r": sr, "col": Color("9fd8ff")})
+		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.35, "ids": [59, 60, 61], "size": sr * 2.0})
+
+
+# ---------- demo driver (preview renders) ----------
+func _demo(dt: float) -> void:
+	demo_t += dt
+	if state == "perk":
+		perk_wait += dt
+		if perk_wait > 1.6:
+			pick_perk(0)
+		return
+	if state == "over":
+		return
+	if demo_t > 0.25:
+		demo_t = 0.0
+		var prio: Array = [2, 3, 6, 7, 0, 10, 4, 1, 9, 5, 11, 8]
+		for s in prio:
+			if tower_at(s) == null:
+				var k: String = ORDER[ai_i % ORDER.size()]
+				if build(s, k):
+					ai_i += 1
+				break
+		if towers.size() >= 5:
+			for t in towers:
+				if t["lvl"] < 3 and gold >= cost_of(t["k"], t["lvl"]) + 60:
+					upgrade(t)
+					break
+		_refresh()
+	if state == "build" and (towers.size() >= 3 or gold < 60):
+		start_wave()
+
+
+func _process(dt: float) -> void:
+	frame += 1
+	if demo:
+		_demo(dt)
+	if state == "wave" or state == "build":
+		for n in speed:
+			step(dt)
+	else:
+		time += dt
+	queue_redraw()
+	if demo:
+		var mark: int = [150, 420, 700].find(frame)
+		if mark >= 0:
+			_save("shot_%d.png" % (mark + 1))
+		if state == "perk" and not perk_shot and perk_wait > 0.8:
+			perk_shot = true
+			_save("shot_perk.png")
+
+
+func _save(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir + "/" + name)
+
+
+# ---------- drawing ----------
+func ell(p: Vector2, rx: float, ry: float, col: Color) -> void:
+	draw_set_transform(_off + p, 0.0, Vector2(1.0, ry / rx))
+	draw_circle(Vector2.ZERO, rx, col)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
+func road(width: float, col: Color) -> void:
+	draw_polyline(PackedVector2Array(WP), col, width, true)
+	for i in range(1, WP.size() - 1):
+		draw_circle(WP[i], width * 0.5, col)
+
+
+func sprite(t, foot: Vector2, h: float, flip: bool = false, mod: Color = Color.WHITE) -> void:
+	if t == null:
+		return
+	var w: float = h * t.get_width() / float(t.get_height())
+	if flip:
+		draw_texture_rect(t, Rect2(foot.x + w * 0.5, foot.y - h, -w, h), false, mod)
+	else:
+		draw_texture_rect(t, Rect2(foot.x - w * 0.5, foot.y - h, w, h), false, mod)
+
+
+func centered(t, c: Vector2, size: float, rot: float = 0.0, mod: Color = Color.WHITE) -> void:
+	if t == null:
+		return
+	var sc: float = size / maxf(t.get_width(), t.get_height())
+	draw_set_transform(_off + c, rot, Vector2(sc, sc))
+	draw_texture(t, -Vector2(t.get_width(), t.get_height()) * 0.5, mod)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
+func _draw() -> void:
+	var off := Vector2.ZERO
+	if shake > 0.0:
+		off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 16.0
+	_off = off
+	draw_set_transform(off, 0.0, Vector2.ONE)
+	var ink := Color("2b1a0e")
+	draw_rect(Rect2(-20, -20, VW + 40, VH + 40), Color("7cb24a"))
+	for b in blobs:
+		var c: Color = Color("86bd50") if b[2] > 0.0 else Color("6fa441")
+		c.a = 0.55
+		draw_set_transform(off + b[0], 0.0, Vector2(1.0, 0.6))
+		draw_circle(Vector2.ZERO, b[1], c)
+	draw_set_transform(off, 0.0, Vector2.ONE)
+	for t in tufts:
+		var p: Vector2 = t[0]
+		var s: float = t[1]
+		if t[2] == 0:
+			draw_circle(p, 5.0 * s, Color("fff3c4"))
+			draw_circle(p, 2.2 * s, Color("f2a93b"))
+		elif t[2] == 1:
+			draw_circle(p, 4.5 * s, Color("f6c1d8"))
+			draw_circle(p, 2.0 * s, Color("d96a9a"))
+		else:
+			var g := Color("4f8a34")
+			draw_line(p, p + Vector2(-4, -9) * s, g, 2.5)
+			draw_line(p, p + Vector2(0, -12) * s, g, 2.5)
+			draw_line(p, p + Vector2(4, -9) * s, g, 2.5)
+	# road with a dark outline, like the towers
+	road(ROAD * 2.0 + 14.0, ink)
+	road(ROAD * 2.0 + 2.0, Color("b98a52"))
+	road(ROAD * 2.0 - 12.0, Color("d9b074"))
+	for pb in pebbles:
+		draw_circle(pb[0], pb[1], Color("c29a62") if pb[2] > 0.5 else Color("e6c58d"))
+	# gate
+	var gp: Vector2 = WP[WP.size() - 1]
+	draw_rect(Rect2(gp.x - 78, gp.y - 6, 156, 44), ink)
+	draw_rect(Rect2(gp.x - 72, gp.y, 144, 36), Color("8d9299"))
+	for gx in 4:
+		draw_rect(Rect2(gp.x - 72 + gx * 40, gp.y - 16, 24, 18), ink)
+		draw_rect(Rect2(gp.x - 68 + gx * 40, gp.y - 12, 16, 14), Color("a9aeb5"))
+	draw_rect(Rect2(gp.x - 26, gp.y + 4, 52, 32), Color("5b3a21"))
+	# bushes
+	for bu in bushes:
+		var q: Vector2 = bu[0]
+		var z: float = bu[1]
+		ell(q + Vector2(0, 12 * z), 30 * z, 10 * z, Color(0, 0, 0, 0.18))
+		if bu[2] == 0:
+			draw_rect(Rect2(q.x - 5 * z, q.y - 6 * z, 10 * z, 20 * z), ink)
+			draw_rect(Rect2(q.x - 3 * z, q.y - 6 * z, 6 * z, 18 * z), Color("7a4f2a"))
+			draw_circle(q + Vector2(0, -30 * z), 31 * z, ink)
+			draw_circle(q + Vector2(0, -30 * z), 27 * z, Color("3f8a3a"))
+			draw_circle(q + Vector2(-8 * z, -38 * z), 12 * z, Color("58a84c"))
+		else:
+			for o in [Vector2(-16, 0), Vector2(14, 2), Vector2(0, -12)]:
+				draw_circle(q + o * z, 20 * z, ink)
+			for o2 in [Vector2(-16, 0), Vector2(14, 2), Vector2(0, -12)]:
+				draw_circle(q + o2 * z, 16.5 * z, Color("4a9440"))
+			draw_circle(q + Vector2(-5, -16) * z, 7 * z, Color("66b455"))
+	# build spots
+	for i in SPOTS.size():
+		var sp: Vector2 = SPOTS[i]
+		if tower_at(i) == null:
+			ell(sp + Vector2(0, 4), 50, 24, ink)
+			ell(sp, 46, 21, Color("9aa0a8"))
+			ell(sp + Vector2(0, -3), 38, 15, Color("b9bec6"))
+			if state != "over":
+				var pulse: float = 0.5 + 0.5 * sin(time * 3.0 + i)
+				draw_line(sp + Vector2(-10, -3), sp + Vector2(10, -3), Color(0.17, 0.1, 0.05, 0.35 + 0.3 * pulse), 4.0)
+				draw_line(sp + Vector2(0, -10), sp + Vector2(0, 4), Color(0.17, 0.1, 0.05, 0.35 + 0.3 * pulse), 4.0)
+		if i == sel:
+			var rr: float = 60.0
+			var tsel = tower_at(i)
+			if tsel != null:
+				rr = stat(tsel)["range"]
+				draw_circle(sp + Vector2(0, -24), rr, Color(1, 1, 1, 0.10))
+				draw_arc(sp + Vector2(0, -24), rr, 0.0, TAU, 72, Color(1, 1, 1, 0.7), 3.0, true)
+			else:
+				draw_arc(sp, 56.0, 0.0, TAU, 40, Color("ffd76a"), 5.0, true)
+	# towers and monsters, sorted by depth
+	var items: Array = []
+	for t2 in towers:
+		items.append([SPOTS[t2["spot"]].y + 6.0, 0, t2])
+	for e in foes:
+		items.append([e["pos"].y, 1, e])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	for it in items:
+		if it[1] == 0:
+			_draw_tower(it[2])
+		else:
+			_draw_foe(it[2])
+	# projectiles
+	for b2 in shots:
+		if b2["kind"] == "fire":
+			draw_circle(b2["p"], 9.0, Color("ff7a1a"))
+			draw_circle(b2["p"], 5.0, Color("ffe08a"))
+		else:
+			var pp: float = clampf(b2["p"], 0.0, 1.0)
+			var g2: Vector2 = b2["from"].lerp(b2["to"], pp)
+			var lift: float = sin(pp * PI) * 110.0
+			ell(b2["from"].lerp(b2["to"], pp) + Vector2(0, 6) * pp, 14, 6, Color(0, 0, 0, 0.22))
+			var img = tw(TOWERS[b2["k"]]["proj"])
+			var sz: float = 34.0 if b2["k"] == "rock" else (40.0 if b2["k"] == "spike" else 44.0)
+			if img != null:
+				centered(img, g2 - Vector2(0, lift), sz, b2["rot"] + time * 6.0)
+			else:
+				draw_circle(g2 - Vector2(0, lift), 10.0, ink)
+	# effects
+	for x in fx:
+		var u: float = x["t"] / x["life"]
+		if x["kind"] == "dot":
+			var dc: Color = x["col"]
+			dc.a = 1.0 - u
+			draw_circle(x["p"], x["r"], dc)
+		elif x["kind"] == "ring":
+			var rc: Color = x["col"]
+			rc.a = (1.0 - u) * 0.9
+			draw_arc(x["p"], x["r"] * (0.3 + 0.7 * u), 0.0, TAU, 48, rc, 5.0, true)
+		else:
+			var ids: Array = x["ids"]
+			var im = tw(ids[mini(ids.size() - 1, int(u * ids.size()))])
+			if im != null:
+				centered(im, x["p"], x["size"] * (0.75 + 0.35 * u), 0.0, Color(1, 1, 1, 1.0 - u * u * 0.6))
+			else:
+				draw_circle(x["p"], x["size"] * 0.3 * u, Color(1, 0.6, 0.2, 1.0 - u))
+	for tt in texts:
+		var a: float = 1.0 - tt["t"] / 0.7
+		draw_string_outline(font, tt["p"] + Vector2(-20, -tt["t"] * 50.0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0.17, 0.1, 0.05, a))
+		draw_string(font, tt["p"] + Vector2(-20, -tt["t"] * 50.0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.92, 0.6, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_tower(t: Dictionary) -> void:
+	var sp: Vector2 = SPOTS[t["spot"]]
+	var d: Dictionary = TOWERS[t["k"]]
+	var img = tw(d["imgs"][t["lvl"] - 1])
+	ell(sp + Vector2(4, 8), 54, 20, Color(0, 0, 0, 0.25))
+	if img != null:
+		var kick: float = 4.0 if t["flash"] > 0.0 else 0.0
+		sprite(img, sp + Vector2(0, 26 + kick), 122.0 - kick)
+	else:
+		draw_rect(Rect2(sp.x - 34, sp.y - 80, 68, 100), Color("2b1a0e"))
+		draw_rect(Rect2(sp.x - 29, sp.y - 75, 58, 90), Color("b9bec6"))
+	for l in t["lvl"]:
+		var c := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l - 0.0, 34)
+		draw_circle(c, 6.0, Color("2b1a0e"))
+		draw_circle(c, 4.0, Color("ffd76a"))
+
+
+func _draw_foe(e: Dictionary) -> void:
+	var f: Dictionary = FOES[e["k"]]
+	var p: Vector2 = e["pos"]
+	var h: float = f["h"]
+	var flip: bool = e["face"] < 0.0
+	if e["dead"]:
+		var dfr: Array = frames(f["mon"], "die")
+		var a: float = clampf(1.2 - e["die_t"] / 0.5, 0.0, 1.0)
+		if dfr.size() > 0:
+			sprite(dfr[mini(dfr.size() - 1, int(e["die_t"] / 0.45 * dfr.size()))], p + Vector2(0, 14), h, flip, Color(1, 1, 1, a))
+		return
+	ell(p + Vector2(0, 12), h * 0.34, h * 0.11, Color(0, 0, 0, 0.25))
+	var wf: Array = frames(f["mon"], "walk")
+	var mod := Color.WHITE
+	if e["hit"] > 0.0:
+		mod = Color(1.6, 1.6, 1.6)
+	elif e["slow_t"] > 0.0:
+		mod = Color(0.65, 0.85, 1.25)
+	elif e["burn_t"] > 0.0:
+		mod = Color(1.25, 0.85, 0.7)
+	if wf.size() > 0:
+		var fps: float = 14.0 * (0.5 if e["slow_t"] > 0.0 else 1.0)
+		sprite(wf[int((time + e["ph"]) * fps) % wf.size()], p + Vector2(0, 14), h, flip, mod)
+	else:
+		draw_circle(p + Vector2(0, -h * 0.4), h * 0.4, Color("2b1a0e"))
+		draw_circle(p + Vector2(0, -h * 0.4), h * 0.4 - 4.0, Color("e2574c") * mod)
+	if e["hp"] < e["max"]:
+		var w: float = maxf(40.0, h * 0.7)
+		var y: float = p.y - h + 2.0
+		draw_rect(Rect2(p.x - w * 0.5 - 2, y - 2, w + 4, 11), Color("2b1a0e"))
+		var r: float = clampf(e["hp"] / e["max"], 0.0, 1.0)
+		draw_rect(Rect2(p.x - w * 0.5, y, w * r, 7), Color("7ed957") if r > 0.4 else Color("f0624a"))
