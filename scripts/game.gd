@@ -25,16 +25,39 @@ const K_LANES: Array = [
 	[Vector2(745, -90), Vector2(750, 0), Vector2(735, 110), Vector2(715, 190), Vector2(750, 245), Vector2(850, 268), Vector2(1000, 272), Vector2(1120, 285), Vector2(1190, 335), Vector2(1195, 395), Vector2(1170, 460), Vector2(1200, 530), Vector2(1300, 560), Vector2(1420, 590), Vector2(1540, 640), Vector2(1620, 720), Vector2(1672, 790), Vector2(1740, 880)],
 ]
 const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280), Vector2(749, 340), Vector2(1328, 327), Vector2(421, 474), Vector2(596, 512), Vector2(904, 480), Vector2(1277, 484), Vector2(1511, 541), Vector2(325, 645), Vector2(1136, 634), Vector2(1433, 692)]
+# kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
+const K_TOWERS: Dictionary = {
+	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 118.0],
+	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 0, 104.0],
+	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 112.0],
+	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 112.0],
+}
+# foe -> [sprite, height, tint]
+const K_FOES: Dictionary = {
+	"grunt": ["r1", 82.0, Color(1, 1, 1)],
+	"goblin": ["r1", 64.0, Color(1.0, 0.92, 0.8)],
+	"runner": ["r2", 44.0, Color(1, 1, 1)],
+	"swarm": ["r2", 32.0, Color(0.92, 0.88, 1.0)],
+	"knight": ["r3", 84.0, Color(1, 1, 1)],
+	"orc": ["r3", 100.0, Color(0.86, 0.8, 0.78)],
+	"mage": ["r5", 92.0, Color(0.85, 1.0, 0.85)],
+	"tank": ["r4", 108.0, Color(1, 1, 1)],
+	"golem": ["r4", 140.0, Color(0.8, 0.74, 0.74)],
+	"zombie": ["r1", 92.0, Color(0.78, 0.95, 0.74)],
+	"ghoul": ["r5", 86.0, Color(1, 1, 1)],
+	"boss": ["r6", 176.0, Color(1, 1, 1)],
+}
+const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
-const TOWERS: Dictionary = {
+var TOWERS: Dictionary = {
 	"fire": {"name": "烈焰塔", "note": "射速快 灼烧", "cost": 60, "dmg": 7.0, "rate": 0.34, "range": 175.0, "imgs": [12, 13, 14], "proj": 35},
 	"rock": {"name": "投石塔", "note": "范围爆炸", "cost": 70, "dmg": 24.0, "rate": 1.25, "range": 190.0, "imgs": [3, 6, 7], "proj": 29, "splash": 62.0},
 	"chain": {"name": "锁链塔", "note": "范围减速", "cost": 80, "dmg": 9.0, "rate": 1.05, "range": 180.0, "imgs": [24, 25, 26], "proj": 52, "splash": 72.0},
 	"spike": {"name": "铁刺塔", "note": "单体重击", "cost": 100, "dmg": 62.0, "rate": 1.6, "range": 235.0, "imgs": [15, 16, 17], "proj": 49},
 }
 const ORDER: Array = ["fire", "rock", "chain", "spike"]
-const FOES: Dictionary = {
+var FOES: Dictionary = {
 	"grunt": {"mon": "A1", "hp": 30.0, "sp": 78.0, "h": 76.0, "pay": 6},
 	"goblin": {"mon": "A4", "hp": 16.0, "sp": 122.0, "h": 58.0, "pay": 4},
 	"runner": {"mon": "B1", "hp": 22.0, "sp": 146.0, "h": 46.0, "pay": 5},
@@ -169,6 +192,11 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/kitchen/map1.png"):
 		bg_tex = load("res://assets/kitchen/map1.png")
 		kitchen = true
+		for k in K_TOWERS:
+			TOWERS[k]["name"] = K_TOWERS[k][0]
+			TOWERS[k]["note"] = K_TOWERS[k][1]
+		for k in K_FOES:
+			FOES[k]["h"] = K_FOES[k][1]
 		var ks: float = 1920.0 / 1672.0
 		lane_src = []
 		for ln in K_LANES:
@@ -187,7 +215,7 @@ func _ready() -> void:
 		use_bg = true
 		MW = 1920.0
 		MH = 1080.0
-		ES = 1.28
+		ES = 1.0 if kitchen else 1.28
 		SPD = 1.15
 		cam = Vector2.ZERO
 		zoom = VW / MW
@@ -239,6 +267,18 @@ func tx(rel: String):
 	if ResourceLoader.exists(G + rel):
 		t = load(G + rel)
 	_tc[rel] = t
+	return t
+
+
+func kimg(n: String):
+	var key: String = "k:" + n
+	if _tc.has(key):
+		return _tc[key]
+	var t: Variant = null
+	var path: String = "res://assets/kitchen/s/%s.png" % n
+	if ResourceLoader.exists(path):
+		t = load(path)
+	_tc[key] = t
 	return t
 
 
@@ -439,7 +479,7 @@ func _reset() -> void:
 	aiming = false
 	var hp0: Vector2 = Vector2(905, 700) if use_bg else Vector2(1690, 630)
 	if kitchen:
-		hp0 = Vector2(800, 600)
+		hp0 = Vector2(-9000, -9000)
 	hero = {"pos": hp0, "to": hp0, "cd": 0.0, "atk": 0.0, "face": -1.0, "walk": false}
 	hero_sel = false
 	_refresh()
@@ -869,6 +909,8 @@ func fire_cannon(target: Vector2) -> void:
 
 
 func cannon_from() -> Vector2:
+	if kitchen:
+		return K_CANNON + Vector2(-34, -120)
 	if use_bg:
 		return Vector2(MW * 0.5, MH + 80.0)
 	return GATE + Vector2(30, -150)
@@ -1101,6 +1143,8 @@ func step(dt: float) -> void:
 				_show_end(false)
 				return
 		i -= 1
+	if kitchen:
+		hero["to"] = hero["pos"]
 	hero["cd"] -= dt
 	hero["atk"] = maxf(0.0, hero["atk"] - dt)
 	var hv: Vector2 = hero["to"] - hero["pos"]
@@ -1134,9 +1178,12 @@ func step(dt: float) -> void:
 		if tg == null:
 			continue
 		t["cd"] = s["rate"]
+		t["side"] = 1.0 if tg["pos"].x >= spots[t["spot"]].x else -1.0
 		t["flash"] = 0.12
 		t["anim"] = 0.26
 		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92 * ES)
+		if kitchen:
+			top = spots[t["spot"]] + Vector2(t["side"] * 46.0 if t["k"] != "chain" else 0.0, -70.0)
 		if t["k"] == "fire":
 			shots.append({"kind": "fire", "p": top + Vector2(0, 30), "tg": tg, "dmg": s["dmg"]})
 		else:
@@ -1338,10 +1385,10 @@ func _process(dt: float) -> void:
 					var wgt: float = 1.0 + e["d"] / 600.0
 					sum += e["pos"] * wgt
 					cnt += wgt
-			var focus: Vector2 = Vector2(1500, 700)
+			var focus: Vector2 = Vector2(960, 480) if kitchen else Vector2(1500, 700)
 			if cnt > 0.0:
 				focus = sum / cnt
-			zoom = lerpf(zoom, 0.82, minf(1.0, dt * 1.2))
+			zoom = lerpf(zoom, 0.95 if kitchen else 0.82, minf(1.0, dt * 1.2))
 			cam = cam.lerp(focus - Vector2(VW, VH) * 0.5 / zoom, minf(1.0, dt * 1.6))
 	flash_t = maxf(0.0, flash_t - dt * 2.4)
 	flash_rect.color.a = flash_t * 0.32
@@ -1587,13 +1634,18 @@ func _draw() -> void:
 		items.append([spots[t2["spot"]].y + 6.0, 0, t2])
 	for e in foes:
 		items.append([e["pos"].y, 1, e])
-	items.append([hero["pos"].y, 2, hero])
+	if not kitchen:
+		items.append([hero["pos"].y, 2, hero])
+	else:
+		items.append([K_CANNON.y, 3, null])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		if it[1] == 0:
 			_draw_tower(it[2])
 		elif it[1] == 2:
 			_draw_hero()
+		elif it[1] == 3:
+			_draw_cannon()
 		else:
 			_draw_foe(it[2])
 	# projectiles
@@ -1611,7 +1663,14 @@ func _draw() -> void:
 			var cg: Vector2 = b2["from"].lerp(b2["to"], cq)
 			ell(cg, 30.0 * (0.5 + 0.5 * cq), 12.0 * (0.5 + 0.5 * cq), Color(0, 0, 0, 0.3))
 			var cimg = tw(50)
-			if cimg != null:
+			if kitchen:
+				var cc2: Vector2 = cg - Vector2(0, sin(cq * PI) * 300.0)
+				for pk in 7:
+					var po: Vector2 = Vector2(cos(pk * 0.9 + time * 5.0), sin(pk * 1.7 + time * 4.0)) * (10.0 + 4.0 * (pk % 3))
+					draw_circle(cc2 + po, 13.0, ink)
+					draw_circle(cc2 + po, 10.0, Color("fff3cf"))
+					draw_circle(cc2 + po + Vector2(-3, -3), 4.0, Color("ffffff"))
+			elif cimg != null:
 				centered(cimg, cg - Vector2(0, sin(cq * PI) * 300.0), 82.0, b2["rot"] + time * 7.0)
 			else:
 				draw_circle(cg - Vector2(0, sin(cq * PI) * 300.0), 26.0, ink)
@@ -1622,7 +1681,22 @@ func _draw() -> void:
 			ell(b2["from"].lerp(b2["to"], pp) + Vector2(0, 6) * pp, 14, 6, Color(0, 0, 0, 0.22))
 			var img = tw(TOWERS[b2["k"]]["proj"])
 			var sz: float = 34.0 if b2["k"] == "rock" else (40.0 if b2["k"] == "spike" else 44.0)
-			if img != null:
+			if kitchen:
+				var q2: Vector2 = g2 - Vector2(0, lift * (0.35 if b2["k"] == "spike" else 1.0))
+				if b2["k"] == "rock":
+					draw_circle(q2, 15.0, ink)
+					draw_circle(q2, 12.0, Color("8a4a2a"))
+					draw_circle(q2 + Vector2(-4, -4), 4.0, Color("b0683c"))
+				elif b2["k"] == "spike":
+					for pk in 3:
+						var po2: Vector2 = Vector2(cos(pk * 2.1 + b2["rot"]), sin(pk * 2.1 + b2["rot"])) * 7.0
+						draw_circle(q2 + po2, 7.0, ink)
+						draw_circle(q2 + po2, 5.0, Color("4a3a30"))
+				else:
+					draw_circle(q2, 17.0, Color(1, 1, 1, 0.55))
+					draw_circle(q2 + Vector2(8, -5), 12.0, Color(1, 1, 1, 0.5))
+					draw_circle(q2 + Vector2(-9, 3), 11.0, Color(0.9, 0.95, 1, 0.5))
+			elif img != null:
 				centered(img, g2 - Vector2(0, lift), sz, b2["rot"] + time * 6.0)
 			else:
 				draw_circle(g2 - Vector2(0, lift), 10.0, ink)
@@ -1689,7 +1763,111 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func _draw_cannon() -> void:
+	var img = kimg("pop")
+	if img == null:
+		return
+	var kick: float = 0.0
+	if cannon_cd > 0.0:
+		kick = maxf(0.0, 1.0 - (12.0 * M["cannon_cd"] - cannon_cd) / 0.3)
+	ell(K_CANNON + Vector2(6, 6), 66, 20, Color(0, 0, 0, 0.25))
+	var h: float = 150.0 * (1.0 - 0.14 * kick)
+	var w: float = 150.0 * img.get_width() / float(img.get_height()) * (1.0 + 0.1 * kick)
+	draw_texture_rect(img, Rect2(K_CANNON.x - w * 0.5, K_CANNON.y - h + 10.0, w, h), false)
+
+
+func _draw_ktower(t: Dictionary) -> void:
+	var sp: Vector2 = spots[t["spot"]]
+	var kd: Array = K_TOWERS[t["k"]]
+	var img = kimg(kd[2])
+	if img == null:
+		return
+	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
+	var sq: float = sin(t["anim"] / 0.26 * PI)
+	var sx: float = 1.0 + 0.1 * sq
+	var sy: float = 1.0 - 0.12 * sq
+	var drop: float = 0.0
+	if t["born"] < 0.22:
+		drop = -260.0 * (1.0 - t["born"] / 0.22)
+	elif t["born"] < 0.42:
+		var bb: float = sin((t["born"] - 0.22) / 0.2 * PI)
+		sx *= 1.0 + 0.16 * bb
+		sy *= 1.0 - 0.2 * bb
+	if t["pop"] > 0.0:
+		var pp2: float = sin(t["pop"] / 0.35 * PI)
+		sx *= 1.0 + 0.14 * pp2
+		sy *= 1.0 + 0.18 * pp2
+	if t["k"] == "chain":
+		sy *= 1.0 + 0.025 * sin(time * 9.0 + t["spot"])
+	var dirx: float = 1.0
+	if kd[3] != 0 and t.get("side", 1.0) * kd[3] < 0.0:
+		dirx = -1.0
+	var tw2: float = th * img.get_width() / float(img.get_height())
+	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
+	draw_set_transform(_off + sp + Vector2(0, 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
+	draw_texture_rect(img, Rect2(-tw2 * 0.5, -th, tw2, th), false)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+	for l in t["lvl"]:
+		var c := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 30)
+		draw_circle(c, 6.0, Color("2b1a0e"))
+		draw_circle(c, 4.0, Color("ffd76a"))
+
+
+func _draw_kfoe(e: Dictionary) -> void:
+	var kd: Array = K_FOES[e["k"]]
+	var img = kimg(kd[0])
+	if img == null:
+		return
+	var p: Vector2 = e["pos"]
+	var h: float = kd[1]
+	var w: float = h * img.get_width() / float(img.get_height())
+	var dirx: float = -1.0 if e["face"] < 0.0 else 1.0
+	var mod: Color = kd[2]
+	if e["dead"]:
+		var du: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
+		mod.a = 1.0 - du * du
+		draw_set_transform(_off + p + Vector2(0, 10.0 - 26.0 * sin(du * PI)), dirx * -1.4 * du, Vector2(dirx * (1.0 - 0.2 * du), 1.0 - 0.2 * du))
+		draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
+		draw_set_transform(_off, 0.0, Vector2.ONE)
+		return
+	var grow: float = 1.0
+	if e["born"] < 0.25:
+		grow = 0.4 + 0.6 * (e["born"] / 0.25)
+	if e["slow_t"] > 0.0:
+		ell(p + Vector2(0, 8), w * 0.5, h * 0.14, Color(0.8, 0.92, 1.0, 0.55))
+	ell(p + Vector2(0, 8), w * 0.36, maxf(6.0, h * 0.09), Color(0, 0, 0, 0.28))
+	var rate: float = (FOES[e["k"]]["sp"] / 78.0) * e["spv"] * (0.5 if e["slow_t"] > 0.0 else 1.0)
+	var ph: float = (time + e["ph"]) * 9.0 * rate
+	var hop: float = absf(sin(ph)) * h * 0.07
+	var tilt: float = sin(ph) * 0.07
+	var sx: float = 1.0 + 0.04 * cos(ph * 2.0)
+	var sy: float = 1.0 - 0.04 * cos(ph * 2.0)
+	if e["k"] == "runner" or e["k"] == "swarm":
+		tilt = sin(ph * 1.6) * 0.1
+		sx = 1.0 + 0.1 * sin(ph * 1.6)
+		hop = absf(sin(ph * 1.6)) * h * 0.2
+	if e["hit"] > 0.0:
+		mod = Color(1.0, 0.5, 0.45)
+		sy *= 1.0 - 0.14 * sin(e["hit"] / 0.14 * PI)
+	elif e["slow_t"] > 0.0:
+		mod = mod * Color(0.7, 0.88, 1.0)
+	elif e["burn_t"] > 0.0:
+		mod = mod * Color(1.0, 0.72, 0.6)
+	draw_set_transform(_off + p + Vector2(0, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
+	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+	if e["hp"] < e["max"]:
+		var bw: float = maxf(36.0, h * 0.6)
+		var y: float = p.y - h - 4.0
+		draw_rect(Rect2(p.x - bw * 0.5 - 2, y - 2, bw + 4, 10), Color("2b1a0e"))
+		var r: float = clampf(e["hp"] / e["max"], 0.0, 1.0)
+		draw_rect(Rect2(p.x - bw * 0.5, y, bw * r, 6), Color("7ed957") if r > 0.4 else Color("f0624a"))
+
+
 func _draw_tower(t: Dictionary) -> void:
+	if kitchen:
+		_draw_ktower(t)
+		return
 	var sp: Vector2 = spots[t["spot"]]
 	var d: Dictionary = TOWERS[t["k"]]
 	var img = tw(d["imgs"][t["lvl"] - 1])
@@ -1723,6 +1901,9 @@ func _draw_tower(t: Dictionary) -> void:
 
 
 func _draw_foe(e: Dictionary) -> void:
+	if kitchen:
+		_draw_kfoe(e)
+		return
 	var f: Dictionary = FOES[e["k"]]
 	var p: Vector2 = e["pos"]
 	var h: float = f["h"] * ES

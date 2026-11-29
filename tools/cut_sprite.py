@@ -47,6 +47,27 @@ for y0 in range(0, h, 4):
             if len(comp) > h * w * 0.003:
                 for y, x in comp:
                     bg[y, x] = True
+# keep only the biggest connected piece: crops from a sheet carry bits of their neighbours
+fgm = ~bg
+lab = np.zeros((h, w), int)
+best, best_n, cur = 0, 0, 0
+for y0 in range(0, h, 3):
+    for x0 in range(0, w, 3):
+        if fgm[y0, x0] and lab[y0, x0] == 0:
+            cur += 1
+            n = 0
+            q = deque([(y0, x0)])
+            lab[y0, x0] = cur
+            while q:
+                y, x = q.popleft()
+                n += 1
+                for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= ny < h and 0 <= nx < w and fgm[ny, nx] and lab[ny, nx] == 0:
+                        lab[ny, nx] = cur
+                        q.append((ny, nx))
+            if n > best_n:
+                best, best_n = cur, n
+bg = lab != best
 alpha = Image.fromarray(((~bg) * 255).astype("uint8")).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
 out = im.convert("RGBA")
 out.putalpha(alpha)
