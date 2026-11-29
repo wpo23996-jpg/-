@@ -999,7 +999,8 @@ func _draw_tower(t: Dictionary) -> void:
 	ell(sp + Vector2(4, 8), 54, 20, Color(0, 0, 0, 0.25))
 	if img != null:
 		var kick: float = 4.0 if t["flash"] > 0.0 else 0.0
-		sprite(img, sp + Vector2(0, 26 + kick), 122.0 - kick)
+		var th: float = minf(122.0, 116.0 * img.get_height() / float(img.get_width()))
+		sprite(img, sp + Vector2(0, 26 + kick), th - kick)
 	else:
 		draw_rect(Rect2(sp.x - 34, sp.y - 80, 68, 100), Color("2b1a0e"))
 		draw_rect(Rect2(sp.x - 29, sp.y - 75, 58, 90), Color("b9bec6"))
