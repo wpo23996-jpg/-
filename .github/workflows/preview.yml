@@ -1,7 +1,7 @@
 name: preview
 on:
   push:
-    branches: [td-game]
+    branches: [td-game, kitchen]
   workflow_dispatch:
 permissions:
   contents: write

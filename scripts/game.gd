@@ -19,6 +19,9 @@ const BG_LANES: Array = [
 	[Vector2(-90, 147), Vector2(180, 147), Vector2(600, 144), Vector2(1050, 144), Vector2(1320, 158), Vector2(1448, 225), Vector2(1478, 338), Vector2(1425, 435), Vector2(1290, 477), Vector2(1110, 483), Vector2(975, 510), Vector2(900, 600), Vector2(870, 705), Vector2(855, 810), Vector2(960, 885), Vector2(1110, 930), Vector2(1200, 1020), Vector2(1215, 1150)],
 	[Vector2(-90, 147), Vector2(180, 147), Vector2(600, 144), Vector2(1050, 144), Vector2(1320, 158), Vector2(1448, 225), Vector2(1478, 338), Vector2(1425, 435), Vector2(1290, 477), Vector2(1110, 483), Vector2(975, 510), Vector2(900, 600), Vector2(870, 705), Vector2(855, 810), Vector2(720, 870), Vector2(600, 930), Vector2(540, 1035), Vector2(525, 1150)],
 ]
+# kitchen level 1, traced in the 1672x941 map image and scaled to the world at load
+const K_LANE: Array = [Vector2(-90, 311), Vector2(0, 311), Vector2(120, 302), Vector2(200, 316), Vector2(260, 375), Vector2(330, 420), Vector2(400, 420), Vector2(480, 389), Vector2(560, 351), Vector2(640, 327), Vector2(690, 330), Vector2(740, 385), Vector2(800, 430), Vector2(860, 482), Vector2(920, 495), Vector2(970, 470), Vector2(1020, 430), Vector2(1070, 385), Vector2(1120, 340), Vector2(1200, 337), Vector2(1250, 358), Vector2(1300, 410), Vector2(1360, 450), Vector2(1420, 476), Vector2(1500, 470), Vector2(1580, 470), Vector2(1650, 470)]
+const K_SPOTS: Array = [Vector2(375, 268), Vector2(878, 276), Vector2(1331, 271), Vector2(278, 556), Vector2(686, 588), Vector2(1188, 581)]
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
 const TOWERS: Dictionary = {
@@ -89,6 +92,7 @@ var btn_cannon: Button
 var hero: Dictionary = {}
 var hero_sel: bool = false
 var use_bg: bool = false
+var kitchen: bool = false
 var bg_tex: Variant = null
 var ES: float = 1.0
 var SPD: float = 1.0
@@ -157,15 +161,29 @@ func _ready() -> void:
 	var cxp: String = G + "hero/E3/cx.txt"
 	if FileAccess.file_exists(cxp):
 		hero_cx = FileAccess.get_file_as_string(cxp).to_float()
-	bg_tex = tx("bg/5.png")
 	var lane_src: Array = LANES
+	var spot_src: Array = BG_SPOTS
+	if ResourceLoader.exists("res://assets/kitchen/map1.png"):
+		bg_tex = load("res://assets/kitchen/map1.png")
+		kitchen = true
+		var ks: float = 1920.0 / 1672.0
+		var kl: Array = []
+		for p in K_LANE:
+			kl.append(p * ks)
+		lane_src = [kl, kl]
+		spot_src = []
+		for p in K_SPOTS:
+			spot_src.append(p * ks)
+	else:
+		bg_tex = tx("bg/5.png")
+		if bg_tex != null:
+			lane_src = BG_LANES
 	if bg_tex != null:
 		use_bg = true
 		MW = 1920.0
 		MH = 1080.0
 		ES = 1.28
 		SPD = 1.15
-		lane_src = BG_LANES
 		cam = Vector2.ZERO
 		zoom = VW / MW
 	for ln in lane_src:
@@ -182,9 +200,10 @@ func _ready() -> void:
 		cs.append(wp[wp.size() - 1])
 		coarse.append(cs)
 	if use_bg:
-		spots = BG_SPOTS.duplicate()
+		spots = spot_src.duplicate()
 		var idx: Array = range(spots.size())
-		idx.sort_custom(func(x, y): return spots[x].distance_to(Vector2(870, 760)) < spots[y].distance_to(Vector2(870, 760)))
+		var mid: Vector2 = Vector2(960, 480) if kitchen else Vector2(870, 760)
+		idx.sort_custom(func(x, y): return spots[x].distance_to(mid) < spots[y].distance_to(mid))
 		demo_prio = idx
 	else:
 		river = smooth(RIVER, 30.0)
@@ -414,6 +433,8 @@ func _reset() -> void:
 	cannon_cd = 0.0
 	aiming = false
 	var hp0: Vector2 = Vector2(905, 700) if use_bg else Vector2(1690, 630)
+	if kitchen:
+		hp0 = Vector2(800, 600)
 	hero = {"pos": hp0, "to": hp0, "cd": 0.0, "atk": 0.0, "face": -1.0, "walk": false}
 	hero_sel = false
 	_refresh()
