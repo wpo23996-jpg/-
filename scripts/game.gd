@@ -47,6 +47,8 @@ const K_FOES: Dictionary = {
 	"ghoul": ["r5", 72.2, Color(1, 1, 1)],
 	"boss": ["r6", 147.8, Color(1, 1, 1)],
 }
+# tower -> [seconds between shots, damage]
+const K_PACE: Dictionary = {"fire": [0.55, 11.0], "rock": [2.4, 46.0], "chain": [2.2, 14.0], "spike": [1.0, 40.0]}
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -197,6 +199,11 @@ func _ready() -> void:
 			TOWERS[k]["note"] = K_TOWERS[k][1]
 		for k in K_FOES:
 			FOES[k]["h"] = K_FOES[k][1]
+		# pacing modelled on classic lane tower defence: slow march, deliberate shots
+		for k in K_PACE:
+			TOWERS[k]["rate"] = K_PACE[k][0]
+			TOWERS[k]["dmg"] = K_PACE[k][1]
+		TOWERS["chain"]["splash"] = 185.0
 		var ks: float = 1920.0 / 1672.0
 		lane_src = []
 		for ln in K_LANES:
@@ -216,7 +223,7 @@ func _ready() -> void:
 		MW = 1920.0
 		MH = 1080.0
 		ES = 1.0 if kitchen else 1.28
-		SPD = 1.15
+		SPD = 0.7 if kitchen else 1.15
 		cam = Vector2.ZERO
 		zoom = VW / MW
 	for ln in lane_src:
@@ -249,11 +256,11 @@ func _ready() -> void:
 	_build_ui()
 	_reset()
 	if demo:
-		speed = 2
+		speed = 1 if kitchen else 2
 		modal.visible = false
 		state = "build"
 		wave = 3
-		gold = 900.0
+		gold = 420.0 if kitchen else 900.0
 		_refresh()
 	else:
 		_show_intro()
@@ -1042,7 +1049,7 @@ func start_wave() -> void:
 	for g in WAVES[wave - 1]:
 		for i in g[1]:
 			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
-			t += g[2]
+			t += g[2] * (1.7 if kitchen else 1.0)
 		t += 0.8
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
@@ -1067,7 +1074,9 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 	if crit:
 		dmg *= 2.0
 	var head: Vector2 = e["pos"] + Vector2(randf_range(-10, 10), -FOES[e["k"]]["h"])
-	if crit:
+	if kitchen:
+		kb = 0.0
+	elif crit:
 		texts.append({"p": head, "s": "%d!" % int(dmg), "t": 0.0, "col": Color("ffd23a"), "sz": 34})
 	elif show:
 		texts.append({"p": head, "s": "%d" % int(maxf(1.0, dmg)), "t": 0.0, "col": Color("ffffff"), "sz": 20})
@@ -1198,8 +1207,17 @@ func step(dt: float) -> void:
 		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92 * ES)
 		if kitchen:
 			top = spots[t["spot"]] + Vector2(t["side"] * 46.0 if t["k"] != "chain" else 0.0, -70.0)
-		if t["k"] == "fire":
-			shots.append({"kind": "fire", "p": top + Vector2(0, 30), "tg": tg, "dmg": s["dmg"]})
+		if kitchen and t["k"] == "spike":
+			shots.append({"kind": "arrow", "p": top, "tg": tg, "dmg": s["dmg"], "pep": true})
+			puff(top, Color("d9d2c4"), 3)
+		elif kitchen and t["k"] == "chain":
+			land({"k": "chain", "to": spots[t["spot"]], "dmg": s["dmg"], "lvl": t["lvl"], "tg": tg})
+		elif kitchen and t["k"] == "rock":
+			var kdur: float = clampf(top.distance_to(tg["pos"]) / 240.0, 0.75, 1.15)
+			var klead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * tg["spv"] * SPD * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * kdur)
+			shots.append({"kind": "lob", "k": "rock", "from": top, "to": klead, "p": 0.0, "dur": kdur, "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
+		elif t["k"] == "fire":
+			shots.append({"kind": "fire", "p": top + Vector2(0, 30 if not kitchen else 0), "tg": tg, "dmg": s["dmg"]})
 		else:
 			var lead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * 0.45)
 			var dist: float = top.distance_to(lead)
@@ -1323,6 +1341,11 @@ func land(b: Dictionary) -> void:
 		decals.append({"p": at, "r": sr * 0.7, "t": 0.0, "life": 4.0})
 		texts.append({"p": at + Vector2(randf_range(-20, 20), -50), "s": "轰!", "t": 0.0, "col": Color("ffe04a"), "sz": 46, "rot": randf_range(-0.3, 0.3)})
 		shake = maxf(shake, 0.1)
+	elif kitchen:
+		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.7, "r": sr, "col": Color(1, 1, 1, 0.7)})
+		for i in 14:
+			var sa: float = randf() * TAU
+			fx.append({"kind": "dot", "p": at + Vector2(0, -60) + Vector2(cos(sa), sin(sa) * 0.6) * 20.0, "v": Vector2(cos(sa), sin(sa) * 0.6) * randf_range(120.0, 260.0), "t": 0.0, "life": randf_range(0.5, 0.9), "col": Color(1, 1, 1, 0.75), "r": randf_range(8.0, 15.0)})
 	else:
 		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.45, "r": sr, "col": Color("9fd8ff")})
 		fx.append({"kind": "ring", "p": at, "t": -0.08, "life": 0.45, "r": sr * 0.7, "col": Color("e3f4ff")})
@@ -1370,7 +1393,7 @@ func _demo(dt: float) -> void:
 				lead = e
 		if lead != null:
 			fire_cannon(pos_at(lead["pi"], lead["d"] + 60.0))
-	if state == "build" and (towers.size() >= mini(10, spots.size()) or gold < 60):
+	if state == "build" and (towers.size() >= mini(6 if kitchen else 10, spots.size()) or gold < 60):
 		start_wave()
 
 
@@ -1610,7 +1633,7 @@ func centered(t, c: Vector2, size: float, rot: float = 0.0, mod: Color = Color.W
 func _draw() -> void:
 	var off := Vector2.ZERO
 	if shake > 0.0:
-		off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 16.0
+		off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * (4.0 if kitchen else 16.0)
 	_off = off
 	draw_set_transform(off, 0.0, Vector2.ONE)
 	var ink := Color("2b1a0e")
@@ -1667,6 +1690,9 @@ func _draw() -> void:
 		if b2["kind"] == "fire":
 			draw_circle(b2["p"], 9.0, Color("ff7a1a"))
 			draw_circle(b2["p"], 5.0, Color("ffe08a"))
+		elif b2["kind"] == "arrow" and b2.has("pep"):
+			draw_circle(b2["p"], 7.0, ink)
+			draw_circle(b2["p"], 5.0, Color("4a3a30"))
 		elif b2["kind"] == "arrow":
 			var ad: Vector2 = b2.get("dir", Vector2.LEFT)
 			draw_line(b2["p"] - ad * 26.0, b2["p"], Color("2b1a0e"), 7.0)
@@ -1691,7 +1717,7 @@ func _draw() -> void:
 		else:
 			var pp: float = clampf(b2["p"], 0.0, 1.0)
 			var g2: Vector2 = b2["from"].lerp(b2["to"], pp)
-			var lift: float = sin(pp * PI) * 110.0
+			var lift: float = sin(pp * PI) * (190.0 if kitchen else 110.0)
 			ell(b2["from"].lerp(b2["to"], pp) + Vector2(0, 6) * pp, 14, 6, Color(0, 0, 0, 0.22))
 			var img = tw(TOWERS[b2["k"]]["proj"])
 			var sz: float = 34.0 if b2["k"] == "rock" else (40.0 if b2["k"] == "spike" else 44.0)
@@ -1797,28 +1823,19 @@ func _draw_ktower(t: Dictionary) -> void:
 	if img == null:
 		return
 	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
-	var sq: float = sin(t["anim"] / 0.26 * PI)
-	var sx: float = 1.0 + 0.1 * sq
-	var sy: float = 1.0 - 0.12 * sq
+	var sx: float = 1.0
+	var sy: float = 1.0
 	var drop: float = 0.0
-	if t["born"] < 0.22:
-		drop = -260.0 * (1.0 - t["born"] / 0.22)
-	elif t["born"] < 0.42:
-		var bb: float = sin((t["born"] - 0.22) / 0.2 * PI)
-		sx *= 1.0 + 0.16 * bb
-		sy *= 1.0 - 0.2 * bb
-	if t["pop"] > 0.0:
-		var pp2: float = sin(t["pop"] / 0.35 * PI)
-		sx *= 1.0 + 0.14 * pp2
-		sy *= 1.0 + 0.18 * pp2
-	if t["k"] == "chain":
-		sy *= 1.0 + 0.025 * sin(time * 9.0 + t["spot"])
+	if t["born"] < 0.18:
+		sx = 0.82 + 0.18 * (t["born"] / 0.18)
+		sy = sx
+	var kick: float = sin(clampf(t["anim"] / 0.26, 0.0, 1.0) * PI) * (5.0 if kd[3] != 0 else 0.0)
 	var dirx: float = 1.0
 	if kd[3] != 0 and t.get("side", 1.0) * kd[3] < 0.0:
 		dirx = -1.0
 	var tw2: float = th * img.get_width() / float(img.get_height())
 	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
-	draw_set_transform(_off + sp + Vector2(0, 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
+	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
 	draw_texture_rect(img, Rect2(-tw2 * 0.5, -th, tw2, th), false)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	for l in t["lvl"]:
@@ -1840,7 +1857,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if e["dead"]:
 		var du: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
 		mod.a = 1.0 - du * du
-		draw_set_transform(_off + p + Vector2(0, 10.0 - 26.0 * sin(du * PI)), dirx * -1.4 * du, Vector2(dirx * (1.0 - 0.2 * du), 1.0 - 0.2 * du))
+		draw_set_transform(_off + p + Vector2(0, 10.0), dirx * -1.45 * minf(1.0, du * 2.2), Vector2(dirx, 1.0))
 		draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
 		return
@@ -1850,16 +1867,19 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if e["slow_t"] > 0.0:
 		ell(p + Vector2(0, 8), w * 0.5, h * 0.14, Color(0.8, 0.92, 1.0, 0.55))
 	ell(p + Vector2(0, 8), w * 0.36, maxf(6.0, h * 0.09), Color(0, 0, 0, 0.28))
-	var rate: float = (FOES[e["k"]]["sp"] / 78.0) * e["spv"] * (0.5 if e["slow_t"] > 0.0 else 1.0)
-	var ph: float = (time + e["ph"]) * 9.0 * rate
-	var hop: float = absf(sin(ph)) * h * 0.07
-	var tilt: float = sin(ph) * 0.07
-	var sx: float = 1.0 + 0.04 * cos(ph * 2.0)
-	var sy: float = 1.0 - 0.04 * cos(ph * 2.0)
+	# one walk cycle per 1.2 body heights travelled, so feet never slide
+	var cyc: float = e["d"] / (h * 1.2) + e["ph"]
+	var ph: float = cyc * TAU
+	var hop: float = absf(sin(ph)) * h * 0.035
+	var tilt: float = sin(ph) * 0.03
+	var sx: float = 1.0
+	var sy: float = 1.0
 	if e["k"] == "runner" or e["k"] == "swarm":
-		tilt = sin(ph * 1.6) * 0.1
-		sx = 1.0 + 0.1 * sin(ph * 1.6)
-		hop = absf(sin(ph * 1.6)) * h * 0.2
+		cyc = e["d"] / (h * 3.0) + e["ph"]
+		ph = cyc * TAU
+		tilt = sin(ph) * 0.07
+		sx = 1.0 + 0.07 * sin(ph)
+		hop = absf(sin(ph)) * h * 0.14
 	if e["hit"] > 0.0:
 		mod = Color(1.0, 0.5, 0.45)
 		sy *= 1.0 - 0.14 * sin(e["hit"] / 0.14 * PI)
@@ -1870,7 +1890,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var wk: Array = kwalk(kd[0])
 	if wk.size() > 0:
 		# drawn walk cycle: the legs do the work, so only a hint of extra motion
-		img = wk[int(ph / PI * 2.0) % wk.size()]
+		img = wk[int(cyc * wk.size()) % wk.size()]
 		h *= 1.06
 		w = h * img.get_width() / float(img.get_height())
 		hop = 0.0
