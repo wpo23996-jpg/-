@@ -56,6 +56,11 @@ var press_pos: Vector2 = Vector2.ZERO
 var moved: float = 0.0
 var pinch0: float = 0.0
 var houses: Array = []
+var decals: Array = []
+var flash_t: float = 0.0
+var banner_t: float = 0.0
+var flash_rect: ColorRect
+var banner: Label
 var M: Dictionary = {}
 var gold: float = 260.0
 var lives: int = 20
@@ -245,6 +250,7 @@ func _reset() -> void:
 	wave = 0
 	state = "build"
 	towers.clear()
+	decals.clear()
 	foes.clear()
 	shots.clear()
 	fx.clear()
@@ -375,6 +381,20 @@ func _build_ui() -> void:
 	hint.add_theme_constant_override("outline_size", 8)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint)
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(0.85, 0.08, 0.04, 0.0)
+	flash_rect.size = Vector2(VW, VH)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(flash_rect)
+	banner = mk_label("", 68, Color("fff6dc"))
+	banner.position = Vector2(0, 230)
+	banner.size = Vector2(VW, 96)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_theme_color_override("font_outline_color", Color("2b1a0e"))
+	banner.add_theme_constant_override("outline_size", 16)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.modulate.a = 0.0
+	root.add_child(banner)
 	btn_next = mk_button("开始第 1 波", "gold")
 	btn_next.position = Vector2(480, 612)
 	btn_next.size = Vector2(320, 78)
@@ -570,8 +590,11 @@ func build(spot: int, k: String) -> bool:
 	if spot < 0 or tower_at(spot) != null or gold < cost_of(k, 0):
 		return false
 	gold -= cost_of(k, 0)
-	towers.append({"k": k, "spot": spot, "lvl": 1, "cd": 0.3, "flash": 0.0})
-	puff(SPOTS[spot] + Vector2(0, -20), Color("f6ead0"), 12)
+	towers.append({"k": k, "spot": spot, "lvl": 1, "cd": 0.5, "flash": 0.0, "anim": 0.0, "born": 0.0, "pop": 0.0})
+	fx.append({"kind": "ring", "p": SPOTS[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
+	for i in 14:
+		var a: float = randf() * TAU
+		fx.append({"kind": "dot", "p": SPOTS[spot] + Vector2(cos(a) * 30, 6 + sin(a) * 10), "v": Vector2(cos(a) * 150, sin(a) * 50 - 30), "t": -0.22, "life": 0.5, "col": Color("e9dcc0"), "r": randf_range(4.0, 8.0)})
 	return true
 
 
@@ -580,7 +603,11 @@ func upgrade(t: Dictionary) -> bool:
 		return false
 	gold -= cost_of(t["k"], t["lvl"])
 	t["lvl"] += 1
-	puff(SPOTS[t["spot"]] + Vector2(0, -40), Color("ffd76a"), 16)
+	t["pop"] = 0.35
+	fx.append({"kind": "ring", "p": SPOTS[t["spot"]] + Vector2(0, -30), "t": 0.0, "life": 0.45, "r": 96.0, "col": Color("ffd76a")})
+	for i in 18:
+		var a: float = randf() * TAU
+		fx.append({"kind": "star", "p": SPOTS[t["spot"]] + Vector2(randf_range(-36, 36), randf_range(-70, 10)), "v": Vector2(cos(a) * 40, -randf_range(60, 190)), "t": 0.0, "life": randf_range(0.4, 0.8), "col": Color("ffe58a"), "r": randf_range(4.0, 8.0)})
 	return true
 
 
@@ -685,6 +712,8 @@ func start_wave() -> void:
 		t += 0.8
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
+	banner.text = ("第 %d 波  首领来袭" % wave) if wave == 10 else ("第 %d 波" % wave)
+	banner_t = 2.2
 	_refresh()
 
 
@@ -695,22 +724,35 @@ func puff(p: Vector2, col: Color, n: int) -> void:
 		fx.append({"kind": "dot", "p": p, "v": Vector2(cos(a), sin(a)) * s, "t": 0.0, "life": randf_range(0.25, 0.55), "col": col, "r": randf_range(2.5, 6.0)})
 
 
-func hurt(e: Dictionary, dmg: float) -> void:
+func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> void:
 	if e["dead"]:
 		return
 	if e["slow_t"] > 0.0:
 		dmg *= 1.0 + M["shatter"]
-	if randf() < M["crit"]:
+	var crit: bool = show and randf() < M["crit"]
+	if crit:
 		dmg *= 2.0
-		texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"]), "s": "%d!" % int(dmg), "t": 0.0})
+	var head: Vector2 = e["pos"] + Vector2(randf_range(-10, 10), -FOES[e["k"]]["h"])
+	if crit:
+		texts.append({"p": head, "s": "%d!" % int(dmg), "t": 0.0, "col": Color("ffd23a"), "sz": 34})
+	elif show:
+		texts.append({"p": head, "s": "%d" % int(maxf(1.0, dmg)), "t": 0.0, "col": Color("ffffff"), "sz": 20})
 	e["hp"] -= dmg
-	e["hit"] = 0.12
+	if show:
+		e["hit"] = 0.14
+		if e["k"] != "boss":
+			e["kb"] = minf(14.0, e["kb"] + kb)
 	if e["hp"] <= 0.0:
 		e["dead"] = true
 		e["die_t"] = 0.0
-		gold += FOES[e["k"]]["pay"] * M["gold"]
+		var pay: float = FOES[e["k"]]["pay"] * M["gold"]
+		gold += pay
+		texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 14), "s": "+%d" % int(round(pay)), "t": -0.12, "col": Color("ffd76a"), "sz": 24})
+		puff(e["pos"] + Vector2(0, -FOES[e["k"]]["h"] * 0.4), Color("ffffff"), 7)
 		if e["k"] == "boss":
-			shake = 0.5
+			shake = 0.6
+			for i in 5:
+				fx.append({"kind": "seq", "p": e["pos"] + Vector2(randf_range(-60, 60), randf_range(-120, 0)), "t": -0.08 * i, "life": 0.45, "ids": [54, 55, 56, 57, 58], "size": 170.0})
 		_refresh()
 
 
@@ -731,7 +773,7 @@ func step(dt: float) -> void:
 		while queue.size() > 0 and queue[0][0] <= spawn_t:
 			var q: Array = queue.pop_front()
 			var f: Dictionary = FOES[q[1]]
-			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": PATHS[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0})
+			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": PATHS[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
 	var i: int = foes.size() - 1
 	while i >= 0:
 		var e: Dictionary = foes[i]
@@ -741,23 +783,29 @@ func step(dt: float) -> void:
 				foes.remove_at(i)
 			i -= 1
 			continue
-		var sp: float = FOES[e["k"]]["sp"]
+		var sp: float = FOES[e["k"]]["sp"] * e["spv"]
+		e["born"] += dt
+		e["kb"] = maxf(0.0, e["kb"] - 60.0 * dt)
 		if e["slow_t"] > 0.0:
 			e["slow_t"] -= dt
 			sp *= 1.0 - e["slow_f"]
 		if e["burn_t"] > 0.0:
 			e["burn_t"] -= dt
 			hurt(e, 4.0 * M["burn"] * dt)
+			if randf() < dt * 9.0:
+				fx.append({"kind": "dot", "p": e["pos"] + Vector2(randf_range(-12, 12), -FOES[e["k"]]["h"] * randf_range(0.2, 0.8)), "v": Vector2(randf_range(-10, 10), -70), "t": 0.0, "life": 0.4, "col": Color("ff8a2a"), "r": randf_range(3.0, 6.0)})
 		e["hit"] = maxf(0.0, e["hit"] - dt)
 		e["d"] += sp * dt
-		e["pos"] = pos_at(e["pi"], e["d"])
 		var dr: Vector2 = dir_at(e["pi"], e["d"])
+		e["nrm"] = e["nrm"].lerp(dr.orthogonal(), minf(1.0, 5.0 * dt))
+		e["pos"] = pos_at(e["pi"], e["d"] - e["kb"]) + e["nrm"] * e["lat"]
 		if absf(dr.x) > 0.5:
 			e["face"] = signf(dr.x)
 		if e["d"] >= totals[e["pi"]] and not e["dead"]:
 			foes.remove_at(i)
 			lives -= 10 if e["k"] == "boss" else 1
-			shake = maxf(shake, 0.25)
+			shake = maxf(shake, 0.3)
+			flash_t = 1.0
 			_refresh()
 			if lives <= 0:
 				_show_end(false)
@@ -767,7 +815,12 @@ func step(dt: float) -> void:
 		var s: Dictionary = stat(t)
 		t["cd"] -= dt
 		t["flash"] = maxf(0.0, t["flash"] - dt)
-		if t["cd"] > 0.0:
+		t["anim"] = maxf(0.0, t["anim"] - dt)
+		t["pop"] = maxf(0.0, t["pop"] - dt)
+		t["born"] += dt
+		if t["k"] == "fire" and randf() < dt * 7.0:
+			fx.append({"kind": "dot", "p": SPOTS[t["spot"]] + Vector2(randf_range(-10, 10), -58), "v": Vector2(randf_range(-8, 8), -55), "t": 0.0, "life": 0.5, "col": Color("ffb03a"), "r": randf_range(2.5, 5.0)})
+		if t["cd"] > 0.0 or t["born"] < 0.4:
 			continue
 		var c: Vector2 = SPOTS[t["spot"]] + Vector2(0, -24)
 		var tg = target_in(c, s["range"])
@@ -775,13 +828,15 @@ func step(dt: float) -> void:
 			continue
 		t["cd"] = s["rate"]
 		t["flash"] = 0.12
+		t["anim"] = 0.26
 		var top: Vector2 = SPOTS[t["spot"]] + Vector2(0, -92)
 		if t["k"] == "fire":
-			shots.append({"kind": "fire", "p": top, "tg": tg, "dmg": s["dmg"]})
+			shots.append({"kind": "fire", "p": top + Vector2(0, 30), "tg": tg, "dmg": s["dmg"]})
 		else:
 			var lead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * 0.45)
 			var dist: float = top.distance_to(lead)
 			shots.append({"kind": "lob", "k": t["k"], "from": top, "to": lead, "p": 0.0, "dur": clampf(dist / 430.0, 0.3, 0.6), "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
+			puff(top, Color("e9dcc0"), 5)
 	i = shots.size() - 1
 	while i >= 0:
 		var b: Dictionary = shots[i]
@@ -793,10 +848,12 @@ func step(dt: float) -> void:
 				var aim: Vector2 = tgt["pos"] + Vector2(0, -FOES[tgt["k"]]["h"] * 0.45)
 				var dv: Vector2 = aim - b["p"]
 				var st: float = 640.0 * dt
+				fx.append({"kind": "dot", "p": b["p"] + Vector2(randf_range(-3, 3), randf_range(-3, 3)), "v": Vector2.ZERO, "t": 0.0, "life": 0.22, "col": Color("ff9a2a"), "r": 6.0})
 				if dv.length() <= st + 6.0:
-					hurt(tgt, b["dmg"])
+					hurt(tgt, b["dmg"], true)
 					tgt["burn_t"] = 2.0
-					puff(aim, Color("ffb347"), 4)
+					puff(aim, Color("ffb347"), 6)
+					fx.append({"kind": "ring", "p": aim, "t": 0.0, "life": 0.2, "r": 22.0, "col": Color("ffd98a")})
 					shots.remove_at(i)
 				else:
 					b["p"] += dv.normalized() * st
@@ -812,15 +869,24 @@ func step(dt: float) -> void:
 		x["t"] += dt
 		if x["t"] > x["life"]:
 			fx.remove_at(i)
-		elif x["kind"] == "dot":
+		elif (x["kind"] == "dot" or x["kind"] == "star" or x["kind"] == "chip") and x["t"] > 0.0:
 			x["p"] += x["v"] * dt
-			x["v"] *= 0.92
+			if x["kind"] == "chip":
+				x["v"].y += 620.0 * dt
+			else:
+				x["v"] *= 0.92
 		i -= 1
 	i = texts.size() - 1
 	while i >= 0:
 		texts[i]["t"] += dt
 		if texts[i]["t"] > 0.7:
 			texts.remove_at(i)
+		i -= 1
+	i = decals.size() - 1
+	while i >= 0:
+		decals[i]["t"] += dt
+		if decals[i]["t"] > decals[i]["life"]:
+			decals.remove_at(i)
 		i -= 1
 	shake = maxf(0.0, shake - dt * 1.5)
 	if state == "wave" and queue.is_empty() and foes.is_empty():
@@ -834,35 +900,51 @@ func step(dt: float) -> void:
 			perk_wait = 0.0
 
 
+func chips(at: Vector2, col: Color, n: int, power: float) -> void:
+	for i in n:
+		var a: float = randf_range(-PI, 0.0)
+		fx.append({"kind": "chip", "p": at, "v": Vector2(cos(a), sin(a)) * randf_range(0.4, 1.0) * power, "t": 0.0, "life": randf_range(0.35, 0.7), "col": col, "r": randf_range(3.0, 6.5)})
+
+
 func land(b: Dictionary) -> void:
 	var at: Vector2 = b["to"]
 	var d: Dictionary = TOWERS[b["k"]]
 	if b["k"] == "spike":
 		var tg: Dictionary = b["tg"]
-		if not tg["dead"] and tg["pos"].distance_to(at) < 70.0:
-			hurt(tg, b["dmg"])
+		if not tg["dead"] and tg["pos"].distance_to(at) < 80.0:
+			hurt(tg, b["dmg"], true, 12.0)
 		else:
-			var alt = target_in(at, 48.0)
+			var alt = target_in(at, 52.0)
 			if alt != null:
-				hurt(alt, b["dmg"])
-		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.3, "ids": [41, 42, 43, 44], "size": 110.0})
-		puff(at, Color("9aa3ad"), 6)
+				hurt(alt, b["dmg"], true, 12.0)
+		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.3, "ids": [41, 42, 43, 44], "size": 120.0})
+		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.25, "r": 46.0, "col": Color("ffffff")})
+		chips(at, Color("8d949c"), 9, 260.0)
+		decals.append({"p": at, "r": 26.0, "t": 0.0, "life": 3.0})
+		shake = maxf(shake, 0.06)
 		return
 	var sr: float = d["splash"] * (1.0 + 0.12 * (b["lvl"] - 1))
 	if b["k"] == "rock":
 		sr *= M["splash"]
 	for e in foes:
 		if not e["dead"] and e["pos"].distance_to(at) <= sr:
-			hurt(e, b["dmg"])
+			hurt(e, b["dmg"], true, 7.0 if b["k"] == "rock" else 0.0)
 			if b["k"] == "chain":
 				e["slow_t"] = 1.8 + M["slow_t"] + 0.3 * (b["lvl"] - 1)
 				e["slow_f"] = minf(0.78, 0.42 + M["slow"] + 0.06 * (b["lvl"] - 1))
 	if b["k"] == "rock":
-		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.42, "ids": [54, 55, 56, 57, 58], "size": sr * 2.3})
-		shake = maxf(shake, 0.07)
+		fx.append({"kind": "seq", "p": at + Vector2(0, -14), "t": 0.0, "life": 0.42, "ids": [54, 55, 56, 57, 58], "size": sr * 2.5})
+		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.3, "r": sr * 1.15, "col": Color("fff1c9")})
+		chips(at, Color("8a5a36"), 12, 300.0)
+		chips(at, Color("d9b074"), 6, 220.0)
+		decals.append({"p": at, "r": sr * 0.7, "t": 0.0, "life": 4.0})
+		shake = maxf(shake, 0.1)
 	else:
-		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.4, "r": sr, "col": Color("9fd8ff")})
+		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.45, "r": sr, "col": Color("9fd8ff")})
+		fx.append({"kind": "ring", "p": at, "t": -0.08, "life": 0.45, "r": sr * 0.7, "col": Color("e3f4ff")})
 		fx.append({"kind": "seq", "p": at, "t": 0.0, "life": 0.35, "ids": [59, 60, 61], "size": sr * 2.0})
+		chips(at, Color("cfe9ff"), 10, 240.0)
+		shake = maxf(shake, 0.05)
 
 
 # ---------- demo driver (preview renders) ----------
@@ -917,10 +999,19 @@ func _process(dt: float) -> void:
 			var k3: float = smoothstep(20.0, 27.0, ft)
 			zoom = lerpf(0.95, 0.7, k3)
 			cam = (Vector2(1500, 700) - Vector2(VW, VH) * 0.5 / 0.95).lerp(Vector2(560, 300), k3)
+	flash_t = maxf(0.0, flash_t - dt * 2.4)
+	flash_rect.color.a = flash_t * 0.32
+	if banner_t > 0.0:
+		banner_t -= dt
+		var bu: float = 1.0 - banner_t / 2.2
+		banner.modulate.a = clampf(minf(bu * 6.0, (1.0 - bu) * 4.0), 0.0, 1.0)
+		banner.position.x = (1.0 - smoothstep(0.0, 0.2, bu)) * -120.0 + smoothstep(0.75, 1.0, bu) * 120.0
+	else:
+		banner.modulate.a = 0.0
 	clamp_cam()
 	queue_redraw()
 	if demo:
-		var mark: int = [150, 480, 760].find(frame)
+		var mark: int = [150, 560, 900].find(frame)
 		if mark >= 0:
 			_save("shot_%d.png" % (mark + 1))
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
@@ -1113,6 +1204,9 @@ func _draw() -> void:
 			for o2 in [Vector2(-16, 0), Vector2(14, 2), Vector2(0, -12)]:
 				draw_circle(q + o2 * z, 16.5 * z, Color("4a9440"))
 			draw_circle(q + Vector2(-5, -16) * z, 7 * z, Color("66b455"))
+	for dc2 in decals:
+		var da: float = 0.3 * (1.0 - dc2["t"] / dc2["life"])
+		ell(dc2["p"] + Vector2(0, 6), dc2["r"], dc2["r"] * 0.45, Color(0.16, 0.1, 0.05, da))
 	# build spots
 	for i in SPOTS.size():
 		var sp: Vector2 = SPOTS[i]
@@ -1164,14 +1258,31 @@ func _draw() -> void:
 	# effects
 	for x in fx:
 		var u: float = x["t"] / x["life"]
+		if x["t"] < 0.0:
+			continue
 		if x["kind"] == "dot":
 			var dc: Color = x["col"]
 			dc.a = 1.0 - u
-			draw_circle(x["p"], x["r"], dc)
+			draw_circle(x["p"], x["r"] * (1.0 + u * 0.8), dc)
+		elif x["kind"] == "chip":
+			draw_circle(x["p"], x["r"] + 2.0, Color(0.17, 0.1, 0.05, 1.0 - u))
+			var cc: Color = x["col"]
+			cc.a = 1.0 - u * u
+			draw_circle(x["p"], x["r"], cc)
+		elif x["kind"] == "star":
+			var sc2: Color = x["col"]
+			sc2.a = 1.0 - u
+			var rs: float = x["r"] * (1.0 - u * 0.5)
+			draw_line(x["p"] - Vector2(rs * 1.6, 0), x["p"] + Vector2(rs * 1.6, 0), sc2, 3.0)
+			draw_line(x["p"] - Vector2(0, rs * 1.6), x["p"] + Vector2(0, rs * 1.6), sc2, 3.0)
+			draw_circle(x["p"], rs * 0.6, sc2)
 		elif x["kind"] == "ring":
 			var rc: Color = x["col"]
 			rc.a = (1.0 - u) * 0.9
-			draw_arc(x["p"], x["r"] * (0.3 + 0.7 * u), 0.0, TAU, 48, rc, 5.0, true)
+			var eu: float = 1.0 - (1.0 - u) * (1.0 - u)
+			draw_set_transform(_off + x["p"], 0.0, Vector2(1.0, 0.55))
+			draw_arc(Vector2.ZERO, x["r"] * (0.25 + 0.75 * eu), 0.0, TAU, 48, rc, 7.0 * (1.0 - u) + 2.0, true)
+			draw_set_transform(_off, 0.0, Vector2.ONE)
 		else:
 			var ids: Array = x["ids"]
 			var im = tw(ids[mini(ids.size() - 1, int(u * ids.size()))])
@@ -1180,9 +1291,16 @@ func _draw() -> void:
 			else:
 				draw_circle(x["p"], x["size"] * 0.3 * u, Color(1, 0.6, 0.2, 1.0 - u))
 	for tt in texts:
-		var a: float = 1.0 - tt["t"] / 0.7
-		draw_string_outline(font, tt["p"] + Vector2(-20, -tt["t"] * 50.0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0.17, 0.1, 0.05, a))
-		draw_string(font, tt["p"] + Vector2(-20, -tt["t"] * 50.0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.92, 0.6, a))
+		if tt["t"] < 0.0:
+			continue
+		var tu: float = tt["t"] / 0.7
+		var ta: float = 1.0 - tu * tu
+		var szf: int = int(tt["sz"] * (1.0 + 0.35 * maxf(0.0, 1.0 - tu * 6.0)))
+		var tp: Vector2 = tt["p"] + Vector2(-szf * 0.3 * tt["s"].length(), -60.0 * (1.0 - (1.0 - tu) * (1.0 - tu)))
+		draw_string_outline(font, tp, tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, 7, Color(0.17, 0.1, 0.05, ta))
+		var tc: Color = tt["col"]
+		tc.a = ta
+		draw_string(font, tp, tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, tc)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -1192,9 +1310,24 @@ func _draw_tower(t: Dictionary) -> void:
 	var img = tw(d["imgs"][t["lvl"] - 1])
 	ell(sp + Vector2(4, 8), 54, 20, Color(0, 0, 0, 0.25))
 	if img != null:
-		var kick: float = 4.0 if t["flash"] > 0.0 else 0.0
 		var th: float = minf(122.0, 116.0 * img.get_height() / float(img.get_width()))
-		sprite(img, sp + Vector2(0, 26 + kick), th - kick)
+		var sq: float = sin(t["anim"] / 0.26 * PI)
+		var sx: float = 1.0 + 0.08 * sq
+		var sy: float = 1.0 - 0.12 * sq
+		var drop: float = 0.0
+		if t["born"] < 0.22:
+			drop = -260.0 * (1.0 - t["born"] / 0.22)
+		elif t["born"] < 0.42:
+			var bb: float = sin((t["born"] - 0.22) / 0.2 * PI)
+			sx *= 1.0 + 0.16 * bb
+			sy *= 1.0 - 0.2 * bb
+		if t["pop"] > 0.0:
+			var pp2: float = sin(t["pop"] / 0.35 * PI)
+			sx *= 1.0 + 0.14 * pp2
+			sy *= 1.0 + 0.18 * pp2
+		var tw2: float = th * img.get_width() / float(img.get_height()) * sx
+		var foot: Vector2 = sp + Vector2(0, 26 + drop)
+		draw_texture_rect(img, Rect2(foot.x - tw2 * 0.5, foot.y - th * sy, tw2, th * sy), false)
 	else:
 		draw_rect(Rect2(sp.x - 34, sp.y - 80, 68, 100), Color("2b1a0e"))
 		draw_rect(Rect2(sp.x - 29, sp.y - 75, 58, 90), Color("b9bec6"))
@@ -1215,17 +1348,22 @@ func _draw_foe(e: Dictionary) -> void:
 		if dfr.size() > 0:
 			sprite(dfr[mini(dfr.size() - 1, int(e["die_t"] / 0.45 * dfr.size()))], p + Vector2(0, 14), h, flip, Color(1, 1, 1, a))
 		return
+	if e["born"] < 0.25:
+		h *= 0.4 + 0.6 * (e["born"] / 0.25)
+	if e["slow_t"] > 0.0:
+		ell(p + Vector2(0, 12), h * 0.46, h * 0.16, Color(0.62, 0.86, 1.0, 0.6))
 	ell(p + Vector2(0, 12), h * 0.34, h * 0.11, Color(0, 0, 0, 0.25))
 	var wf: Array = frames(f["mon"], "walk")
 	var mod := Color.WHITE
 	if e["hit"] > 0.0:
-		mod = Color(1.6, 1.6, 1.6)
+		mod = Color(1.0, 0.5, 0.45)
+		h *= 1.0 - 0.1 * sin(e["hit"] / 0.14 * PI)
 	elif e["slow_t"] > 0.0:
 		mod = Color(0.65, 0.85, 1.25)
 	elif e["burn_t"] > 0.0:
 		mod = Color(1.25, 0.85, 0.7)
 	if wf.size() > 0:
-		var fps: float = 14.0 * (0.5 if e["slow_t"] > 0.0 else 1.0)
+		var fps: float = 11.0 * (FOES[e["k"]]["sp"] / 78.0) * e["spv"] * (0.5 if e["slow_t"] > 0.0 else 1.0)
 		sprite(wf[int((time + e["ph"]) * fps) % wf.size()], p + Vector2(0, 14), h, flip, mod)
 	else:
 		draw_circle(p + Vector2(0, -h * 0.4), h * 0.4, Color("2b1a0e"))
