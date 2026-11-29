@@ -1,0 +1,25 @@
+name: preview
+on:
+  push:
+    branches: [td-game]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: preview-td
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch art
+        run: |
+          pip install --quiet --break-system-packages pillow || true
+          python3 tools/fetch_td_assets.py || true
+      - name: Publish asset review
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/publish_preview.sh assets
