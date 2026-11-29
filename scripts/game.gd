@@ -116,7 +116,7 @@ func _ready() -> void:
 func tx(rel: String):
 	if _tc.has(rel):
 		return _tc[rel]
-	var t = null
+	var t: Variant = null
 	if ResourceLoader.exists(G + rel):
 		t = load(G + rel)
 	_tc[rel] = t
@@ -489,7 +489,9 @@ func _refresh() -> void:
 	lbl_wave.text = "波次 %d/10" % mini(wave, 10)
 	lbl_life.text = "生命 %d" % maxi(0, lives)
 	lbl_gold.text = "金币 %d" % int(gold)
-	var t = tower_at(sel) if sel >= 0 else null
+	var t: Variant = null
+	if sel >= 0:
+		t = tower_at(sel)
 	var building: bool = sel >= 0 and t == null
 	build_box.visible = building
 	act_box.visible = t != null
@@ -623,7 +625,7 @@ func hurt(e: Dictionary, dmg: float) -> void:
 
 
 func target_in(c: Vector2, rng: float):
-	var best = null
+	var best: Variant = null
 	for e in foes:
 		if e["dead"]:
 			continue
