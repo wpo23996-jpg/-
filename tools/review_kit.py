@@ -26,7 +26,7 @@ for d, subs, files in os.walk(SRC):
     if files:
         lines.append("%s | %s | %.1f MB | e.g. %s" % (rel, " ".join("%s:%d" % kv for kv in sorted(exts.items())), size / 1e6, files[0]))
     pngs = [f for f in files if f.lower().endswith((".png", ".jpg", ".jpeg"))]
-    if pngs:
+    if pngs and not re.search(r"monster|sprites/PNG/\d|archer|stone-tower|magic-effects", rel):
         png_dirs.append((rel, d, pngs))
 with open(os.path.join(PREV, "tree.txt"), "w") as f:
     f.write("\n".join(lines) + "\n")
@@ -71,6 +71,6 @@ for rel, d, pngs in png_dirs:
         sheet.paste(t, (x + (190 - t.width) // 2, y + (150 - t.height) // 2), t)
         dr.text((x, y + 152), p[:30], fill=(235, 235, 235))
         dr.text((x, y + 166), "%dx%d" % sz, fill=(170, 200, 170))
-    sheet.save(os.path.join(PREV, "sheets", "%03d.jpg" % n), quality=80)
+    sheet.save(os.path.join(PREV, "sheets", "%03d_%s.jpg" % (n, re.sub(r"[^A-Za-z0-9]+", "_", rel)[-60:])), quality=80)
     n += 1
 print("sheets:", n)

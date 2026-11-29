@@ -24,6 +24,8 @@ jobs:
           while read -r z; do d="${z%.zip}"; mkdir -p "$d"; unzip -q -o "$z" -d "$d" || true; done < preview/inner_zips.txt
           du -sh /tmp/kit > preview/size.txt
           python3 tools/review_kit.py /tmp/kit preview
+          mkdir -p preview/bg
+          i=0; find /tmp/kit/td-tilesets -name "game_background_*.png" | sort | while read -r f; do i=$((i+1)); python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');print(sys.argv[1],im.size);im.thumbnail((1280,1280));im.save(sys.argv[2],quality=85)" "$f" "preview/bg/bg_$i.jpg"; done > preview/bg_sizes.txt
       - name: Publish review
         if: always()
         env:
