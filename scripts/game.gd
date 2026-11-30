@@ -2700,7 +2700,7 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 			continue
 		var pv: Vector2 = K_R2_PIVOT[n]
 		draw_set_transform_matrix(root * T[n])
-		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false, mod)
+		draw_texture_rect(tex, Rect2(-pv.x * (tex.get_width() - 16.0) - 8.0, -pv.y * (tex.get_height() - 16.0) - 8.0, tex.get_width(), tex.get_height()), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
@@ -2737,7 +2737,7 @@ func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 			continue
 		var pv: Vector2 = K_R3_PIVOT[n]
 		draw_set_transform_matrix(root * T[n])
-		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false, mod)
+		draw_texture_rect(tex, Rect2(-pv.x * (tex.get_width() - 16.0) - 8.0, -pv.y * (tex.get_height() - 16.0) - 8.0, tex.get_width(), tex.get_height()), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
@@ -2823,7 +2823,7 @@ func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, s
 			continue
 		var pv: Vector2 = K_CRIG_PIVOT[n]
 		draw_set_transform_matrix(root * T[n])
-		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false)
+		draw_texture_rect(tex, Rect2(-pv.x * (tex.get_width() - 16.0) - 8.0, -pv.y * (tex.get_height() - 16.0) - 8.0, tex.get_width(), tex.get_height()), false)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	if u > 0.30 and u < 0.58:
 		# the cut: a white crescent that flashes in front of the cat and fades
@@ -2839,7 +2839,7 @@ func _draw_kcat(c: Dictionary) -> void:
 	if kimg("rigd_head") != null and (c.get("view", "s") == "s" or not c["moving"] or c["atk"] > 0.0):
 		var p0: Vector2 = c["pos"]
 		var rs: float = 100.0 * K_UNIT / K_CRIG_H
-		ell(p0 + Vector2(0, 8), 16.0, 7.0, Color(0, 0, 0, 0.28))
+		ell(p0 + Vector2(0, 8), 18.0, 8.0, Color(0, 0, 0, 0.4))
 		var fc0: float = c.get("fs", c["face"])
 		fc0 = signf(fc0) * maxf(0.18, absf(fc0)) if fc0 != 0.0 else 0.18
 		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(fc0 * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
