@@ -3045,7 +3045,20 @@ func _draw_kcat(c: Dictionary) -> void:
 		ell(p0 + Vector2(0, 8), 18.0, 8.0, Color(0, 0, 0, 0.4))
 		var fc0: float = c.get("fs", c["face"])
 		fc0 = -1.0 if c["face"] < 0.0 else 1.0
-		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(fc0 * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
+		var cv: Array = kwalk("catv")
+		if cv.size() > 0:
+			# drawn walk frames; standing frame at the post, a short lunge with a lean when striking
+			var ch: float = 100.0 * K_UNIT
+			var ci2 = cv[0]
+			if c["moving"]:
+				ci2 = cv[int(c["d"] / (ch * 0.45) * cv.size()) % cv.size()]
+			var ap: float = sin(clampf(1.0 - c["atk"] / 0.75, 0.0, 1.0) * PI) if c["atk"] > 0.0 else 0.0
+			var cw2: float = ch * ci2.get_width() / float(ci2.get_height())
+			draw_set_transform(_off + p0 + Vector2(fc0 * 12.0 * ap, 10.0), fc0 * 0.22 * ap, Vector2(fc0, 1.0))
+			draw_texture_rect(ci2, Rect2(-cw2 * 0.5, -ch, cw2, ch), false)
+			draw_set_transform(_off, 0.0, Vector2.ONE)
+		else:
+			_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(fc0 * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
 		if c["hp"] < c["max"]:
 			var bw0: float = 26.0
 			var y0: float = p0.y - 86.0 * K_UNIT - 4.0
@@ -3155,14 +3168,14 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var wk: Array = kwalk(kd[0])
 	var vw2: String = e.get("view", "s")
 	# hand-animated walk frames (cut from a generated clip) replace the parts rig when present
-	var vid: bool = kd[0] == "r1" and kwalk("r1v").size() > 0
+	var vid: bool = kwalk(kd[0] + "v").size() > 0
 	if vid:
-		wk = kwalk("r1v")
+		wk = kwalk(kd[0] + "v")
 		vw2 = "s"
 	var rig2: bool = kd[0] == "r1" and not vid and kimg("rig2_head") != null
-	var rig3: bool = kd[0] == "r3" and kimg("rig3_head") != null
-	var rig4: bool = kd[0] == "r4" and kimg("rig4_head") != null
-	var rig5: bool = kd[0] == "r5" and kimg("rig5_head") != null
+	var rig3: bool = kd[0] == "r3" and not vid and kimg("rig3_head") != null
+	var rig4: bool = kd[0] == "r4" and not vid and kimg("rig4_head") != null
+	var rig5: bool = kd[0] == "r5" and not vid and kimg("rig5_head") != null
 	if rig3 or rig4 or rig5:
 		vw2 = "s"
 		var du3: float = clampf(e["die_t"] / 0.45, 0.0, 1.0) if e["dead"] else 0.0
@@ -3225,9 +3238,11 @@ func _draw_kfoe(e: Dictionary) -> void:
 		img = wk[0]
 		h *= 1.06
 		if vid:
-			h = kd[1] * K_UNIT * 1.38
+			h = kd[1] * K_UNIT * (1.38 if kd[0] == "r1" else 1.32)
 		w = h * img.get_width() / float(img.get_height())
 	if e["dead"]:
+		if vid and kd[0] == "r5":
+			return
 		var du: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
 		mod.a = 1.0 - du * du
 		draw_set_transform(_off + p + Vector2(0, 10.0), dirx * -1.45 * minf(1.0, du * 2.2), Vector2(dirx, 1.0))
@@ -3268,7 +3283,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		sy = 1.0 - 0.025 * cos(cyc * TAU * 2.0)
 		if vid:
 			# the drawn frames carry all the motion; one loop per 0.8 body heights keeps the feet from sliding
-			cyc = e["d"] / (h * 0.8) + floor(e["ph"])
+			cyc = e["d"] / (h * (0.8 if kd[0] == "r1" else 0.45)) + floor(e["ph"])
 			img = wk[int(cyc * wk.size()) % wk.size()]
 			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
 				img = wk[0]
