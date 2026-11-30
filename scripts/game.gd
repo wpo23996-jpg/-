@@ -976,8 +976,23 @@ func zoom_at(screen: Vector2, z: float) -> void:
 	clamp_cam()
 
 
+func wave_flags() -> Array:
+	# where the next wave will come from, a little way in from each entrance
+	var out: Array = []
+	if not kitchen or state != "build" or wave >= WAVES.size():
+		return out
+	var lanes: Array = [wave % 2] if wave < 2 else [0, 1]
+	for li in lanes:
+		out.append(pos_at(li, 150.0))
+	return out
+
+
 func tap(p: Vector2) -> void:
 	var w: Vector2 = to_world(p)
+	for fp in wave_flags():
+		if w.distance_to(fp) < 60.0:
+			start_wave()
+			return
 	if w.distance_to(hero["pos"] + Vector2(0, -44)) < 62.0:
 		hero_sel = not hero_sel
 		sel = -1
@@ -1044,7 +1059,7 @@ func start_wave() -> void:
 	state = "wave"
 	queue.clear()
 	var t: float = 0.4
-	var sc: float = 1.0 + 0.2 * (wave - 1)
+	var sc: float = (1.0 + 0.2 * (wave - 1)) * (1.6 if kitchen else 1.0)
 	var lane: int = (wave - 1) % 2
 	for g in WAVES[wave - 1]:
 		for i in g[1]:
@@ -1203,7 +1218,7 @@ func step(dt: float) -> void:
 		t["cd"] = s["rate"]
 		t["side"] = 1.0 if tg["pos"].x >= spots[t["spot"]].x else -1.0
 		t["flash"] = 0.12
-		t["anim"] = 0.26
+		t["anim"] = 0.45 if kitchen else 0.26
 		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92 * ES)
 		if kitchen:
 			top = spots[t["spot"]] + Vector2(t["side"] * 46.0 if t["k"] != "chain" else 0.0, -70.0)
@@ -1665,6 +1680,18 @@ func _draw() -> void:
 				draw_arc(sp + Vector2(0, -24), rr, 0.0, TAU, 72, Color(1, 1, 1, 0.7), 3.0, true)
 			else:
 				draw_arc(sp, 56.0, 0.0, TAU, 40, Color("ffd76a"), 5.0, true)
+	for fp in wave_flags():
+		var pu: float = 1.0 + 0.08 * sin(time * 5.0)
+		draw_circle(fp + Vector2(0, 4), 36.0 * pu, Color(0, 0, 0, 0.3))
+		draw_circle(fp, 36.0 * pu, ink)
+		draw_circle(fp, 31.0 * pu, Color("c0392b"))
+		draw_arc(fp, 26.0 * pu, -PI * 0.5, -PI * 0.5 + TAU * fposmod(time * 0.25, 1.0), 40, Color("ffd76a"), 4.0, true)
+		draw_circle(fp + Vector2(0, -3), 13.0, Color("fff3df"))
+		draw_rect(Rect2(fp.x - 8, fp.y + 5, 16, 9), Color("fff3df"))
+		draw_circle(fp + Vector2(-5, -4), 3.6, ink)
+		draw_circle(fp + Vector2(5, -4), 3.6, ink)
+		for tk in 3:
+			draw_line(fp + Vector2(-4 + tk * 4, 7), fp + Vector2(-4 + tk * 4, 14), ink, 1.5)
 	# towers and monsters, sorted by depth
 	var items: Array = []
 	for t2 in towers:
@@ -1829,10 +1856,14 @@ func _draw_ktower(t: Dictionary) -> void:
 	if t["born"] < 0.18:
 		sx = 0.82 + 0.18 * (t["born"] / 0.18)
 		sy = sx
-	var kick: float = sin(clampf(t["anim"] / 0.26, 0.0, 1.0) * PI) * (5.0 if kd[3] != 0 else 0.0)
+	var kick: float = sin(clampf((t["anim"] - 0.19) / 0.26, 0.0, 1.0) * PI) * (5.0 if kd[3] != 0 else 0.0)
 	var dirx: float = 1.0
 	if kd[3] != 0 and t.get("side", 1.0) * kd[3] < 0.0:
 		dirx = -1.0
+	var ff: Array = kwalk(kd[2].replace("tw_", "tf_"))
+	if ff.size() > 0 and t["anim"] > 0.0:
+		img = ff[mini(ff.size() - 1, int((1.0 - t["anim"] / 0.45) * ff.size()))]
+		kick = 0.0
 	var tw2: float = th * img.get_width() / float(img.get_height())
 	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
 	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
