@@ -1221,7 +1221,7 @@ func step(dt: float) -> void:
 		t["anim"] = 0.45 if kitchen else 0.26
 		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92 * ES)
 		if kitchen:
-			top = spots[t["spot"]] + Vector2(t["side"] * 46.0 if t["k"] != "chain" else 0.0, -70.0)
+			top = spots[t["spot"]] + Vector2(0.0, -78.0)
 		if kitchen and t["k"] == "spike":
 			shots.append({"kind": "arrow", "p": top, "tg": tg, "dmg": s["dmg"], "pep": true})
 			puff(top, Color("d9d2c4"), 3)
@@ -1856,10 +1856,9 @@ func _draw_ktower(t: Dictionary) -> void:
 	if t["born"] < 0.18:
 		sx = 0.82 + 0.18 * (t["born"] / 0.18)
 		sy = sx
-	var kick: float = sin(clampf((t["anim"] - 0.19) / 0.26, 0.0, 1.0) * PI) * (5.0 if kd[3] != 0 else 0.0)
+	# towers are buildings: they never slide, squash or mirror. Shots and smoke carry the action.
+	var kick: float = 0.0
 	var dirx: float = 1.0
-	if kd[3] != 0 and t.get("side", 1.0) * kd[3] < 0.0:
-		dirx = -1.0
 	var ff: Array = kwalk(kd[2].replace("tw_", "tf_"))
 	if ff.size() > 0 and t["anim"] > 0.0:
 		img = ff[mini(ff.size() - 1, int((1.0 - t["anim"] / 0.45) * ff.size()))]
