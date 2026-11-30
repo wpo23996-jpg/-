@@ -2464,18 +2464,21 @@ func _draw_ring() -> void:
 		draw_arc(spots[sel] + Vector2(0, -24), rg, 0, TAU, 72, Color(1, 1, 1, 0.55), 2.5, true)
 	draw_arc(c, rr, 0, TAU, 64, Color(0.17, 0.1, 0.05, 0.55), 7.0, true)
 	draw_arc(c, rr, 0, TAU, 64, Color(0.95, 0.85, 0.6, 0.8), 3.0, true)
-	var disc = ktex("round")
 	var coin = ktex("coin")
 	for it in items:
 		var q: Vector2 = it[1]
 		var ok: bool = it[3] or it[0] == "sell"
 		var dim: Color = Color.WHITE if ok else Color(0.55, 0.55, 0.55)
 		draw_circle(q + Vector2(0, 4), r + 3.0, Color(0, 0, 0, 0.3))
-		if disc != null:
-			draw_texture_rect(disc, Rect2(q.x - r - 4, q.y - r - 4, r * 2 + 8, r * 2 + 8), false, dim)
-		else:
-			draw_circle(q, r, Color("2b1a0e"))
-			draw_circle(q, r - 4.0, Color("c98a4b") * dim)
+		# riveted metal rim around a wooden plate
+		draw_circle(q, r + 3.0, Color("2b1a0e"))
+		draw_circle(q, r, Color("9a948e") * dim)
+		draw_circle(q, r - r * 0.16, Color("2b1a0e"))
+		draw_circle(q, r - r * 0.2, Color("d9a05a") * dim)
+		draw_circle(q + Vector2(0, r * 0.1), r - r * 0.3, Color("c98a4b") * dim)
+		for rv in 6:
+			var ra: float = TAU * rv / 6.0 + 0.5
+			draw_circle(q + Vector2(cos(ra), sin(ra)) * (r - r * 0.08), r * 0.06, Color("5e5a56"))
 		var label: String = str(it[2])
 		if it[0] == "up":
 			# green up arrow
@@ -2494,12 +2497,12 @@ func _draw_ring() -> void:
 				draw_texture_rect(coin, Rect2(q.x - r * 0.55, q.y - r * 0.55, r * 1.1, r * 1.1), false)
 			label = "卖 +%d" % it[2]
 		else:
-			var ic = kimg(K_TOWERS[it[0]][2])
+			var ic = kimg("tf_rock_w0") if it[0] == "rock" else kimg(K_TOWERS[it[0]][2])
 			if ic != null:
-				var ih: float = r * 1.5
+				var ih: float = r * 1.25
 				var iw: float = ih * ic.get_width() / float(ic.get_height())
-				if iw > r * 1.6:
-					iw = r * 1.6
+				if iw > r * 1.3:
+					iw = r * 1.3
 					ih = iw * ic.get_height() / float(ic.get_width())
 				draw_texture_rect(ic, Rect2(q.x - iw * 0.5, q.y - ih * 0.5, iw, ih), false, dim)
 		# price tag under the button
