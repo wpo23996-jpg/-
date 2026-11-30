@@ -838,9 +838,9 @@ func _refresh() -> void:
 			btn_up.disabled = gold < cost_of(t["k"], t["lvl"])
 		btn_sell.text = "出售 +%d" % sell_value(t)
 	elif state == "wave":
-		hint.text = "第 %d 波进行中，点石台可以继续建塔" % wave
+		hint.text = "" if kitchen else "第 %d 波进行中，点石台可以继续建塔" % wave
 	else:
-		hint.text = "点一块石台来建塔"
+		hint.text = ("点空位造塔" if wave == 0 else "") if kitchen else "点一块石台来建塔"
 	if hero_sel:
 		hint.text = "点地图上任意位置，英雄会走过去"
 	if aiming:
@@ -945,15 +945,16 @@ func cannon_from() -> Vector2:
 
 func boom(at: Vector2, r: float) -> void:
 	# layered blast: flash, fireball puffs, rising smoke, flying crumbs, and a scorch mark that stays
-	fx.append({"kind": "flash", "p": at + Vector2(0, -r * 0.2), "t": 0.0, "life": 0.12, "r": r * 0.9})
+	var c0: Vector2 = at + Vector2(0, -r * 0.25)
+	fx.append({"kind": "burst", "p": c0, "t": 0.0, "life": 0.2, "r": r * 1.15, "rot": randf() * TAU})
+	for i in 6:
+		var a: float = TAU * i / 6.0 + randf() * 0.5
+		var dv: Vector2 = Vector2(cos(a), sin(a) * 0.6)
+		fx.append({"kind": "flame", "p": c0 + dv * r * 0.15, "v": dv * r * 1.3, "t": 0.03, "life": randf_range(0.3, 0.42), "r": r * randf_range(0.34, 0.46)})
 	for i in 7:
-		var a: float = TAU * i / 7.0 + randf() * 0.5
-		var dv: Vector2 = Vector2(cos(a), sin(a) * 0.55)
-		fx.append({"kind": "cloud", "p": at + dv * r * 0.18 + Vector2(0, -r * 0.2), "v": dv * r * 1.5, "t": 0.0, "life": randf_range(0.32, 0.46), "r": r * randf_range(0.3, 0.44), "col": [Color("ffd23a"), Color("ff9a2a"), Color("f0624a")][i % 3]})
-	for i in 8:
-		var a2: float = TAU * i / 8.0 + randf() * 0.6
+		var a2: float = TAU * i / 7.0 + randf() * 0.6
 		var dv2: Vector2 = Vector2(cos(a2), sin(a2) * 0.5)
-		fx.append({"kind": "cloud", "p": at + dv2 * r * 0.3 + Vector2(0, -r * 0.25), "v": dv2 * r * 0.7 + Vector2(0, -r * 0.9), "t": -0.1 - 0.02 * i, "life": randf_range(0.8, 1.2), "r": r * randf_range(0.26, 0.4), "col": [Color("6f655c"), Color("8c8178"), Color("a79c90")][i % 3]})
+		fx.append({"kind": "smoke", "p": c0 + dv2 * r * 0.3, "v": dv2 * r * 0.55 + Vector2(0, -r * 0.8), "t": -0.12 - 0.02 * i, "life": randf_range(0.9, 1.3), "r": r * randf_range(0.3, 0.42)})
 	fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.35, "r": r * 1.2, "col": Color("fff1c9")})
 	chips(at, Color("5a4030"), int(r / 6.0), r * 4.2)
 	chips(at, Color("f3e6c8"), int(r / 9.0), r * 3.2)
@@ -1314,9 +1315,9 @@ func step(dt: float) -> void:
 			var aim2: Vector2 = tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.45)
 			var jd: Vector2 = aim2 - top
 			var jl: float = maxf(1.0, jd.length())
-			for fi in 7:
-				var jv: Vector2 = (jd / jl).rotated(randf_range(-0.16, 0.16)) * (jl / 0.28) * randf_range(0.75, 1.1)
-				fx.append({"kind": "dot", "p": top, "v": jv, "t": -0.02 * fi, "life": 0.3, "col": [Color("ffe08a"), Color("ffb03a"), Color("ff7a1a")][fi % 3], "r": randf_range(5.0, 10.0), "free": true})
+			for fi in 6:
+				var jv: Vector2 = (jd / jl).rotated(randf_range(-0.13, 0.13)) * (jl / 0.3) * randf_range(0.8, 1.05)
+				fx.append({"kind": "flame", "p": top, "v": jv, "t": -0.035 * fi, "life": 0.32, "r": randf_range(11.0, 16.0), "free": true})
 			hurt(tg, s["dmg"], true)
 			tg["burn_t"] = 2.0
 		elif kitchen and t["k"] == "spike":
@@ -1389,7 +1390,7 @@ func step(dt: float) -> void:
 		x["t"] += dt
 		if x["t"] > x["life"]:
 			fx.remove_at(i)
-		elif (x["kind"] == "dot" or x["kind"] == "star" or x["kind"] == "chip" or x["kind"] == "cloud") and x["t"] > 0.0:
+		elif (x["kind"] == "dot" or x["kind"] == "star" or x["kind"] == "chip" or x["kind"] == "cloud" or x["kind"] == "flame" or x["kind"] == "smoke") and x["t"] > 0.0:
 			x["p"] += x["v"] * dt
 			if x["kind"] == "chip":
 				x["v"].y += 620.0 * dt
@@ -1775,9 +1776,9 @@ func _draw() -> void:
 			var sr2: float = dc2["r"]
 			for bi in 6:
 				var ba: float = dc2["seed"] + bi * 1.05
-				ell(dc2["p"] + Vector2(cos(ba) * sr2 * 0.42, sin(ba) * sr2 * 0.2), sr2 * 0.62, sr2 * 0.3, Color(0.2, 0.13, 0.08, 0.2 * fa))
-			ell(dc2["p"], sr2 * 0.78, sr2 * 0.38, Color(0.13, 0.08, 0.05, 0.38 * fa))
-			ell(dc2["p"] + Vector2(0, -2), sr2 * 0.46, sr2 * 0.22, Color(0.07, 0.05, 0.04, 0.42 * fa))
+				ell(dc2["p"] + Vector2(cos(ba) * sr2 * 0.42, sin(ba) * sr2 * 0.2), sr2 * 0.62, sr2 * 0.3, Color(0.3, 0.2, 0.12, 0.1 * fa))
+			ell(dc2["p"], sr2 * 0.74, sr2 * 0.36, Color(0.24, 0.15, 0.09, 0.2 * fa))
+			ell(dc2["p"] + Vector2(0, -2), sr2 * 0.42, sr2 * 0.2, Color(0.16, 0.1, 0.07, 0.22 * fa))
 			continue
 		ell(dc2["p"] + Vector2(0, 6), dc2["r"], dc2["r"] * 0.45, Color(0.16, 0.1, 0.05, da))
 	# build spots
@@ -1913,6 +1914,30 @@ func _draw() -> void:
 			var ch: Color = x["col"].lightened(0.28)
 			ch.a = ca
 			draw_circle(x["p"] + Vector2(-cr * 0.28, -cr * 0.3), cr * 0.45, ch)
+		elif x["kind"] == "flame":
+			# soft fire blob: swells as it travels, cools from yellow to red, then thins out
+			var fr: float = x["r"] * (0.5 + 0.9 * u)
+			var fa: float = 1.0 if u < 0.6 else 1.0 - (u - 0.6) / 0.4
+			draw_circle(x["p"], fr, Color(0.93, 0.3 + 0.12 * (1.0 - u), 0.12, 0.85 * fa))
+			draw_circle(x["p"], fr * 0.68, Color(1.0, 0.62, 0.16, 0.95 * fa))
+			draw_circle(x["p"], fr * 0.38 * (1.0 - u * 0.6), Color(1.0, 0.93, 0.6, fa))
+		elif x["kind"] == "smoke":
+			var sr3: float = x["r"] * (0.55 + 0.75 * u)
+			var sa3: float = 0.5 * (1.0 - u)
+			draw_circle(x["p"], sr3, Color(0.33, 0.3, 0.28, sa3))
+			draw_circle(x["p"] + Vector2(-sr3 * 0.22, -sr3 * 0.25), sr3 * 0.62, Color(0.55, 0.52, 0.5, sa3))
+		elif x["kind"] == "burst":
+			# comic starburst at the instant of impact
+			var bs: float = x["r"] * (0.55 + 0.45 * minf(1.0, u * 3.0))
+			var ba2: float = 1.0 if u < 0.5 else 1.0 - (u - 0.5) / 0.5
+			for layer in 3:
+				var pts := PackedVector2Array()
+				var k2: float = [1.0, 0.82, 0.5][layer]
+				for i2 in 20:
+					var rr2: float = bs * k2 * (1.0 if i2 % 2 == 0 else 0.6)
+					var an: float = x["rot"] + TAU * i2 / 20.0
+					pts.append(x["p"] + Vector2(cos(an), sin(an) * 0.8) * rr2)
+				draw_colored_polygon(pts, [Color(0.17, 0.1, 0.05, ba2), Color(1.0, 0.6, 0.15, ba2), Color(1.0, 0.95, 0.6, ba2)][layer])
 		elif x["kind"] == "flash":
 			draw_circle(x["p"], x["r"] * (1.0 - 0.4 * u), Color(1.0, 0.97, 0.8, 1.0 - u))
 		elif x["kind"] == "star":
@@ -2094,11 +2119,12 @@ func _draw_kfoe(e: Dictionary) -> void:
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	if e["hp"] < e["max"]:
-		var bw: float = maxf(36.0, h * 0.6)
-		var y: float = p.y - h - 4.0
-		draw_rect(Rect2(p.x - bw * 0.5 - 2, y - 2, bw + 4, 10), Color("2b1a0e"))
+		var bw: float = clampf(h * 0.42, 24.0, 60.0)
+		var y: float = p.y - h - 2.0
+		draw_rect(Rect2(p.x - bw * 0.5 - 1, y - 1, bw + 2, 6), Color("2b1a0e"))
+		draw_rect(Rect2(p.x - bw * 0.5, y, bw, 4), Color("7a1f1a"))
 		var r: float = clampf(e["hp"] / e["max"], 0.0, 1.0)
-		draw_rect(Rect2(p.x - bw * 0.5, y, bw * r, 6), Color("7ed957") if r > 0.4 else Color("f0624a"))
+		draw_rect(Rect2(p.x - bw * 0.5, y, bw * r, 4), Color("6fd13f"))
 
 
 func _draw_tower(t: Dictionary) -> void:
