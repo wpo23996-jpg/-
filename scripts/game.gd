@@ -86,6 +86,9 @@ const K_CRIG_PIVOT: Dictionary = {
 	"leg_f": Vector2(0.68, 0.12), "leg_b": Vector2(0.64, 0.12), "pin": Vector2(0.17, 0.4), "lid": Vector2(0.5, 0.5),
 }
 const K_CRIG_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "lid", "head", "pin", "arm_f"]
+# how many bites each kind of rat takes out of the cheese
+const K_BITE: Dictionary = {"grunt": 1, "goblin": 1, "runner": 1, "swarm": 1, "knight": 2, "zombie": 2, "ghoul": 2, "mage": 2, "orc": 3, "tank": 3, "golem": 4, "boss": 8}
+const K_CHEESE_BACK: float = 240.0
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -158,6 +161,7 @@ var hero: Dictionary = {}
 var hero_sel: bool = false
 var use_bg: bool = false
 var kitchen: bool = false
+var cheese_hit: float = 0.0
 var _snd: Dictionary = {}
 var _snd_last: Dictionary = {}
 var _players: Array = []
@@ -1455,7 +1459,7 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		e["die_t"] = 0.0
 		var pay: float = FOES[e["k"]]["pay"] * M["gold"]
 		gold += pay
-		if kitchen and e.has("carry"):
+		if false:
 			texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 30), "s": "奶酪保住了!", "t": 0.0, "col": Color("b6ff8a"), "sz": 28})
 			fx.append({"kind": "ring", "p": e["pos"], "t": 0.0, "life": 0.4, "r": 46.0, "col": Color("ffe04a")})
 		if kitchen and K_FOES[e["k"]][0] == "r5":
@@ -1477,10 +1481,12 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		_refresh()
 
 
+func cheese_pos() -> Vector2:
+	return pos_at(0, totals[0] - K_CHEESE_BACK) + Vector2(26, 8)
+
+
 func urgency(e: Dictionary) -> float:
 	# lower = shoot first: a rat running off with cheese beats any rat still on its way in
-	if e.has("carry"):
-		return -1e6 + e["d"]
 	return totals[e["pi"]] - e["d"]
 
 
@@ -1687,12 +1693,37 @@ func step(dt: float) -> void:
 		e["lunge"] = maxf(0.0, e.get("lunge", 0.0) - dt)
 		e["wk"] = move_toward(e.get("wk", 1.0), 0.0 if sp == 0.0 else 1.0, dt * 6.0)
 		var dr: Vector2
-		if e.has("carry"):
-			e["d"] -= sp * 0.85 * dt
-			dr = -dir_at(e["pi"], e["d"])
+		if kitchen and not e.has("ate") and e["d"] >= totals[e["pi"]] - K_CHEESE_BACK - 46.0:
+			# at the cheese: stop, chomp, and only then move on
+			if not e.has("eat"):
+				e["eat"] = 0.75
+				e["blk"] = null
+			e["eat"] -= dt
+			e["wk"] = move_toward(e.get("wk", 1.0), 0.0, dt * 6.0)
+			e["face"] = 1.0
+			if e["eat"] < 0.4 and not e.has("bit"):
+				e["bit"] = true
+				e["lunge"] = 0.2
+				var nb: int = K_BITE.get(e["k"], 1)
+				lives -= nb
+				var cpos: Vector2 = cheese_pos()
+				sfx("hit%d" % (1 + randi() % 3), -6.0, 0.03)
+				sfx("leak", -12.0, 0.2)
+				chips(cpos + Vector2(-30, -30), Color("ffcf3a"), 6 + 3 * nb, 260.0)
+				texts.append({"p": cpos + Vector2(-20, -110), "s": "-%d" % nb, "t": 0.0, "col": Color("ff6a4a"), "sz": 30 + 4 * nb})
+				cheese_hit = 0.3
+				shake = maxf(shake, 0.05 + 0.03 * nb)
+				flash_t = maxf(flash_t, 0.4)
+				_refresh()
+				if lives <= 0:
+					_show_end(false)
+					return
+			if e["eat"] <= 0.0:
+				e["ate"] = true
+				e["carry"] = true
 		else:
-			e["d"] += sp * dt
-			dr = dir_at(e["pi"], e["d"])
+			e["d"] += sp * (1.5 if e.has("ate") else 1.0) * dt
+		dr = dir_at(e["pi"], e["d"])
 		e["nrm"] = e["nrm"].lerp(dr.orthogonal(), minf(1.0, 5.0 * dt))
 		# which way the rat is seen: side on, coming toward the camera, or walking away
 		var vw: String = e.get("view", "s")
@@ -1709,18 +1740,14 @@ func step(dt: float) -> void:
 			e["face"] = signf(dr.x)
 		# turning takes a moment: the body narrows, flips and widens again instead of snapping round
 		e["fs"] = move_toward(e.get("fs", e["face"]), e["face"], dt * 8.0)
-		if kitchen and not e.has("carry") and e["d"] >= totals[e["pi"]] and not e["dead"]:
-			# reached the pantry: it grabs a piece of cheese and has to carry it all the way back out
-			e["carry"] = true
-			e["d"] = totals[e["pi"]] - 2.0
-			e["blk"] = null
-			sfx("leak", -9.0)
-			texts.append({"p": e["pos"] + Vector2(-60, -70), "s": "奶酪被偷了!", "t": 0.0, "col": Color("ffe04a"), "sz": 30})
-		elif (e["d"] >= totals[e["pi"]] or (e.has("carry") and e["d"] <= 0.0)) and not e["dead"]:
+		if kitchen and e["d"] >= totals[e["pi"]] and not e["dead"]:
+			# full of cheese, it scurries off the board
 			e["gone"] = true
 			foes.remove_at(i)
-			lives -= (5 if kitchen else 10) if e["k"] == "boss" else 1
-			sfx("leak", -5.0)
+		elif not kitchen and e["d"] >= totals[e["pi"]] and not e["dead"]:
+			e["gone"] = true
+			foes.remove_at(i)
+			lives -= 10 if e["k"] == "boss" else 1
 			shake = maxf(shake, 0.3)
 			flash_t = 1.0
 			_refresh()
@@ -2049,6 +2076,8 @@ func _process(dt: float) -> void:
 			if cnt > 0.0:
 				focus = sum / cnt
 			zoom = lerpf(zoom, 0.78 if kitchen else 0.82, minf(1.0, dt * 1.2))
+			if kitchen and frame > 640:
+				focus = cheese_pos() + Vector2(-240, -150)
 			cam = cam.lerp(focus - Vector2(VW, VH) * 0.5 / zoom, minf(1.0, dt * 1.6))
 	flash_t = maxf(0.0, flash_t - dt * 2.4)
 	flash_rect.color.a = flash_t * 0.32
@@ -2070,13 +2099,13 @@ func _process(dt: float) -> void:
 			_show_perks()
 		if kitchen and frame == 1130:
 			_save("shot_ui_perk.png")
-		if kitchen and frame == 560:
+		if kitchen and (frame == 560 or frame == 640 or frame == 720 or frame == 800):
 			var lead2: Variant = null
 			for e2 in foes:
 				if not e2["dead"] and (lead2 == null or e2["d"] > lead2["d"]):
 					lead2 = e2
 			if lead2 != null:
-				lead2["d"] = totals[lead2["pi"]] - 120.0
+				lead2["d"] = totals[lead2["pi"]] - 520.0
 				lead2["hp"] = lead2["max"] * 14.0
 				lead2["max"] = lead2["hp"]
 		if kitchen and frame == 1140:
@@ -2359,6 +2388,7 @@ func _draw() -> void:
 		items.append([hero["pos"].y, 2, hero])
 	else:
 		items.append([K_CANNON.y, 3, null])
+		items.append([cheese_pos().y + 30.0, 5, null])
 		for c4 in cats:
 			if not c4["dead"]:
 				items.append([c4["pos"].y, 4, c4])
@@ -2372,6 +2402,8 @@ func _draw() -> void:
 			_draw_cannon()
 		elif it[1] == 4:
 			_draw_kcat(it[2])
+		elif it[1] == 5:
+			_draw_cheese()
 		else:
 			_draw_foe(it[2])
 	# projectiles
@@ -2552,6 +2584,27 @@ func _draw() -> void:
 		draw_string(font, Vector2(-half, 0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, tc)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_cheese() -> void:
+	# the prize at the end of the road: every bite a rat takes stays bitten
+	var st: Array = kwalk("chz")
+	if st.is_empty():
+		return
+	var stage: int = clampi(int(round((1.0 - clampf(lives / 20.0, 0.0, 1.0)) * (st.size() - 1))), 0, st.size() - 1)
+	if lives < 20 and stage == 0:
+		stage = 1
+	var img = st[stage]
+	var c: Vector2 = cheese_pos()
+	var w: float = 190.0
+	var h: float = w * img.get_height() / float(img.get_width())
+	cheese_hit = maxf(0.0, cheese_hit - get_process_delta_time())
+	var jig: float = sin(cheese_hit * 60.0) * 5.0 * (cheese_hit / 0.3)
+	var sq: float = 1.0 - 0.08 * sin(clampf(cheese_hit / 0.3, 0.0, 1.0) * PI)
+	ell(c + Vector2(6, 14), w * 0.46, 22.0, Color(0, 0, 0, 0.3))
+	draw_set_transform(_off + c + Vector2(jig, 20.0), 0.0, Vector2(2.0 - sq, sq))
+	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
 func _draw_ring() -> void:
