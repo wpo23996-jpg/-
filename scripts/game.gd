@@ -1684,6 +1684,7 @@ func step(dt: float) -> void:
 				if e["bcd"] <= 0.0:
 					e["bcd"] = 1.0
 					e["lunge"] = 0.2
+					e["atk_t"] = 0.6
 					blk["hp"] -= 3.0 + e["max"] * 0.035
 					if blk["hp"] <= 0.0:
 						blk["dead"] = true
@@ -1695,6 +1696,7 @@ func step(dt: float) -> void:
 			else:
 				sp *= 0.4
 		e["lunge"] = maxf(0.0, e.get("lunge", 0.0) - dt)
+		e["atk_t"] = maxf(0.0, e.get("atk_t", 0.0) - dt)
 		e["wk"] = move_toward(e.get("wk", 1.0), 0.0 if sp == 0.0 else 1.0, dt * 6.0)
 		var dr: Vector2
 		if kitchen and not e.has("ate") and e["d"] >= totals[e["pi"]] - K_CHEESE_BACK - 34.0:
@@ -3053,6 +3055,11 @@ func _draw_kcat(c: Dictionary) -> void:
 			if c["moving"]:
 				ci2 = cv[int(c["d"] / (ch * 0.45) * cv.size()) % cv.size()]
 			var ap: float = sin(clampf(1.0 - c["atk"] / 0.75, 0.0, 1.0) * PI) if c["atk"] > 0.0 else 0.0
+			var ca2: Array = kwalk("cata")
+			if ca2.size() > 0 and c["atk"] > 0.0:
+				ci2 = ca2[mini(ca2.size() - 1, int((1.0 - c["atk"] / 0.75) * ca2.size()))]
+				ch = ch * ci2.get_height() / float(cv[0].get_height())
+				ap = 0.0
 			var cw2: float = ch * ci2.get_width() / float(ci2.get_height())
 			draw_set_transform(_off + p0 + Vector2(fc0 * 12.0 * ap, 10.0), fc0 * 0.22 * ap, Vector2(fc0, 1.0))
 			draw_texture_rect(ci2, Rect2(-cw2 * 0.5, -ch, cw2, ch), false)
@@ -3287,11 +3294,19 @@ func _draw_kfoe(e: Dictionary) -> void:
 			img = wk[int(cyc * wk.size()) % wk.size()]
 			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
 				img = wk[0]
+			# drawn attack frames, when this rat has them
+			var ak: Array = kwalk(kd[0] + "a")
+			if ak.size() > 0 and e.get("atk_t", 0.0) > 0.0:
+				img = ak[mini(ak.size() - 1, int((1.0 - e["atk_t"] / 0.6) * ak.size()))]
+				h = h * img.get_height() / float(wk[0].get_height())
+				w = h * img.get_width() / float(img.get_height())
 			hop = 0.0
 			tilt = 0.0
 			sx = 1.0
 			sy = 1.0
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
+	if vid and kwalk(kd[0] + "a").size() > 0:
+		lg = 0.0
 	if rig2:
 		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
 		var f2: float = e.get("fs", dirx)
