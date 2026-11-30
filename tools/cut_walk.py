@@ -1,6 +1,6 @@
 """Split a walk-cycle strip (N poses in a row on white) into N aligned transparent frames.
 
-usage: cut_walk.py SHEET OUT_PREFIX N [height]
+usage: cut_walk.py SHEET OUT_PREFIX N [height] [mass|base]
 Frames share one canvas: feet on the bottom edge, centre of mass on the vertical midline,
 one common scale, so the character does not jitter when the frames are played.
 """
@@ -10,7 +10,8 @@ from PIL import Image, ImageFilter
 import numpy as np
 
 sheet, prefix, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
-target = int(sys.argv[4]) if len(sys.argv) > 4 else 260
+target = int(sys.argv[4]) if len(sys.argv) > 4 else 260   # 0 keeps the source size
+anchor = sys.argv[5] if len(sys.argv) > 5 else "mass"      # "base": line frames up on their lower third (machines whose top moves)
 im = Image.open(sheet).convert("RGB")
 a = np.asarray(im).astype(int)
 h, w = a.shape[:2]
@@ -50,11 +51,15 @@ for _, c in keep:
     alpha = Image.fromarray((m[y0:y1, x0:x1] * 255).astype("uint8")).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
     piece = im.crop((x0, y0, x1, y1)).convert("RGBA")
     piece.putalpha(alpha)
-    parts.append((piece, xs.mean() - x0))
-k = target / max(p.height for p, _ in parts)
+    cx = xs.mean() - x0
+    if anchor == "base":
+        low = ys > y1 - (y1 - y0) * 0.33
+        cx = xs[low].mean() - x0
+    parts.append((piece, cx))
+k = target / max(p.height for p, _ in parts) if target > 0 else 1.0
 left = max(cx for _, cx in parts) * k
 right = max(p.width - cx for p, cx in parts) * k
-cw, ch = int(left + right) + 4, target
+cw, ch = int(left + right) + 4, max(1, round(max(p.height for p, _ in parts) * k))
 for i, (p, cx) in enumerate(parts):
     p2 = p.resize((max(1, round(p.width * k)), max(1, round(p.height * k))), Image.LANCZOS)
     canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))

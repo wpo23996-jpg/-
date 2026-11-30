@@ -945,6 +945,12 @@ func cannon_from() -> Vector2:
 
 func boom(at: Vector2, r: float) -> void:
 	# layered blast: flash, fireball puffs, rising smoke, flying crumbs, and a scorch mark that stays
+	if kwalk("ex").size() > 0:
+		fx.append({"kind": "kseq", "p": at + Vector2(0, r * 0.3), "t": 0.0, "life": 0.52, "size": r * 2.3})
+		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.3, "r": r * 1.1, "col": Color("fff1c9")})
+		chips(at, Color("5a4030"), int(r / 7.0), r * 4.0)
+		decals.append({"p": at, "r": r * 0.95, "t": 0.0, "life": 14.0, "scorch": true, "seed": randf() * TAU})
+		return
 	var c0: Vector2 = at + Vector2(0, -r * 0.25)
 	fx.append({"kind": "burst", "p": c0, "t": 0.0, "life": 0.2, "r": r * 1.15, "rot": randf() * TAU})
 	for i in 6:
@@ -1064,6 +1070,8 @@ func kmuzzle(t: Dictionary) -> Vector2:
 	var kd: Array = K_TOWERS[t["k"]]
 	var img = kimg(kd[2])
 	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
+	if kwalk(kd[2].replace("tw_", "tf_")).size() >= 3:
+		return spots[t["spot"]] + Vector2(0.0, 16.0 - th * 1.3 * 0.9)
 	var tw2: float = th * (img.get_width() / float(img.get_height()) if img != null else 1.0)
 	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
 	return spots[t["spot"]] + Vector2((kd[5].x - 0.5) * tw2 * dirx, 16.0 - (1.0 - kd[5].y) * th)
@@ -1306,6 +1314,7 @@ func step(dt: float) -> void:
 		t["cd"] = s["rate"]
 		t["side"] = 1.0 if tg["pos"].x >= spots[t["spot"]].x else -1.0
 		t["flash"] = 0.12
+		t["shot_t"] = time
 		t["anim"] = 0.45 if kitchen else 0.26
 		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92 * ES)
 		if kitchen:
@@ -1914,6 +1923,12 @@ func _draw() -> void:
 			var ch: Color = x["col"].lightened(0.28)
 			ch.a = ca
 			draw_circle(x["p"] + Vector2(-cr * 0.28, -cr * 0.3), cr * 0.45, ch)
+		elif x["kind"] == "kseq":
+			var kf: Array = kwalk("ex")
+			var ki = kf[mini(kf.size() - 1, int(u * kf.size()))]
+			var kh: float = x["size"]
+			var kw2: float = kh * ki.get_width() / float(ki.get_height())
+			draw_texture_rect(ki, Rect2(x["p"].x - kw2 * 0.5, x["p"].y - kh, kw2, kh), false, Color(1, 1, 1, 1.0 if u < 0.8 else (1.0 - u) / 0.2))
 		elif x["kind"] == "flame":
 			# soft fire blob: swells as it travels, cools from yellow to red, then thins out
 			var fr: float = x["r"] * (0.5 + 0.9 * u)
@@ -2050,9 +2065,12 @@ func _draw_ktower(t: Dictionary) -> void:
 	var kick: float = 0.0
 	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
 	var ff: Array = kwalk(kd[2].replace("tw_", "tf_"))
-	if ff.size() > 0 and t["anim"] > 0.0:
-		img = ff[mini(ff.size() - 1, int((1.0 - t["anim"] / 0.45) * ff.size()))]
-		kick = 0.0
+	if ff.size() >= 3:
+		# loaded -> arm up as the shot leaves -> empty spoon while it reloads -> loaded again
+		var since: float = time - t.get("shot_t", -99.0)
+		var rate2: float = TOWERS[t["k"]]["rate"]
+		img = ff[1] if since < 0.14 else (ff[2] if since < rate2 * 0.55 else ff[0])
+		th *= 1.3
 	var tw2: float = th * img.get_width() / float(img.get_height())
 	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
 	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
@@ -2074,6 +2092,11 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var w: float = h * img.get_width() / float(img.get_height())
 	var dirx: float = -1.0 if e["face"] < 0.0 else 1.0
 	var mod: Color = kd[2]
+	var wk: Array = kwalk(kd[0])
+	if wk.size() > 0:
+		img = wk[0]
+		h *= 1.06
+		w = h * img.get_width() / float(img.get_height())
 	if e["dead"]:
 		var du: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
 		mod.a = 1.0 - du * du
@@ -2105,12 +2128,9 @@ func _draw_kfoe(e: Dictionary) -> void:
 		mod = mod * Color(0.7, 0.88, 1.0)
 	elif e["burn_t"] > 0.0:
 		mod = mod * Color(1.0, 0.72, 0.6)
-	var wk: Array = kwalk(kd[0])
 	if wk.size() > 0:
 		# drawn walk cycle: the legs do the work, so only a hint of extra motion
 		img = wk[int(cyc * wk.size()) % wk.size()]
-		h *= 1.06
-		w = h * img.get_width() / float(img.get_height())
 		hop = 0.0
 		tilt = 0.0
 		sx = 1.0
