@@ -668,31 +668,31 @@ func _build_ui() -> void:
 	var top := PanelContainer.new()
 	var skinned: bool = ktex("plaque") != null
 	if skinned:
-		top.add_theme_stylebox_override("panel", tbox("plaque", 36, 30, 46, 12))
+		top.add_theme_stylebox_override("panel", tbox("plaque_s", 22, 18, 26, 6))
 	else:
 		top.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 18))
-	top.position = Vector2(12, 8)
-	top.size = Vector2(500 if skinned else 620, 76 if skinned else 60)
+	top.position = Vector2(8, 6)
+	top.size = Vector2(300 if skinned else 620, 46 if skinned else 60)
 	root.add_child(top)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10 if skinned else 22)
+	hb.add_theme_constant_override("separation", 5 if skinned else 22)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(hb)
 	var cream := Color("f6ead0")
-	lbl_wave = mk_label("", 26 if skinned else 24, cream)
-	lbl_life = mk_label("", 26 if skinned else 24, cream if skinned else Color("ff8f7a"))
-	lbl_gold = mk_label("", 26 if skinned else 24, cream if skinned else Color("ffd76a"))
+	lbl_wave = mk_label("", 18 if skinned else 24, cream)
+	lbl_life = mk_label("", 18 if skinned else 24, cream if skinned else Color("ff8f7a"))
+	lbl_gold = mk_label("", 18 if skinned else 24, cream if skinned else Color("ffd76a"))
 	for pr in [["heart", lbl_life], ["coin", lbl_gold], ["skull", lbl_wave]]:
 		if skinned:
 			var ic2 := TextureRect.new()
 			ic2.texture = kimg("cheese") if (pr[0] == "heart" and kimg("cheese") != null) else ktex(pr[0])
 			ic2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic2.custom_minimum_size = Vector2(38, 38)
+			ic2.custom_minimum_size = Vector2(24, 24)
 			hb.add_child(ic2)
 			pr[1].add_theme_color_override("font_outline_color", Color("2b1a0e"))
-			pr[1].add_theme_constant_override("outline_size", 6)
-			pr[1].custom_minimum_size = Vector2(64, 0)
+			pr[1].add_theme_constant_override("outline_size", 5)
+			pr[1].custom_minimum_size = Vector2(40, 0)
 	if not skinned:
 		hb.add_child(lbl_wave)
 	hb.add_child(lbl_life)
@@ -705,8 +705,11 @@ func _build_ui() -> void:
 	btn_speed.custom_minimum_size = Vector2(76, 0)
 	btn_speed.pressed.connect(_on_speed)
 	if skinned:
-		btn_speed.position = Vector2(524, 16)
-		btn_speed.size = Vector2(84, 60)
+		btn_speed.position = Vector2(314, 7)
+		btn_speed.size = Vector2(58, 44)
+		btn_speed.add_theme_font_size_override("font_size", 18)
+		for stn in ["normal", "hover", "pressed", "disabled"]:
+			btn_speed.add_theme_stylebox_override(stn, tbox("card_s", 13, 13, 8, 4))
 		root.add_child(btn_speed)
 	else:
 		hb.add_child(btn_speed)
@@ -2446,7 +2449,7 @@ func _draw() -> void:
 				if u > 0.45:
 					var fl: float = (u - 0.45) / 0.55
 					fl = fl * fl * (3.0 - 2.0 * fl)
-					cp = a0.lerp(to_world(Vector2(226, 48)), fl)
+					cp = a0.lerp(to_world(Vector2(128, 29)), fl)
 					cs = lerpf(26.0, 30.0 / zoom, fl)
 				draw_texture_rect(ct, Rect2(cp.x - cs * 0.5, cp.y - cs * 0.5, cs, cs), false)
 		elif x["kind"] == "burst":
