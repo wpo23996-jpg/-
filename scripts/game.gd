@@ -1452,7 +1452,10 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		texts.append({"p": head, "s": "%d" % int(maxf(1.0, dmg)), "t": 0.0, "col": Color("ffffff"), "sz": 20})
 	e["hp"] -= dmg
 	if show:
-		e["hit"] = 0.14
+		# one flinch per second at most: a stream of fire must not make the rat shake non-stop
+		if not kitchen or time >= e.get("fl_cd", 0.0):
+			e["hit"] = 0.14
+			e["fl_cd"] = time + 1.0
 		if e["k"] != "boss":
 			e["kb"] = minf(14.0, e["kb"] + kb)
 	if e["hp"] <= 0.0:
@@ -2756,7 +2759,7 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.12 + 0.11 * s1 + 0.12 * dip + br * 0.015 - lunge * 0.1, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(-0.08 + 0.22 * sin(ph - 0.9) * walk + 0.12 * dip - br * 0.03 + lunge * 0.15 + 0.35 * _flinch, R["neck"])
+	T["head"] = tor * Transform2D(-0.08 + 0.22 * sin(ph - 0.9) * walk + 0.12 * dip - br * 0.03 + lunge * 0.15 + 0.2 * _flinch, R["neck"])
 	T["arm_f"] = tor * Transform2D(-0.5 + 0.3 * sin(ph + 2.6) * walk - lunge * 0.7, R["sh_f"])
 	T["arm_b"] = tor * Transform2D(-0.3 - 0.45 * sin(ph + 2.6) * walk - lunge * 0.6, R["sh_b"])
 	T["spear"] = T["arm_f"] * Transform2D(-0.4 + lunge * 0.75, R["hand"] + Vector2(lunge * 30.0, 0))
@@ -2764,7 +2767,7 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	T["leg_f"] = Transform2D(-0.42 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 10.0))
 	T["leg_b"] = Transform2D(0.28 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 4.0))
 	# knocked flat on its back when it dies
-	var root: Transform2D = Transform2D((-1.5 * fall - 0.2 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	var root: Transform2D = Transform2D((-1.5 * fall - 0.08 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
 	var split: bool = kimg("rig2_leg_f_t") != null
 	for n in K_RIG_ORDER:
 		if split and (n == "leg_f" or n == "leg_b"):
@@ -2844,7 +2847,7 @@ func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.14 + 0.09 * s1 + br * 0.012 + lunge * 0.18, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(-0.05 + 0.16 * sin(ph * 2.0 - 0.7) * walk - br * 0.03 + 0.35 * _flinch, R["neck"])
+	T["head"] = tor * Transform2D(-0.05 + 0.16 * sin(ph * 2.0 - 0.7) * walk - br * 0.03 + 0.2 * _flinch, R["neck"])
 	T["arm_f"] = tor * Transform2D(-0.35 + 0.28 * sin(ph + PI) * walk - 1.5 * maxf(0.0, lunge - 0.5) * 2.0 + 1.3 * minf(lunge, 0.5) * 2.0 - 1.3 * lunge, R["sh_f"])
 	T["knife"] = T["arm_f"] * Transform2D(0.1 + 0.6 * lunge, R["hand_f"])
 	var ab: float = -0.85 + 0.05 * s1
@@ -2853,7 +2856,7 @@ func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	T["tail"] = tor * Transform2D(0.16 * sin(ph - 1.4) * walk + 0.08 * sin(tt * 2.0), R["tail_at"])
 	T["leg_f"] = Transform2D(-0.38 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 12.0))
 	T["leg_b"] = Transform2D(0.38 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 12.0))
-	var root: Transform2D = Transform2D((-1.5 * fall - 0.2 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	var root: Transform2D = Transform2D((-1.5 * fall - 0.08 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
 	for n in K_R3_ORDER:
 		var tex = kimg("rig3_" + n)
 		if tex == null:
@@ -2881,7 +2884,7 @@ func _draw_rig4(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.14 * s1 + br * 0.01 + lunge * 0.15, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(-0.09 * s1 + 0.10 * sin(ph * 2.0 - 0.8) * walk - br * 0.04 + 0.3 * _flinch, R["neck"])
+	T["head"] = tor * Transform2D(-0.09 * s1 + 0.10 * sin(ph * 2.0 - 0.8) * walk - br * 0.04 + 0.18 * _flinch, R["neck"])
 	T["arm_f"] = tor * Transform2D(0.15 + 0.45 * sin(ph + PI) * walk, R["sh_f"])
 	T["arm_b"] = tor * Transform2D(-0.9 + 0.1 * s1 - 1.4 * lunge, R["sh_b"])
 	T["pan"] = T["arm_b"] * Transform2D(0.75 + 0.5 * lunge, R["hand"])
@@ -2919,7 +2922,7 @@ func _draw_rig5(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.22 + 0.05 * s1 + br * 0.01 + lunge * 0.2, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(-0.15 + 0.12 * sin(ph * 2.0 - 0.8) * walk + 0.3 * _flinch, R["neck"])
+	T["head"] = tor * Transform2D(-0.15 + 0.12 * sin(ph * 2.0 - 0.8) * walk + 0.18 * _flinch, R["neck"])
 	T["arm_f"] = tor * Transform2D(-0.3 + 0.7 * sin(ph + PI) * walk - lunge, R["sh_f"])
 	T["arm_b"] = tor * Transform2D(-0.3 - 0.7 * sin(ph + PI) * walk - lunge, R["sh_b"])
 	T["bomb"] = tor * Transform2D(-0.22 + 0.10 * sin(ph * 2.0 - 1.2) * walk + 0.04 * sin(tt * 9.0), R["bomb_at"] + Vector2(0, -absf(sin(ph - 0.6)) * 8.0 * walk))
