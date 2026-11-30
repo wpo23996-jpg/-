@@ -1032,7 +1032,7 @@ func build(spot: int, k: String) -> bool:
 					bestd = dq
 					rally = q
 		for ci in 3:
-			var post: Vector2 = rally + [Vector2(-22, -14), Vector2(22, -8), Vector2(0, 18)][ci]
+			var post: Vector2 = rally + [Vector2(-34, -12), Vector2(34, -6), Vector2(0, 24)][ci]
 			cats.append({"t": tref, "pos": spots[spot], "post": post, "hp": 70.0, "max": 70.0, "cd": 0.3, "tg": null, "dead": false, "resp": 0.0, "face": 1.0, "atk": 0.0, "d": 0.0, "moving": false})
 	sfx("build", -6.0)
 	if kitchen:
@@ -1137,7 +1137,7 @@ func boom(at: Vector2, r: float) -> void:
 		fx.append({"kind": "kseq", "p": at + Vector2(0, r * 0.3), "t": 0.0, "life": 0.52, "size": r * 2.3})
 		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.3, "r": r * 1.1, "col": Color("fff1c9")})
 		chips(at, Color("5a4030"), int(r / 7.0), r * 4.0)
-		decals.append({"p": at, "r": r * 0.95, "t": 0.0, "life": 14.0, "scorch": true, "seed": randf() * TAU})
+		decals.append({"p": at, "r": r * 0.95, "t": 0.0, "life": 7.0, "scorch": true, "seed": randf() * TAU})
 		return
 	var c0: Vector2 = at + Vector2(0, -r * 0.25)
 	fx.append({"kind": "burst", "p": c0, "t": 0.0, "life": 0.2, "r": r * 1.15, "rot": randf() * TAU})
@@ -1152,7 +1152,7 @@ func boom(at: Vector2, r: float) -> void:
 	fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.35, "r": r * 1.2, "col": Color("fff1c9")})
 	chips(at, Color("5a4030"), int(r / 6.0), r * 4.2)
 	chips(at, Color("f3e6c8"), int(r / 9.0), r * 3.2)
-	decals.append({"p": at, "r": r * 0.95, "t": 0.0, "life": 14.0, "scorch": true, "seed": randf() * TAU})
+	decals.append({"p": at, "r": r * 0.95, "t": 0.0, "life": 7.0, "scorch": true, "seed": randf() * TAU})
 
 
 func cannon_land(at: Vector2) -> void:
@@ -2343,9 +2343,9 @@ func _draw() -> void:
 			var sr2: float = dc2["r"]
 			for bi in 6:
 				var ba: float = dc2["seed"] + bi * 1.05
-				ell(dc2["p"] + Vector2(cos(ba) * sr2 * 0.42, sin(ba) * sr2 * 0.2), sr2 * 0.62, sr2 * 0.3, Color(0.3, 0.2, 0.12, 0.1 * fa))
-			ell(dc2["p"], sr2 * 0.74, sr2 * 0.36, Color(0.24, 0.15, 0.09, 0.2 * fa))
-			ell(dc2["p"] + Vector2(0, -2), sr2 * 0.42, sr2 * 0.2, Color(0.16, 0.1, 0.07, 0.22 * fa))
+				ell(dc2["p"] + Vector2(cos(ba) * sr2 * 0.42, sin(ba) * sr2 * 0.2), sr2 * 0.62, sr2 * 0.3, Color(0.3, 0.2, 0.12, 0.06 * fa))
+			ell(dc2["p"], sr2 * 0.74, sr2 * 0.36, Color(0.24, 0.15, 0.09, 0.12 * fa))
+			ell(dc2["p"] + Vector2(0, -2), sr2 * 0.42, sr2 * 0.2, Color(0.16, 0.1, 0.07, 0.13 * fa))
 			continue
 		ell(dc2["p"] + Vector2(0, 6), dc2["r"], dc2["r"] * 0.45, Color(0.16, 0.1, 0.05, da))
 	# build spots
@@ -3044,7 +3044,7 @@ func _draw_kcat(c: Dictionary) -> void:
 		var rs: float = 100.0 * K_UNIT / K_CRIG_H
 		ell(p0 + Vector2(0, 8), 18.0, 8.0, Color(0, 0, 0, 0.4))
 		var fc0: float = c.get("fs", c["face"])
-		fc0 = signf(fc0) * maxf(0.18, absf(fc0)) if fc0 != 0.0 else 0.18
+		fc0 = -1.0 if c["face"] < 0.0 else 1.0
 		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(fc0 * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
 		if c["hp"] < c["max"]:
 			var bw0: float = 26.0
@@ -3178,7 +3178,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		if not e["dead"]:
 			ell(p + Vector2(0, 8), kd[1] * K_UNIT * (0.6 if rig4 else 0.4), 9.0 if rig4 else 7.0, Color(0, 0, 0, 0.36))
 		var f3: float = e.get("fs", dirx)
-		f3 = signf(f3) * maxf(0.18, absf(f3)) if f3 != 0.0 else 0.18
+		f3 = dirx
 		_flinch = 0.0 if e["dead"] else sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
 		if e["hit"] > 0.0:
 			e["face_hit"] = time + 0.32
@@ -3280,7 +3280,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if rig2:
 		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
 		var f2: float = e.get("fs", dirx)
-		f2 = signf(f2) * maxf(0.18, absf(f2)) if f2 != 0.0 else 0.18
+		f2 = dirx
 		_flinch = sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
 		_draw_rig2(p + Vector2(0, 10.0), Vector2(f2 * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.634) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
 	elif kd[0] == "r1" and not vid and vw2 == "s" and kimg("rig1_head") != null:
