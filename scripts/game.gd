@@ -29,7 +29,7 @@ const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280),
 # kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
 const K_TOWERS: Dictionary = {
 	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 122.0, Vector2(0.87, 0.10)],
-	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 90.0, Vector2(0.13, 0.10)],
+	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 124.0, Vector2(0.13, 0.10)],
 	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 122.0, Vector2(0.5, 0.04)],
 	"spike": ["胡椒炮", "单体重击", "tw_spike", 1, 112.0, Vector2(0.93, 0.22)],
 	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tw_cat", 0, 118.0, Vector2(0.5, 0.5)],
@@ -674,7 +674,7 @@ func _build_ui() -> void:
 	for pr in [["heart", lbl_life], ["coin", lbl_gold], ["skull", lbl_wave]]:
 		if skinned:
 			var ic2 := TextureRect.new()
-			ic2.texture = ktex(pr[0])
+			ic2.texture = kimg("cheese") if (pr[0] == "heart" and kimg("cheese") != null) else ktex(pr[0])
 			ic2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ic2.custom_minimum_size = Vector2(38, 38)
@@ -1182,7 +1182,7 @@ func kmuzzle(t: Dictionary) -> Vector2:
 	var img = kimg(kd[2])
 	var th: float = kd[4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
 	if kwalk(kd[2].replace("tw_", "tf_")).size() >= 3:
-		return spots[t["spot"]] + Vector2(0.0, 16.0 - th * 1.15 * 0.9)
+		return spots[t["spot"]] + Vector2(kface(t["spot"]) * kd[3] * th * 0.34, 16.0 - th * 1.15 * 0.88)
 	var tw2: float = th * (img.get_width() / float(img.get_height()) if img != null else 1.0)
 	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
 	return spots[t["spot"]] + Vector2((kd[5].x - 0.5) * tw2 * dirx, 16.0 - (1.0 - kd[5].y) * th)
@@ -1895,8 +1895,8 @@ func _process(dt: float) -> void:
 				if not e2["dead"] and (lead2 == null or e2["d"] > lead2["d"]):
 					lead2 = e2
 			if lead2 != null:
-				lead2["d"] = totals[lead2["pi"]] - 380.0
-				lead2["hp"] = lead2["max"] * 3.0
+				lead2["d"] = totals[lead2["pi"]] - 120.0
+				lead2["hp"] = lead2["max"] * 14.0
 				lead2["max"] = lead2["hp"]
 		if kitchen and frame == 1140:
 			modal.visible = false
@@ -2537,7 +2537,12 @@ func _draw_kfoe(e: Dictionary) -> void:
 	draw_set_transform(_off + p + Vector2(lg, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
-	if e.has("carry"):
+	var chz = kimg("cheese")
+	if e.has("carry") and chz != null:
+		var cs2: float = clampf(h * 0.75, 26.0, 52.0)
+		var cp2: Vector2 = p + Vector2(-dirx * h * 0.1, -h * 1.02 - hop + 2.0 * sin(cyc * TAU * 2.0))
+		draw_texture_rect(chz, Rect2(cp2.x - cs2 * 0.5, cp2.y - cs2 * 0.6, cs2, cs2), false)
+	elif e.has("carry"):
 		var cz: float = clampf(h * 0.42, 16.0, 34.0)
 		var cc: Vector2 = p + Vector2(-dirx * h * 0.12, -h * 0.98 - cz * 0.3 - hop + 2.0 * sin(cyc * TAU * 2.0))
 		var wedge := PackedVector2Array([cc + Vector2(-cz, cz * 0.45), cc + Vector2(cz, cz * 0.45), cc + Vector2(cz, -cz * 0.1), cc + Vector2(-cz * 0.2, -cz * 0.7)])
