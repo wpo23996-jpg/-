@@ -3151,7 +3151,12 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var mod: Color = kd[2]
 	var wk: Array = kwalk(kd[0])
 	var vw2: String = e.get("view", "s")
-	var rig2: bool = kd[0] == "r1" and kimg("rig2_head") != null
+	# hand-animated walk frames (cut from a generated clip) replace the parts rig when present
+	var vid: bool = kd[0] == "r1" and kwalk("r1v").size() > 0
+	if vid:
+		wk = kwalk("r1v")
+		vw2 = "s"
+	var rig2: bool = kd[0] == "r1" and not vid and kimg("rig2_head") != null
 	var rig3: bool = kd[0] == "r3" and kimg("rig3_head") != null
 	var rig4: bool = kd[0] == "r4" and kimg("rig4_head") != null
 	var rig5: bool = kd[0] == "r5" and kimg("rig5_head") != null
@@ -3216,6 +3221,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if wk.size() > 0:
 		img = wk[0]
 		h *= 1.06
+		if vid:
+			h = kd[1] * K_UNIT * 1.38
 		w = h * img.get_width() / float(img.get_height())
 	if e["dead"]:
 		var du: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
@@ -3256,6 +3263,16 @@ func _draw_kfoe(e: Dictionary) -> void:
 		tilt = sin(cyc * TAU) * 0.035
 		sx = 1.0 + 0.025 * cos(cyc * TAU * 2.0)
 		sy = 1.0 - 0.025 * cos(cyc * TAU * 2.0)
+		if vid:
+			# the drawn frames carry all the motion; one loop per 0.8 body heights keeps the feet from sliding
+			cyc = e["d"] / (h * 0.8) + floor(e["ph"])
+			img = wk[int(cyc * wk.size()) % wk.size()]
+			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
+				img = wk[0]
+			hop = 0.0
+			tilt = 0.0
+			sx = 1.0
+			sy = 1.0
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
 	if rig2:
 		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
@@ -3263,7 +3280,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		f2 = signf(f2) * maxf(0.18, absf(f2)) if f2 != 0.0 else 0.18
 		_flinch = sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
 		_draw_rig2(p + Vector2(0, 10.0), Vector2(f2 * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.634) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
-	elif kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
+	elif kd[0] == "r1" and not vid and vw2 == "s" and kimg("rig1_head") != null:
 		var rs: float = h / K_RIG_H * grow
 		_draw_rig(p + Vector2(0, 10.0), Vector2(dirx * rs, rs), cyc * TAU, e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod)
 	else:
