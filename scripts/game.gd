@@ -28,10 +28,10 @@ const K_LANES: Array = [
 const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280), Vector2(749, 340), Vector2(1328, 327), Vector2(421, 474), Vector2(596, 512), Vector2(904, 480), Vector2(1277, 484), Vector2(1511, 541), Vector2(325, 645), Vector2(1136, 634), Vector2(1433, 692)]
 # kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
 const K_TOWERS: Dictionary = {
-	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 100.0, Vector2(0.93, 0.40)],
+	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 122.0, Vector2(0.87, 0.10)],
 	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 90.0, Vector2(0.13, 0.10)],
-	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 96.0, Vector2(0.47, 0.05)],
-	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 96.0, Vector2(0.08, 0.46)],
+	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 122.0, Vector2(0.5, 0.04)],
+	"spike": ["胡椒炮", "单体重击", "tw_spike", 1, 112.0, Vector2(0.93, 0.22)],
 	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tw_cat", 0, 118.0, Vector2(0.5, 0.5)],
 }
 # foe -> [sprite, height, tint]
@@ -52,10 +52,7 @@ const K_FOES: Dictionary = {
 # tower -> [seconds between shots, damage]
 const K_PACE: Dictionary = {"fire": [0.22, 4.6], "rock": [2.4, 46.0], "chain": [2.2, 14.0], "spike": [1.0, 40.0]}
 # swivelling tops: kind -> [length, pivot inside the art (0..1), muzzle inside the art (0..1)]
-const K_TT: Dictionary = {
-	"fire": [112.0, Vector2(0.6, 0.38), Vector2(0.99, 0.45)],
-	"spike": [116.0, Vector2(0.5, 0.5), Vector2(0.99, 0.62)],
-}
+const K_TT: Dictionary = {}
 # on-screen scale of rats and towers; small units on a wide road make the map read as big
 const K_UNIT: float = 0.7
 const K_TW: float = 0.8
@@ -1050,7 +1047,7 @@ func fire_cannon(target: Vector2) -> void:
 
 func cannon_from() -> Vector2:
 	if kitchen:
-		return K_CANNON + Vector2(-34, -120)
+		return K_CANNON + Vector2(44, -112)
 	if use_bg:
 		return Vector2(MW * 0.5, MH + 80.0)
 	return GATE + Vector2(30, -150)
@@ -2381,8 +2378,8 @@ func _draw_cannon() -> void:
 	if cannon_cd > 0.0:
 		kick = maxf(0.0, 1.0 - (12.0 * M["cannon_cd"] - cannon_cd) / 0.3)
 	ell(K_CANNON + Vector2(6, 6), 66, 20, Color(0, 0, 0, 0.25))
-	var h: float = 124.0 * (1.0 - 0.14 * kick)
-	var w: float = 124.0 * img.get_width() / float(img.get_height()) * (1.0 + 0.1 * kick)
+	var h: float = 140.0 * (1.0 - 0.06 * kick)
+	var w: float = 140.0 * img.get_width() / float(img.get_height()) * (1.0 + 0.1 * kick)
 	draw_texture_rect(img, Rect2(K_CANNON.x - w * 0.5, K_CANNON.y - h + 10.0, w, h), false)
 
 
