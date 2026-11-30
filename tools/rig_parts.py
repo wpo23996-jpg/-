@@ -1,5 +1,5 @@
 """Cut a parts sheet (one assembled figure on the left, loose body parts on the right, white background)
-into one transparent PNG per part.   usage: rig_parts.py SHEET OUT_PREFIX
+into one transparent PNG per part.   usage: rig_parts.py SHEET OUT_PREFIX [rat|cat]
 Parts are named by where they sit on the sheet; sizes are printed in sheet pixels.
 """
 import sys
@@ -8,8 +8,13 @@ from PIL import Image, ImageFilter
 import numpy as np
 
 # rough centre of each part on the sheet, as a fraction of its width and height
-WHERE = {"ref": (0.17, 0.5), "torso": (0.51, 0.27), "head": (0.79, 0.22), "arm_f": (0.43, 0.59), "arm_b": (0.59, 0.59),
-         "tail": (0.80, 0.61), "leg_f": (0.43, 0.85), "leg_b": (0.57, 0.85), "spear": (0.81, 0.85)}
+LAYOUTS = {
+    "rat": {"ref": (0.17, 0.5), "torso": (0.51, 0.27), "head": (0.79, 0.22), "arm_f": (0.43, 0.59), "arm_b": (0.59, 0.59),
+            "tail": (0.80, 0.61), "leg_f": (0.43, 0.85), "leg_b": (0.57, 0.85), "spear": (0.81, 0.85)},
+    "cat": {"ref": (0.14, 0.52), "head": (0.39, 0.30), "torso": (0.63, 0.36), "arm_f": (0.795, 0.36), "arm_b": (0.92, 0.36),
+            "leg_f": (0.34, 0.75), "leg_b": (0.46, 0.75), "tail": (0.59, 0.75), "pin": (0.75, 0.77), "lid": (0.91, 0.77)},
+}
+WHERE = LAYOUTS[sys.argv[3] if len(sys.argv) > 3 else "rat"]
 sheet, prefix = sys.argv[1], sys.argv[2]
 im = Image.open(sheet).convert("RGB")
 a = np.asarray(im).astype(int)

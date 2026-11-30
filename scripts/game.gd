@@ -74,6 +74,19 @@ const K_RIG_PIVOT: Dictionary = {
 	"tail": Vector2(0.93, 0.38), "leg_f": Vector2(0.36, 0.2), "leg_b": Vector2(0.42, 0.2), "spear": Vector2(0.46, 0.5),
 }
 const K_RIG_ORDER: Array = ["tail", "leg_b", "arm_b", "torso", "leg_f", "head", "spear", "arm_f"]
+# jointed cat chef (same scheme as the rat rig)
+const K_CRIG_H: float = 390.0
+const K_CRIG: Dictionary = {
+	"hip": 72.0, "bob": 5.0, "torso_rot": 0.08, "torso_sway": 0.03, "neck": Vector2(-3, -112), "head_rot": -0.08, "head_sway": 0.04,
+	"sh_f": Vector2(-7, -90), "arm_f_rot": -0.5, "arm_swing": 0.12, "hand_f": Vector2(-4, 72), "pin_rot": -0.2,
+	"sh_b": Vector2(15, -88), "arm_b_rot": -0.9, "hand_b": Vector2(0, 67), "lid_rot": 0.82, "lid_sx": 0.5,
+	"tail_at": Vector2(-57, -21), "tail_wag": 0.18, "leg_f_dx": 10.0, "leg_b_dx": -14.0, "leg_swing": 0.45, "leg_lift": 8.0,
+}
+const K_CRIG_PIVOT: Dictionary = {
+	"torso": Vector2(0.5, 0.93), "head": Vector2(0.58, 0.95), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.8, 0.82),
+	"leg_f": Vector2(0.45, 0.12), "leg_b": Vector2(0.5, 0.12), "pin": Vector2(0.3, 0.5), "lid": Vector2(0.5, 0.5),
+}
+const K_CRIG_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "lid", "head", "pin", "arm_f"]
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -1528,6 +1541,7 @@ func kcats(dt: float) -> void:
 				c["pos"] = home
 			continue
 		c["atk"] = maxf(0.0, c["atk"] - dt)
+		c["wk"] = move_toward(c.get("wk", 0.0), 1.0 if c.get("moving", false) else 0.0, dt * 6.0)
 		c["cd"] -= dt
 		var tg = c["tg"]
 		if tg != null and (tg["dead"] or tg.has("gone") or tg["pos"].distance_to(c["post"]) > 150.0):
@@ -1565,8 +1579,8 @@ func kcats(dt: float) -> void:
 			c["face"] = 1.0 if tg["pos"].x >= c["pos"].x else -1.0
 			if c["cd"] <= 0.0:
 				c["cd"] = TOWERS["cat"]["rate"]
-				c["atk"] = 0.36
-				c["hit_t"] = 0.16
+				c["atk"] = 0.5
+				c["hit_t"] = 0.24
 		if c.get("hit_t", 0.0) > 0.0:
 			c["hit_t"] -= dt
 			if c["hit_t"] <= 0.0 and tg != null and not tg["dead"]:
@@ -2651,7 +2665,60 @@ func _draw_rig(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, m
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
+func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, atk: float) -> void:
+	var R: Dictionary = K_CRIG
+	var s1: float = sin(ph) * walk
+	var s2: float = sin(ph * 2.0) * walk
+	var br: float = sin(time * 3.0 + at.x * 0.05) * (1.0 - walk)
+	# swing of the rolling pin: wind up over the head, slam down, recover
+	var aa: float = 0.0
+	var lean: float = 0.0
+	if atk > 0.0:
+		if atk < 0.4:
+			aa = -2.2 * (atk / 0.4)
+			lean = -0.12 * (atk / 0.4)
+		elif atk < 0.6:
+			aa = -2.2 + 2.9 * ((atk - 0.4) / 0.2)
+			lean = -0.12 + 0.34 * ((atk - 0.4) / 0.2)
+		else:
+			aa = 0.7 * (1.0 - (atk - 0.6) / 0.4)
+			lean = 0.22 * (1.0 - (atk - 0.6) / 0.4)
+	var bob: float = -absf(s1) * R["bob"] + br * 1.5
+	var T: Dictionary = {}
+	var tor: Transform2D = Transform2D(R["torso_rot"] + R["torso_sway"] * s2 + lean + br * 0.012, Vector2(0, -R["hip"] + bob))
+	T["torso"] = tor
+	T["head"] = tor * Transform2D(R["head_rot"] + R["head_sway"] * sin(ph * 2.0 + 0.8) * walk - lean * 0.5 - br * 0.02, R["neck"])
+	T["arm_f"] = tor * Transform2D(R["arm_f_rot"] + R["arm_swing"] * sin(ph + PI) * walk + aa + br * 0.03, R["sh_f"])
+	T["pin"] = T["arm_f"] * Transform2D(R["pin_rot"], R["hand_f"])
+	T["arm_b"] = tor * Transform2D(R["arm_b_rot"] + R["arm_swing"] * 0.5 * s1, R["sh_b"])
+	T["lid"] = T["arm_b"] * Transform2D(R["lid_rot"], Vector2(R["lid_sx"], 1.0), 0.0, R["hand_b"])
+	T["tail"] = tor * Transform2D(R["tail_wag"] * sin(ph - 1.0) * walk + 0.12 * sin(time * 2.2 + at.y * 0.05) * (1.0 - walk), R["tail_at"])
+	T["leg_f"] = Transform2D(-R["leg_swing"] * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.4 - maxf(0.0, cos(ph)) * walk * R["leg_lift"]))
+	T["leg_b"] = Transform2D(R["leg_swing"] * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.4 - maxf(0.0, -cos(ph)) * walk * R["leg_lift"]))
+	var root: Transform2D = Transform2D(0.0, sc, 0.0, _off + at)
+	for n in K_CRIG_ORDER:
+		var tex = kimg("rigc_" + n)
+		if tex == null:
+			continue
+		var pv: Vector2 = K_CRIG_PIVOT[n]
+		draw_set_transform_matrix(root * T[n])
+		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
 func _draw_kcat(c: Dictionary) -> void:
+	if kimg("rigc_head") != null and (c.get("view", "s") == "s" or not c["moving"] or c["atk"] > 0.0):
+		var p0: Vector2 = c["pos"]
+		var rs: float = 86.0 * K_UNIT / K_CRIG_H
+		ell(p0 + Vector2(0, 8), 16.0, 7.0, Color(0, 0, 0, 0.28))
+		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(c["face"] * rs, rs), c["d"] / (86.0 * K_UNIT * 0.8) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.5) if c["atk"] > 0.0 else 0.0)
+		if c["hp"] < c["max"]:
+			var bw0: float = 26.0
+			var y0: float = p0.y - 86.0 * K_UNIT - 4.0
+			draw_rect(Rect2(p0.x - bw0 * 0.5 - 1, y0 - 1, bw0 + 2, 6), Color("2b1a0e"))
+			draw_rect(Rect2(p0.x - bw0 * 0.5, y0, bw0, 4), Color("7a1f1a"))
+			draw_rect(Rect2(p0.x - bw0 * 0.5, y0, bw0 * clampf(c["hp"] / c["max"], 0.0, 1.0), 4), Color("6fd13f"))
+		return
 	var wk: Array = kwalk("cat")
 	var at: Array = kwalk("cata")
 	if wk.is_empty():
@@ -2660,7 +2727,7 @@ func _draw_kcat(c: Dictionary) -> void:
 	var flipx: float = c["face"]
 	var h: float = 82.0 * K_UNIT
 	if c["atk"] > 0.0 and at.size() > 0:
-		img = at[mini(at.size() - 1, int((1.0 - c["atk"] / 0.36) * at.size()))]
+		img = at[mini(at.size() - 1, int((1.0 - c["atk"] / 0.5) * at.size()))]
 		h *= 1.16
 	elif c["moving"]:
 		var cv: Array = kwalk("cat" + c.get("view", "s")) if c.get("view", "s") != "s" else []
