@@ -2755,7 +2755,11 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	T["leg_b"] = Transform2D(0.28 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 4.0))
 	# knocked flat on its back when it dies
 	var root: Transform2D = Transform2D((-1.5 * fall - 0.2 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	var split: bool = kimg("rig2_leg_f_t") != null
 	for n in K_RIG_ORDER:
+		if split and (n == "leg_f" or n == "leg_b"):
+			_draw_leg2(root, n, ph, walk, bob, mod)
+			continue
 		var tex = kimg("rig2_" + n)
 		if tex == null:
 			continue
@@ -2763,6 +2767,54 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 		draw_set_transform_matrix(root * T[n])
 		draw_texture_rect(tex, Rect2(-pv.x * (tex.get_width() - 16.0) - 8.0, -pv.y * (tex.get_height() - 16.0) - 8.0, tex.get_width(), tex.get_height()), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
+# hip, knee, ankle of each split grunt leg, in the pixels of the leg image
+const K_R2_LEG: Dictionary = {"leg_f": [Vector2(57, 30), Vector2(80, 75), Vector2(30, 148), 6.0, 0.05], "leg_b": [Vector2(41, 28), Vector2(62, 65), Vector2(22, 140), -14.0, 0.55]}
+const K_R2_STRIDE: float = 110.0
+const K_R2_STANCE: float = 0.6
+
+
+func _draw_leg2(root: Transform2D, n: String, ph: float, walk: float, bob: float, mod: Color) -> void:
+	# two-bone leg: the foot is planted while the body travels over it, then lifts and swings forward; the knee follows
+	var L: Array = K_R2_LEG[n]
+	var H: Vector2 = L[0]
+	var K: Vector2 = L[1]
+	var A: Vector2 = L[2]
+	var l1: float = H.distance_to(K)
+	var l2: float = K.distance_to(A)
+	var rest: Vector2 = A - H
+	var hip: Vector2 = Vector2(L[3], -K_R2["hip"] + bob * 0.6)
+	var gy: float = -K_R2["hip"] + rest.y
+	var c: float = fposmod(ph / TAU + L[4], 1.0)
+	var ank: Vector2
+	var fa: float = 0.0
+	if c < K_R2_STANCE:
+		var u: float = c / K_R2_STANCE
+		ank = Vector2(L[3] + rest.x + K_R2_STRIDE * (0.5 - u), gy)
+		if u > 0.8:
+			var k: float = (u - 0.8) / 0.2
+			fa = 0.35 * k
+			ank.y -= 8.0 * k
+	else:
+		var u2: float = (c - K_R2_STANCE) / (1.0 - K_R2_STANCE)
+		var ez: float = u2 * u2 * (3.0 - 2.0 * u2)
+		ank = Vector2(L[3] + rest.x + K_R2_STRIDE * (ez - 0.5), gy - 8.0 * (1.0 - u2) - 22.0 * sin(PI * u2))
+		fa = 0.35 * (1.0 - u2) - 0.3 * sin(PI * u2) * u2
+	var home: Vector2 = Vector2(L[3] + rest.x, gy)
+	ank = home.lerp(ank, walk)
+	fa *= walk
+	var dv: Vector2 = ank - hip
+	var d: float = clampf(dv.length(), absf(l1 - l2) + 1.0, l1 + l2 - 0.5)
+	var ka: float = dv.angle() - acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var knee: Vector2 = hip + Vector2(cos(ka), sin(ka)) * l1
+	var parts: Array = [["_t", H, hip, (knee - hip).angle() - (K - H).angle()], ["_s", K, knee, (ank - knee).angle() - (A - K).angle()], ["_p", A, ank, fa]]
+	for q in parts:
+		var tex = kimg("rig2_" + n + q[0])
+		if tex == null:
+			continue
+		draw_set_transform_matrix(root * Transform2D(q[3], q[2]))
+		draw_texture_rect(tex, Rect2(-q[1].x, -q[1].y, tex.get_width(), tex.get_height()), false, mod)
 
 
 const K_R3_H: float = 431.0
@@ -3144,7 +3196,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 			mod.a = 1.0 - du2 * du2 * du2
 			var rs2: float = kd[1] * K_UNIT * 1.35 / K_R2_H
 			_flinch = 0.0
-			_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs2, rs2), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], 0.0, 0.0, mod, minf(1.0, du2 * 1.6), e["ph"])
+			_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs2, rs2), e["d"] / (kd[1] * K_UNIT * 0.5625) * TAU + e["ph"], 0.0, 0.0, mod, minf(1.0, du2 * 1.6), e["ph"])
 			return
 	if vw2 != "s" and not e["dead"]:
 		var dw: Array = kwalk(kd[0] + vw2)
@@ -3200,7 +3252,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		var f2: float = e.get("fs", dirx)
 		f2 = signf(f2) * maxf(0.18, absf(f2)) if f2 != 0.0 else 0.18
 		_flinch = sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
-		_draw_rig2(p + Vector2(0, 10.0), Vector2(f2 * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
+		_draw_rig2(p + Vector2(0, 10.0), Vector2(f2 * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.5625) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
 	elif kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
 		var rs: float = h / K_RIG_H * grow
 		_draw_rig(p + Vector2(0, 10.0), Vector2(dirx * rs, rs), cyc * TAU, e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod)
