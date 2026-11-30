@@ -131,6 +131,10 @@ var hero: Dictionary = {}
 var hero_sel: bool = false
 var use_bg: bool = false
 var kitchen: bool = false
+var _snd: Dictionary = {}
+var _snd_last: Dictionary = {}
+var _players: Array = []
+var _pl_i: int = 0
 var cats: Array = []
 var _kface: Dictionary = {}
 var bg_tex: Variant = null
@@ -269,6 +273,8 @@ func _ready() -> void:
 	if not use_bg:
 		_scatter()
 	_build_ui()
+	if kitchen:
+		snd_setup()
 	_reset()
 	if demo:
 		speed = 1 if kitchen else 2
@@ -959,6 +965,7 @@ func build(spot: int, k: String) -> bool:
 		for ci in 3:
 			var post: Vector2 = rally + [Vector2(-22, -14), Vector2(22, -8), Vector2(0, 18)][ci]
 			cats.append({"t": tref, "pos": spots[spot], "post": post, "hp": 70.0, "max": 70.0, "cd": 0.3, "tg": null, "dead": false, "resp": 0.0, "face": 1.0, "atk": 0.0, "d": 0.0, "moving": false})
+	sfx("build", -6.0)
 	fx.append({"kind": "ring", "p": spots[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
 	for i in 14:
 		var a: float = randf() * TAU
@@ -972,6 +979,7 @@ func upgrade(t: Dictionary) -> bool:
 	gold -= cost_of(t["k"], t["lvl"])
 	t["lvl"] += 1
 	t["pop"] = 0.35
+	sfx("up", -6.0)
 	for c in cats:
 		if is_same(c["t"], t):
 			c["max"] = 70.0 * pow(1.5, t["lvl"] - 1)
@@ -1035,6 +1043,7 @@ func fire_cannon(target: Vector2) -> void:
 	var from: Vector2 = cannon_from()
 	shots.append({"kind": "cannon", "from": from, "to": target, "p": 0.0, "dur": clampf(from.distance_to(target) / 950.0, 0.55, 1.3), "rot": randf() * TAU})
 	puff(from, Color("e9dcc0"), 14)
+	sfx("plop", -4.0)
 	shake = maxf(shake, 0.08)
 	_refresh()
 
@@ -1049,6 +1058,7 @@ func cannon_from() -> Vector2:
 
 func boom(at: Vector2, r: float) -> void:
 	# layered blast: flash, fireball puffs, rising smoke, flying crumbs, and a scorch mark that stays
+	sfx("boom", -5.0 if r > 60.0 else -9.0, 0.08, 0.12)
 	if kwalk("ex").size() > 0:
 		fx.append({"kind": "kseq", "p": at + Vector2(0, r * 0.3), "t": 0.0, "life": 0.52, "size": r * 2.3})
 		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.3, "r": r * 1.1, "col": Color("fff1c9")})
@@ -1264,6 +1274,7 @@ func start_wave() -> void:
 	spawn_t = 0.0
 	banner.text = ("第 %d 波  首领来袭" % wave) if wave == 10 else ("第 %d 波" % wave)
 	banner_t = 2.2
+	sfx("gong", -7.0)
 	_refresh()
 
 
@@ -1300,6 +1311,8 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		var pay: float = FOES[e["k"]]["pay"] * M["gold"]
 		gold += pay
 		if kitchen:
+			sfx("die%d" % (1 + randi() % 3), -11.0, 0.09, 0.2)
+			sfx("coin", -14.0, 0.2)
 			for ci in clampi(int(pay / 6.0), 1, 5):
 				fx.append({"kind": "coin", "p": e["pos"], "p0": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] * 0.5), "side": randf_range(-46.0, 46.0), "t": -0.07 * ci, "life": 1.0})
 			for di in 5:
@@ -1322,6 +1335,49 @@ func target_in(c: Vector2, rng: float):
 		if e["pos"].distance_to(c) <= rng and (best == null or totals[e["pi"]] - e["d"] < totals[best["pi"]] - best["d"]):
 			best = e
 	return best
+
+
+func sfx(n: String, db: float = 0.0, gap: float = 0.05, pitch: float = 0.08) -> void:
+	# play a short sound; the same sound will not retrigger within `gap` seconds
+	if not kitchen or _players.is_empty():
+		return
+	if not _snd.has(n):
+		var st: Variant = null
+		for ext in [".ogg", ".wav", ".mp3"]:
+			var path: String = "res://assets/dl/ksfx/" + n + ext
+			if ResourceLoader.exists(path):
+				st = load(path)
+				break
+		_snd[n] = st
+	if _snd[n] == null:
+		return
+	if time - _snd_last.get(n, -9.0) < gap:
+		return
+	_snd_last[n] = time
+	var pl: AudioStreamPlayer = _players[_pl_i]
+	_pl_i = (_pl_i + 1) % _players.size()
+	pl.stream = _snd[n]
+	pl.volume_db = db
+	pl.pitch_scale = 1.0 + randf_range(-pitch, pitch)
+	pl.play()
+
+
+func snd_setup() -> void:
+	for i in 14:
+		var pl := AudioStreamPlayer.new()
+		add_child(pl)
+		_players.append(pl)
+	for ext in [".mp3", ".ogg"]:
+		var mp: String = "res://assets/dl/ksfx/music" + ext
+		if ResourceLoader.exists(mp):
+			var ms = load(mp)
+			ms.loop = true
+			var mpl := AudioStreamPlayer.new()
+			mpl.stream = ms
+			mpl.volume_db = -16.0
+			add_child(mpl)
+			mpl.play()
+			break
 
 
 func kcats(dt: float) -> void:
@@ -1377,8 +1433,9 @@ func kcats(dt: float) -> void:
 			if c["hit_t"] <= 0.0 and tg != null and not tg["dead"]:
 				var hp2: Vector2 = tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.5)
 				hurt(tg, TOWERS["cat"]["dmg"] * pow(1.6, c["t"]["lvl"] - 1), true)
+				sfx("hit%d" % (1 + randi() % 3), -9.0, 0.06)
 				fx.append({"kind": "burst", "p": hp2, "t": 0.0, "life": 0.14, "r": 16.0, "rot": randf() * TAU})
-				if randf() < 0.3:
+				if randf() < 0.12:
 					texts.append({"p": hp2 + Vector2(0, -20), "s": ["砰!", "啪!", "梆!"][randi() % 3], "t": 0.0, "col": Color("fff1c9"), "sz": 26, "rot": randf_range(-0.3, 0.3)})
 		elif tg == null and not c["moving"] and c["hp"] < c["max"]:
 			c["hp"] = minf(c["max"], c["hp"] + 6.0 * dt)
@@ -1487,6 +1544,7 @@ func step(dt: float) -> void:
 			e["gone"] = true
 			foes.remove_at(i)
 			lives -= 10 if e["k"] == "boss" else 1
+			sfx("leak", -5.0)
 			shake = maxf(shake, 0.3)
 			flash_t = 1.0
 			_refresh()
@@ -1554,18 +1612,22 @@ func step(dt: float) -> void:
 				fx.append({"kind": "flame", "p": top, "v": jv, "t": -0.035 * fi, "life": 0.32, "r": randf_range(11.0, 16.0), "free": true})
 			hurt(tg, s["dmg"], true)
 			tg["burn_t"] = 2.0
+			sfx("fire", -15.0, 0.45)
 		elif kitchen and t["k"] == "spike":
 			shots.append({"kind": "arrow", "p": top, "tg": tg, "dmg": s["dmg"], "pep": true})
+			sfx("shot", -9.0)
 			fx.append({"kind": "ring", "p": top, "t": 0.0, "life": 0.12, "r": 20.0, "col": Color("fff1c9")})
 			for si2 in 4:
 				fx.append({"kind": "dot", "p": top, "v": Vector2(randf_range(-40, 40), randf_range(-70, -20)), "t": 0.0, "life": randf_range(0.4, 0.7), "col": Color(0.85, 0.82, 0.78, 0.7), "r": randf_range(5.0, 9.0)})
 		elif kitchen and t["k"] == "chain":
 			land({"k": "chain", "to": spots[t["spot"]], "dmg": s["dmg"], "lvl": t["lvl"], "tg": tg})
+			sfx("steam", -10.0, 0.2)
 			for si3 in 6:
 				fx.append({"kind": "dot", "p": top, "v": Vector2(randf_range(-30, 30), randf_range(-150, -80)), "t": 0.0, "life": randf_range(0.5, 0.9), "col": Color(1, 1, 1, 0.8), "r": randf_range(6.0, 11.0)})
 		elif kitchen and t["k"] == "rock":
 			var kdur: float = clampf(top.distance_to(tg["pos"]) / 240.0, 0.75, 1.15)
 			var klead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * tg["spv"] * SPD * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * kdur)
+			sfx("spring", -8.0)
 			shots.append({"kind": "lob", "k": "rock", "from": top, "to": klead, "p": 0.0, "dur": kdur, "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
 		elif t["k"] == "fire":
 			shots.append({"kind": "fire", "p": top + Vector2(0, 30 if not kitchen else 0), "tg": tg, "dmg": s["dmg"]})

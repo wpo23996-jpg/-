@@ -59,5 +59,23 @@ for pg in PAGES:
             with open(os.path.join(dest, name), "wb") as f:
                 f.write(data)
             lines.append("   %s  %d KB" % (name, len(data) // 1024))
+# the CC0 files the game uses, under stable names
+PICK = {
+    "boom": "100-cc0-sfx/explosion.ogg", "spring": "100-cc0-sfx/spring_03.ogg", "shot": "100-cc0-sfx/shot_02.ogg",
+    "fire": "80-cc0-rpg-sfx/spell_fire_01.ogg", "steam": "100-cc0-sfx-2/sfx100v2_air_02.ogg",
+    "hit1": "100-cc0-sfx/hit_01.ogg", "hit2": "100-cc0-sfx/hit_02.ogg", "hit3": "100-cc0-sfx/hit_03.ogg",
+    "die1": "80-cc0-rpg-sfx/creature_die_01.ogg", "die2": "80-cc0-rpg-sfx/creature_hurt_01.ogg", "die3": "80-cc0-rpg-sfx/creature_hurt_02.ogg",
+    "coin": "80-cc0-rpg-sfx/item_coins_01.ogg", "build": "80-cc0-rpg-sfx/item_wood_01.ogg", "up": "80-cc0-rpg-sfx/item_gem_01.ogg",
+    "gong": "100-cc0-sfx/gong_01.ogg", "leak": "100-cc0-sfx/glass_01.ogg", "plop": "100-cc0-sfx/plop_01.ogg",
+    "music": "happy-adventure-loop/happy_adveture.mp3",
+}
+import shutil
+os.makedirs("assets/dl/ksfx", exist_ok=True)
+for k, v in PICK.items():
+    src = os.path.join(OUT, v)
+    if os.path.exists(src):
+        shutil.copy(src, "assets/dl/ksfx/%s%s" % (k, os.path.splitext(v)[1]))
+    else:
+        lines.append("MISSING pick %s -> %s" % (k, v))
 open("preview/sfx_list.txt", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines[:40]))
