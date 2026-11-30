@@ -88,7 +88,7 @@ const K_CRIG_PIVOT: Dictionary = {
 const K_CRIG_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "lid", "head", "pin", "arm_f"]
 # how many bites each kind of rat takes out of the cheese
 const K_BITE: Dictionary = {"grunt": 1, "goblin": 1, "runner": 1, "swarm": 1, "knight": 2, "zombie": 2, "ghoul": 2, "mage": 2, "orc": 3, "tank": 3, "golem": 4, "boss": 8}
-const K_CHEESE_BACK: float = 240.0
+const K_CHEESE_BACK: float = 200.0
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -1482,7 +1482,7 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 
 
 func cheese_pos() -> Vector2:
-	return pos_at(0, totals[0] - K_CHEESE_BACK) + Vector2(26, 8)
+	return pos_at(0, totals[0] - K_CHEESE_BACK) + Vector2(14, 4)
 
 
 func urgency(e: Dictionary) -> float:
@@ -1693,7 +1693,7 @@ func step(dt: float) -> void:
 		e["lunge"] = maxf(0.0, e.get("lunge", 0.0) - dt)
 		e["wk"] = move_toward(e.get("wk", 1.0), 0.0 if sp == 0.0 else 1.0, dt * 6.0)
 		var dr: Vector2
-		if kitchen and not e.has("ate") and e["d"] >= totals[e["pi"]] - K_CHEESE_BACK - 46.0:
+		if kitchen and not e.has("ate") and e["d"] >= totals[e["pi"]] - K_CHEESE_BACK - 34.0:
 			# at the cheese: stop, chomp, and only then move on
 			if not e.has("eat"):
 				e["eat"] = 0.75
@@ -1710,7 +1710,7 @@ func step(dt: float) -> void:
 				sfx("hit%d" % (1 + randi() % 3), -6.0, 0.03)
 				sfx("leak", -12.0, 0.2)
 				chips(cpos + Vector2(-30, -30), Color("ffcf3a"), 6 + 3 * nb, 260.0)
-				texts.append({"p": cpos + Vector2(-20, -110), "s": "-%d" % nb, "t": 0.0, "col": Color("ff6a4a"), "sz": 30 + 4 * nb})
+				texts.append({"p": cpos + Vector2(-20, -80), "s": "-%d" % nb, "t": 0.0, "col": Color("ff6a4a"), "sz": 30 + 4 * nb})
 				cheese_hit = 0.3
 				shake = maxf(shake, 0.05 + 0.03 * nb)
 				flash_t = maxf(flash_t, 0.4)
@@ -2596,13 +2596,13 @@ func _draw_cheese() -> void:
 		stage = 1
 	var img = st[stage]
 	var c: Vector2 = cheese_pos()
-	var w: float = 190.0
+	var w: float = 112.0
 	var h: float = w * img.get_height() / float(img.get_width())
 	cheese_hit = maxf(0.0, cheese_hit - get_process_delta_time())
 	var jig: float = sin(cheese_hit * 60.0) * 5.0 * (cheese_hit / 0.3)
 	var sq: float = 1.0 - 0.08 * sin(clampf(cheese_hit / 0.3, 0.0, 1.0) * PI)
-	ell(c + Vector2(6, 14), w * 0.46, 22.0, Color(0, 0, 0, 0.3))
-	draw_set_transform(_off + c + Vector2(jig, 20.0), 0.0, Vector2(2.0 - sq, sq))
+	ell(c + Vector2(4, 12), w * 0.46, 13.0, Color(0, 0, 0, 0.3))
+	draw_set_transform(_off + c + Vector2(jig, 14.0), 0.0, Vector2(2.0 - sq, sq))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
