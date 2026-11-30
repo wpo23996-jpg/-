@@ -169,6 +169,7 @@ var _pl_i: int = 0
 var cats: Array = []
 var _kface: Dictionary = {}
 var _flinch: float = 0.0
+var _face: String = ""
 var bg_tex: Variant = null
 var ES: float = 1.0
 var SPD: float = 1.0
@@ -2803,7 +2804,7 @@ func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 
 const K_R4_H: float = 360.0
 const K_R4: Dictionary = {"hip": 72.0, "neck": Vector2(36, -150), "sh_f": Vector2(-53, -122), "sh_b": Vector2(70, -100), "hand": Vector2(-6, 100), "tail_at": Vector2(-100, -18), "leg_f_dx": -34.0, "leg_b_dx": 40.0}
-const K_R4_PIVOT: Dictionary = {"torso": Vector2(0.5, 0.85), "head": Vector2(0.45, 0.9), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.04, 0.35), "leg_f": Vector2(0.5, 0.12), "leg_b": Vector2(0.5, 0.12), "pan": Vector2(0.12, 0.5)}
+const K_R4_PIVOT: Dictionary = {"torso": Vector2(0.5, 0.85), "head": Vector2(0.445, 0.878), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.04, 0.35), "leg_f": Vector2(0.5, 0.12), "leg_b": Vector2(0.5, 0.12), "pan": Vector2(0.12, 0.5)}
 const K_R4_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "pan", "torso", "head", "arm_f"]
 
 
@@ -2828,6 +2829,10 @@ func _draw_rig4(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var root: Transform2D = Transform2D((-1.5 * fall - 0.12 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 50.0 * sin(fall * PI)))
 	for n in K_R4_ORDER:
 		var tex = kimg("rig4_" + n)
+		if n == "head" and _face != "":
+			var ft = kimg("rig4_head" + _face)
+			if ft != null:
+				tex = ft
 		if tex == null:
 			continue
 		var pv: Vector2 = K_R4_PIVOT[n]
@@ -2838,7 +2843,7 @@ func _draw_rig4(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 
 const K_R5_H: float = 350.0
 const K_R5: Dictionary = {"hip": 55.0, "neck": Vector2(8, -160), "sh_f": Vector2(-52, -132), "sh_b": Vector2(72, -125), "bomb_at": Vector2(-85, -185), "tail_at": Vector2(-88, -17), "leg_f_dx": -30.0, "leg_b_dx": 38.0}
-const K_R5_PIVOT: Dictionary = {"torso": Vector2(0.5, 0.88), "head": Vector2(0.4, 0.85), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.05, 0.3), "leg_f": Vector2(0.5, 0.12), "leg_b": Vector2(0.5, 0.12), "bomb": Vector2(0.45, 0.55)}
+const K_R5_PIVOT: Dictionary = {"torso": Vector2(0.5, 0.88), "head": Vector2(0.4, 0.839), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.05, 0.3), "leg_f": Vector2(0.5, 0.12), "leg_b": Vector2(0.5, 0.12), "bomb": Vector2(0.45, 0.55)}
 const K_R5_ORDER: Array = ["tail", "bomb", "leg_b", "leg_f", "arm_b", "torso", "head", "arm_f"]
 
 
@@ -2862,6 +2867,10 @@ func _draw_rig5(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var root: Transform2D = Transform2D((-1.5 * fall - 0.15 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 50.0 * sin(fall * PI)))
 	for n in K_R5_ORDER:
 		var tex = kimg("rig5_" + n)
+		if n == "head" and _face != "":
+			var ft = kimg("rig5_head" + _face)
+			if ft != null:
+				tex = ft
 		if tex == null:
 			continue
 		var pv: Vector2 = K_R5_PIVOT[n]
@@ -3101,6 +3110,13 @@ func _draw_kfoe(e: Dictionary) -> void:
 		var f3: float = e.get("fs", dirx)
 		f3 = signf(f3) * maxf(0.18, absf(f3)) if f3 != 0.0 else 0.18
 		_flinch = 0.0 if e["dead"] else sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
+		if e["hit"] > 0.0:
+			e["face_hit"] = time + 0.32
+		_face = ""
+		if e["dead"] or time < e.get("face_hit", 0.0):
+			_face = "_hit"
+		elif (e.has("eat") and not e.has("ate")) or e.get("lunge", 0.0) > 0.0:
+			_face = "_bite"
 		if rig5:
 			if not e["dead"]:
 				_draw_rig5(p + Vector2(0, 10.0), Vector2(f3 * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.45) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, 0.0, e["ph"])
