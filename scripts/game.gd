@@ -938,6 +938,23 @@ func cannon_from() -> Vector2:
 	return GATE + Vector2(30, -150)
 
 
+func boom(at: Vector2, r: float) -> void:
+	# layered blast: flash, fireball puffs, rising smoke, flying crumbs, and a scorch mark that stays
+	fx.append({"kind": "flash", "p": at + Vector2(0, -r * 0.2), "t": 0.0, "life": 0.12, "r": r * 0.9})
+	for i in 7:
+		var a: float = TAU * i / 7.0 + randf() * 0.5
+		var dv: Vector2 = Vector2(cos(a), sin(a) * 0.55)
+		fx.append({"kind": "cloud", "p": at + dv * r * 0.18 + Vector2(0, -r * 0.2), "v": dv * r * 1.5, "t": 0.0, "life": randf_range(0.32, 0.46), "r": r * randf_range(0.3, 0.44), "col": [Color("ffd23a"), Color("ff9a2a"), Color("f0624a")][i % 3]})
+	for i in 8:
+		var a2: float = TAU * i / 8.0 + randf() * 0.6
+		var dv2: Vector2 = Vector2(cos(a2), sin(a2) * 0.5)
+		fx.append({"kind": "cloud", "p": at + dv2 * r * 0.3 + Vector2(0, -r * 0.25), "v": dv2 * r * 0.7 + Vector2(0, -r * 0.9), "t": -0.1 - 0.02 * i, "life": randf_range(0.8, 1.2), "r": r * randf_range(0.26, 0.4), "col": [Color("6f655c"), Color("8c8178"), Color("a79c90")][i % 3]})
+	fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.35, "r": r * 1.2, "col": Color("fff1c9")})
+	chips(at, Color("5a4030"), int(r / 6.0), r * 4.2)
+	chips(at, Color("f3e6c8"), int(r / 9.0), r * 3.2)
+	decals.append({"p": at, "r": r * 0.95, "t": 0.0, "life": 14.0, "scorch": true, "seed": randf() * TAU})
+
+
 func cannon_land(at: Vector2) -> void:
 	var r: float = 135.0 * M["cannon_r"] * ES
 	var dmg: float = 70.0 + 18.0 * wave
@@ -946,6 +963,13 @@ func cannon_land(at: Vector2) -> void:
 			hurt(e, dmg, true, 14.0)
 			if M["cannon_burn"] > 0.0 and not e["dead"]:
 				e["burn_t"] = 4.0
+	if kitchen:
+		boom(at, r * 0.75)
+		for i in 3:
+			boom(at + Vector2(randf_range(-r, r) * 0.55, randf_range(-r, r) * 0.3), r * 0.35)
+		texts.append({"p": at + Vector2(0, -80), "s": "轰隆!", "t": 0.0, "col": Color("ffe04a"), "sz": 64, "rot": randf_range(-0.2, 0.2)})
+		shake = maxf(shake, 0.32)
+		return
 	fx.append({"kind": "seq", "p": at + Vector2(0, -30), "t": 0.0, "life": 0.55, "ids": [54, 55, 56, 57, 58], "size": r * 2.7})
 	for i in 4:
 		fx.append({"kind": "seq", "p": at + Vector2(randf_range(-r, r) * 0.6, randf_range(-r, r) * 0.35), "t": -0.06 * (i + 1), "life": 0.4, "ids": [54, 55, 56, 57, 58], "size": r * 1.3})
@@ -1300,6 +1324,11 @@ func step(dt: float) -> void:
 						tgt["burn_t"] = 2.0
 						puff(aim, Color("ffb347"), 6)
 						fx.append({"kind": "ring", "p": aim, "t": 0.0, "life": 0.2, "r": 22.0, "col": Color("ffd98a")})
+					elif b.has("pep"):
+						fx.append({"kind": "flash", "p": aim, "t": 0.0, "life": 0.08, "r": 18.0})
+						for ci in 3:
+							fx.append({"kind": "cloud", "p": aim, "v": Vector2(randf_range(-70, 70), randf_range(-80, -10)), "t": 0.0, "life": randf_range(0.3, 0.45), "r": randf_range(9.0, 14.0), "col": Color("cfc6b8")})
+						chips(aim, Color("4a3a30"), 5, 190.0)
 					else:
 						puff(aim, Color("ffffff"), 4)
 					shots.remove_at(i)
@@ -1323,7 +1352,7 @@ func step(dt: float) -> void:
 		x["t"] += dt
 		if x["t"] > x["life"]:
 			fx.remove_at(i)
-		elif (x["kind"] == "dot" or x["kind"] == "star" or x["kind"] == "chip") and x["t"] > 0.0:
+		elif (x["kind"] == "dot" or x["kind"] == "star" or x["kind"] == "chip" or x["kind"] == "cloud") and x["t"] > 0.0:
 			x["p"] += x["v"] * dt
 			if x["kind"] == "chip":
 				x["v"].y += 620.0 * dt
@@ -1388,7 +1417,12 @@ func land(b: Dictionary) -> void:
 			if b["k"] == "chain":
 				e["slow_t"] = 1.8 + M["slow_t"] + 0.3 * (b["lvl"] - 1)
 				e["slow_f"] = minf(0.78, 0.42 + M["slow"] + 0.06 * (b["lvl"] - 1))
-	if b["k"] == "rock":
+	if b["k"] == "rock" and kitchen:
+		boom(at, sr * 0.8)
+		if randf() < 0.5:
+			texts.append({"p": at + Vector2(randf_range(-20, 20), -60), "s": "轰!", "t": 0.0, "col": Color("ffe04a"), "sz": 44, "rot": randf_range(-0.3, 0.3)})
+		shake = maxf(shake, 0.1)
+	elif b["k"] == "rock":
 		fx.append({"kind": "seq", "p": at + Vector2(0, -14), "t": 0.0, "life": 0.42, "ids": [54, 55, 56, 57, 58], "size": sr * 2.5})
 		fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.3, "r": sr * 1.15, "col": Color("fff1c9")})
 		chips(at, Color("8a5a36"), 12, 300.0)
@@ -1698,6 +1732,16 @@ func _draw() -> void:
 		_draw_env()
 	for dc2 in decals:
 		var da: float = 0.3 * (1.0 - dc2["t"] / dc2["life"])
+		if dc2.has("scorch"):
+			# burnt patch left by a blast: dark core, sooty rim, fading slowly
+			var fa: float = clampf((dc2["life"] - dc2["t"]) / 2.5, 0.0, 1.0)
+			var sr2: float = dc2["r"]
+			for bi in 6:
+				var ba: float = dc2["seed"] + bi * 1.05
+				ell(dc2["p"] + Vector2(cos(ba) * sr2 * 0.42, sin(ba) * sr2 * 0.2), sr2 * 0.62, sr2 * 0.3, Color(0.2, 0.13, 0.08, 0.2 * fa))
+			ell(dc2["p"], sr2 * 0.78, sr2 * 0.38, Color(0.13, 0.08, 0.05, 0.38 * fa))
+			ell(dc2["p"] + Vector2(0, -2), sr2 * 0.46, sr2 * 0.22, Color(0.07, 0.05, 0.04, 0.42 * fa))
+			continue
 		ell(dc2["p"] + Vector2(0, 6), dc2["r"], dc2["r"] * 0.45, Color(0.16, 0.1, 0.05, da))
 	# build spots
 	for i in spots.size():
@@ -1821,6 +1865,19 @@ func _draw() -> void:
 			var cc: Color = x["col"]
 			cc.a = 1.0 - u * u
 			draw_circle(x["p"], x["r"], cc)
+		elif x["kind"] == "cloud":
+			# cartoon smoke/fire puff: inked blob that swells, drifts and thins out
+			var cr: float = x["r"] * (0.45 + 0.55 * (1.0 - (1.0 - u) * (1.0 - u)))
+			var ca: float = 1.0 if u < 0.55 else 1.0 - (u - 0.55) / 0.45
+			var cf: Color = x["col"]
+			cf.a = ca
+			draw_circle(x["p"], cr + 3.0, Color(0.17, 0.1, 0.05, ca))
+			draw_circle(x["p"], cr, cf)
+			var ch: Color = x["col"].lightened(0.28)
+			ch.a = ca
+			draw_circle(x["p"] + Vector2(-cr * 0.28, -cr * 0.3), cr * 0.45, ch)
+		elif x["kind"] == "flash":
+			draw_circle(x["p"], x["r"] * (1.0 - 0.4 * u), Color(1.0, 0.97, 0.8, 1.0 - u))
 		elif x["kind"] == "star":
 			var sc2: Color = x["col"]
 			sc2.a = 1.0 - u
@@ -1950,10 +2007,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 		tilt = sin(ph) * 0.07
 		sx = 1.0 + 0.07 * sin(ph)
 		hop = absf(sin(ph)) * h * 0.14
-	if e["hit"] > 0.0:
-		mod = Color(1.0, 0.5, 0.45)
-		sy *= 1.0 - 0.14 * sin(e["hit"] / 0.14 * PI)
-	elif e["slow_t"] > 0.0:
+	# rats keep their shape when hit; the impact effect shows the hit
+	if e["slow_t"] > 0.0:
 		mod = mod * Color(0.7, 0.88, 1.0)
 	elif e["burn_t"] > 0.0:
 		mod = mod * Color(1.0, 0.72, 0.6)
@@ -1966,8 +2021,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		hop = 0.0
 		tilt = 0.0
 		sx = 1.0
-		if e["hit"] <= 0.0:
-			sy = 1.0
+		sy = 1.0
 	draw_set_transform(_off + p + Vector2(0, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
