@@ -593,8 +593,8 @@ func mk_button(text: String, kind: String) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	if ktex("button") != null:
 		var art: String = "button" if kind == "gold" else "card"
-		var mxy: Vector2 = Vector2(92, 70) if kind == "gold" else Vector2(46, 46)
-		var pad: Vector2 = Vector2(30, 16) if kind == "gold" else Vector2(22, 14)
+		var mxy: Vector2 = Vector2(46, 36) if kind == "gold" else Vector2(22, 22)
+		var pad: Vector2 = Vector2(34, 14) if kind == "gold" else Vector2(20, 12)
 		var dim: Color = Color(0.72, 0.62, 0.5) if kind == "dark" else Color.WHITE
 		b.add_theme_stylebox_override("normal", tbox(art, mxy.x, mxy.y, pad.x, pad.y, dim))
 		b.add_theme_stylebox_override("hover", tbox(art, mxy.x, mxy.y, pad.x, pad.y, dim.lightened(0.06)))
@@ -644,7 +644,7 @@ func _build_ui() -> void:
 	var top := PanelContainer.new()
 	var skinned: bool = ktex("plaque") != null
 	if skinned:
-		top.add_theme_stylebox_override("panel", tbox("plaque", 70, 62, 44, 14))
+		top.add_theme_stylebox_override("panel", tbox("plaque", 36, 30, 46, 12))
 	else:
 		top.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 18))
 	top.position = Vector2(12, 8)
@@ -765,7 +765,7 @@ func _build_ui() -> void:
 	var pc := PanelContainer.new()
 	var ps: StyleBox = sbox(Color("f3e2b5"), Color("2b1a0e"), 26, 6)
 	if ktex("panel") != null:
-		ps = tbox("panel", 96, 96, 62, 58)
+		ps = tbox("panel", 70, 70, 56, 52)
 	else:
 		ps.content_margin_left = 30
 		ps.content_margin_right = 30
@@ -1650,6 +1650,17 @@ func _process(dt: float) -> void:
 		var mark: int = [80, 520, 900].find(frame)
 		if mark >= 0:
 			_save("shot_%d.png" % (mark + 1))
+		# interface check shots near the end of the demo reel
+		if kitchen and frame == 1100:
+			_show_perks()
+		if kitchen and frame == 1130:
+			_save("shot_ui_perk.png")
+		if kitchen and frame == 1140:
+			modal.visible = false
+			build_box.visible = true
+			btn_next.visible = false
+		if kitchen and frame == 1170:
+			_save("shot_ui_build.png")
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
 			perk_shot = true
 			_save("shot_perk.png")
