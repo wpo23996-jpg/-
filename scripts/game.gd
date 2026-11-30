@@ -2677,7 +2677,7 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var tt: float = time + seed
 	var br: float = sin(tt * 2.5) * (1.0 - walk)
 	var dip: float = maxf(0.0, sin(ph)) * walk
-	var bob: float = dip * 10.0 - absf(s1) * 3.0 + br * 2.0
+	var bob: float = dip * 5.0 - absf(s1) * 3.0 + br * 2.0
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.05 + 0.07 * s1 + 0.10 * dip + br * 0.015 - lunge * 0.1, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
@@ -2915,7 +2915,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 			var du2: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
 			mod.a = 1.0 - du2 * du2 * du2
 			var rs2: float = kd[1] * K_UNIT * 1.35 / K_R2_H
-			_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs2, rs2), e["d"] / (kd[1] * K_UNIT * 1.1) * TAU + e["ph"], 0.0, 0.0, mod, minf(1.0, du2 * 1.6), e["ph"])
+			_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs2, rs2), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], 0.0, 0.0, mod, minf(1.0, du2 * 1.6), e["ph"])
 			return
 	if vw2 != "s" and not e["dead"]:
 		var dw: Array = kwalk(kd[0] + vw2)
@@ -2968,7 +2968,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
 	if rig2:
 		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
-		_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 1.1) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
+		_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
 	elif kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
 		var rs: float = h / K_RIG_H * grow
 		_draw_rig(p + Vector2(0, 10.0), Vector2(dirx * rs, rs), cyc * TAU, e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod)
