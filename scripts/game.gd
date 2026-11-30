@@ -164,6 +164,7 @@ var _players: Array = []
 var _pl_i: int = 0
 var cats: Array = []
 var _kface: Dictionary = {}
+var _flinch: float = 0.0
 var bg_tex: Variant = null
 var ES: float = 1.0
 var SPD: float = 1.0
@@ -1540,6 +1541,7 @@ func kcats(dt: float) -> void:
 				c["pos"] = home
 			continue
 		c["atk"] = maxf(0.0, c["atk"] - dt)
+		c["fs"] = move_toward(c.get("fs", c["face"]), c["face"], dt * 8.0)
 		c["wk"] = move_toward(c.get("wk", 0.0), 1.0 if c.get("moving", false) else 0.0, dt * 6.0)
 		c["cd"] -= dt
 		var tg = c["tg"]
@@ -1698,6 +1700,8 @@ func step(dt: float) -> void:
 		e["pos"] = pos_at(e["pi"], e["d"] - e["kb"]) + e["nrm"] * e["lat"]
 		if absf(dr.x) > 0.5:
 			e["face"] = signf(dr.x)
+		# turning takes a moment: the body narrows, flips and widens again instead of snapping round
+		e["fs"] = move_toward(e.get("fs", e["face"]), e["face"], dt * 8.0)
 		if kitchen and not e.has("carry") and e["d"] >= totals[e["pi"]] and not e["dead"]:
 			# reached the pantry: it grabs a piece of cheese and has to carry it all the way back out
 			e["carry"] = true
@@ -2672,7 +2676,8 @@ const K_R2_PIVOT: Dictionary = {"torso": Vector2(0.40, 0.79), "head": Vector2(0.
 func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, mod: Color, fall: float, seed: float) -> void:
 	# the scruffy grunt: a limping shuffle. The body drops hard on one foot, the head nods late, the arms dangle.
 	var R: Dictionary = K_R2
-	var s1: float = sin(ph) * walk
+	var s1: float = sin(ph + 0.3 * sin(ph * 2.0)) * walk
+	sc *= Vector2(1.0 + 0.025 * absf(cos(ph)) * walk, 1.0 - 0.035 * absf(cos(ph)) * walk)
 	var tt: float = time + seed
 	var br: float = sin(tt * 2.5) * (1.0 - walk)
 	var dip: float = maxf(0.0, sin(ph)) * walk
@@ -2680,7 +2685,7 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.05 + 0.07 * s1 + 0.10 * dip + br * 0.015 - lunge * 0.1, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(0.14 * sin(ph - 0.9) * walk + 0.10 * dip - br * 0.03 + lunge * 0.15, R["neck"])
+	T["head"] = tor * Transform2D(0.14 * sin(ph - 0.9) * walk + 0.10 * dip - br * 0.03 + lunge * 0.15 + 0.35 * _flinch, R["neck"])
 	T["arm_f"] = tor * Transform2D(-0.5 + 0.12 * sin(ph + 2.6) * walk - lunge * 0.7, R["sh_f"])
 	T["arm_b"] = tor * Transform2D(-0.3 + 0.12 * sin(ph + 2.6) * walk - lunge * 0.6, R["sh_b"])
 	T["spear"] = T["arm_f"] * Transform2D(-0.4 + lunge * 0.75, R["hand"] + Vector2(lunge * 30.0, 0))
@@ -2688,7 +2693,7 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	T["leg_f"] = Transform2D(-0.42 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 10.0))
 	T["leg_b"] = Transform2D(0.28 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 4.0))
 	# knocked flat on its back when it dies
-	var root: Transform2D = Transform2D(-1.5 * fall * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	var root: Transform2D = Transform2D((-1.5 * fall - 0.2 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
 	for n in K_RIG_ORDER:
 		var tex = kimg("rig2_" + n)
 		if tex == null:
@@ -2708,14 +2713,15 @@ const K_R3_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "head", "
 func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, mod: Color, fall: float, seed: float) -> void:
 	# the shield rat: a heavy stomping march behind its chopping board; it chops with the knife when blocked
 	var R: Dictionary = K_R3
-	var s1: float = sin(ph) * walk
+	var s1: float = sin(ph + 0.3 * sin(ph * 2.0)) * walk
+	sc *= Vector2(1.0 + 0.03 * absf(cos(ph)) * walk, 1.0 - 0.04 * absf(cos(ph)) * walk)
 	var tt: float = time + seed
 	var br: float = sin(tt * 2.5) * (1.0 - walk)
 	var bob: float = absf(s1) * 6.0 + br * 2.0
 	var T: Dictionary = {}
 	var tor: Transform2D = Transform2D(0.10 + 0.05 * s1 + br * 0.012 + lunge * 0.18, Vector2(0, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(-0.05 + 0.08 * sin(ph * 2.0 - 0.7) * walk - br * 0.03, R["neck"])
+	T["head"] = tor * Transform2D(-0.05 + 0.08 * sin(ph * 2.0 - 0.7) * walk - br * 0.03 + 0.35 * _flinch, R["neck"])
 	T["arm_f"] = tor * Transform2D(-0.35 + 0.10 * sin(ph + PI) * walk - 1.5 * maxf(0.0, lunge - 0.5) * 2.0 + 1.3 * minf(lunge, 0.5) * 2.0 - 1.3 * lunge, R["sh_f"])
 	T["knife"] = T["arm_f"] * Transform2D(0.1 + 0.6 * lunge, R["hand_f"])
 	var ab: float = -0.85 + 0.05 * s1
@@ -2724,7 +2730,7 @@ func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	T["tail"] = tor * Transform2D(0.16 * sin(ph - 1.4) * walk + 0.08 * sin(tt * 2.0), R["tail_at"])
 	T["leg_f"] = Transform2D(-0.38 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 12.0))
 	T["leg_b"] = Transform2D(0.38 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 12.0))
-	var root: Transform2D = Transform2D(-1.5 * fall * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	var root: Transform2D = Transform2D((-1.5 * fall - 0.2 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(-signf(sc.x) * 4.0 * _flinch, -absf(sc.y) * 60.0 * sin(fall * PI)))
 	for n in K_R3_ORDER:
 		var tex = kimg("rig3_" + n)
 		if tex == null:
@@ -2740,7 +2746,7 @@ func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, s
 	# a crouch, a dash, a held pose and a wobbly recovery. Squash and stretch carry the weight.
 	var R: Dictionary = K_CRIG
 	var idle: float = 1.0 - walk
-	var s1: float = sin(ph) * walk
+	var s1: float = sin(ph + 0.3 * sin(ph * 2.0)) * walk
 	var tt: float = time + seed
 	var br: float = sin(tt * 3.0) * idle
 	var lean: float = lerpf(0.16, 0.30, walk)
@@ -2834,7 +2840,9 @@ func _draw_kcat(c: Dictionary) -> void:
 		var p0: Vector2 = c["pos"]
 		var rs: float = 100.0 * K_UNIT / K_CRIG_H
 		ell(p0 + Vector2(0, 8), 16.0, 7.0, Color(0, 0, 0, 0.28))
-		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(c["face"] * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
+		var fc0: float = c.get("fs", c["face"])
+		fc0 = signf(fc0) * maxf(0.18, absf(fc0)) if fc0 != 0.0 else 0.18
+		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(fc0 * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
 		if c["hp"] < c["max"]:
 			var bw0: float = 26.0
 			var y0: float = p0.y - 86.0 * K_UNIT - 4.0
@@ -2959,7 +2967,10 @@ func _draw_kfoe(e: Dictionary) -> void:
 		var rs4: float = kd[1] * K_UNIT * 1.3 / K_R3_H * g3
 		if not e["dead"]:
 			ell(p + Vector2(0, 8), kd[1] * K_UNIT * 0.4, 7.0, Color(0, 0, 0, 0.28))
-		_draw_rig3(p + Vector2(0, 10.0), Vector2(dirx * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.62) * TAU + e["ph"], 0.0 if e["dead"] else e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, minf(1.0, du3 * 1.6), e["ph"])
+		var f3: float = e.get("fs", dirx)
+		f3 = signf(f3) * maxf(0.18, absf(f3)) if f3 != 0.0 else 0.18
+		_flinch = 0.0 if e["dead"] else sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
+		_draw_rig3(p + Vector2(0, 10.0), Vector2(f3 * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.62) * TAU + e["ph"], 0.0 if e["dead"] else e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, minf(1.0, du3 * 1.6), e["ph"])
 		if e["dead"]:
 			return
 		var hh3: float = kd[1] * K_UNIT * 1.3
@@ -2979,6 +2990,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 			var du2: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
 			mod.a = 1.0 - du2 * du2 * du2
 			var rs2: float = kd[1] * K_UNIT * 1.35 / K_R2_H
+			_flinch = 0.0
 			_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs2, rs2), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], 0.0, 0.0, mod, minf(1.0, du2 * 1.6), e["ph"])
 			return
 	if vw2 != "s" and not e["dead"]:
@@ -3032,7 +3044,10 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
 	if rig2:
 		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
-		_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
+		var f2: float = e.get("fs", dirx)
+		f2 = signf(f2) * maxf(0.18, absf(f2)) if f2 != 0.0 else 0.18
+		_flinch = sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
+		_draw_rig2(p + Vector2(0, 10.0), Vector2(f2 * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 0.7) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
 	elif kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
 		var rs: float = h / K_RIG_H * grow
 		_draw_rig(p + Vector2(0, 10.0), Vector2(dirx * rs, rs), cyc * TAU, e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod)
