@@ -32,7 +32,7 @@ const K_TOWERS: Dictionary = {
 	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 90.0, Vector2(0.13, 0.10)],
 	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 96.0, Vector2(0.47, 0.05)],
 	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 96.0, Vector2(0.08, 0.46)],
-	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tb_spike", 0, 60.0, Vector2(0.5, 0.5)],
+	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tw_cat", 0, 118.0, Vector2(0.5, 0.5)],
 }
 # foe -> [sprite, height, tint]
 const K_FOES: Dictionary = {
@@ -744,7 +744,7 @@ func _build_ui() -> void:
 		b.add_theme_font_size_override("font_size", 20)
 		var ic = tw(TOWERS[k]["imgs"][0])
 		if kitchen:
-			ic = kimg("cat_w0") if k == "cat" else kimg(K_TOWERS[k][2])
+			ic = kimg(K_TOWERS[k][2])
 		if ic != null:
 			b.icon = ic
 			b.expand_icon = true
@@ -1470,6 +1470,16 @@ func step(dt: float) -> void:
 		e["d"] += sp * dt
 		var dr: Vector2 = dir_at(e["pi"], e["d"])
 		e["nrm"] = e["nrm"].lerp(dr.orthogonal(), minf(1.0, 5.0 * dt))
+		# which way the rat is seen: side on, coming toward the camera, or walking away
+		var vw: String = e.get("view", "s")
+		if vw == "s":
+			if dr.y > 0.78:
+				vw = "f"
+			elif dr.y < -0.78:
+				vw = "b"
+		elif absf(dr.y) < 0.55:
+			vw = "s"
+		e["view"] = vw
 		e["pos"] = pos_at(e["pi"], e["d"] - e["kb"]) + e["nrm"] * e["lat"]
 		if absf(dr.x) > 0.5:
 			e["face"] = signf(dr.x)
@@ -2309,23 +2319,6 @@ func _draw_ktower(t: Dictionary) -> void:
 	var img = kimg(kd[2])
 	if img == null:
 		return
-	if t["k"] == "cat":
-		# placeholder post until the barracks building is drawn: a wooden stand with a rally flag
-		var bw0: float = 96.0 * K_TW
-		var bh0: float = bw0 * img.get_height() / float(img.get_width())
-		ell(sp + Vector2(4, 12), bw0 * 0.5, 14, Color(0, 0, 0, 0.28))
-		draw_texture_rect(img, Rect2(sp.x - bw0 * 0.5, sp.y - bh0 * 0.5 - 8.0, bw0, bh0), false)
-		draw_line(sp + Vector2(0, -8), sp + Vector2(0, -78), Color("2b1a0e"), 6.0)
-		draw_line(sp + Vector2(0, -8), sp + Vector2(0, -78), Color("8a5a36"), 3.0)
-		var fw: float = 4.0 * sin(time * 5.0)
-		var fl := PackedVector2Array([sp + Vector2(1, -78), sp + Vector2(40, -68 + fw), sp + Vector2(1, -52)])
-		draw_colored_polygon(fl, Color("e8742a"))
-		draw_polyline(PackedVector2Array([fl[0], fl[1], fl[2], fl[0]]), Color("2b1a0e"), 2.5)
-		for l0 in t["lvl"]:
-			var c0 := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l0, 30)
-			draw_circle(c0, 6.0, Color("2b1a0e"))
-			draw_circle(c0, 4.0, Color("ffd76a"))
-		return
 	var top = kturret(t["k"])
 	if top != null:
 		var grow: float = 1.0 + 0.1 * (t["lvl"] - 1)
@@ -2396,6 +2389,12 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var dirx: float = -1.0 if e["face"] < 0.0 else 1.0
 	var mod: Color = kd[2]
 	var wk: Array = kwalk(kd[0])
+	var vw2: String = e.get("view", "s")
+	if vw2 != "s" and not e["dead"]:
+		var dw: Array = kwalk(kd[0] + vw2)
+		if dw.size() > 0:
+			wk = dw
+			dirx = 1.0
 	if wk.size() > 0:
 		img = wk[0]
 		h *= 1.06
