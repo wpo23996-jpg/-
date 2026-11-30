@@ -1429,6 +1429,8 @@ func kcats(dt: float) -> void:
 			c["d"] += stp
 			if absf(dv.x) > 2.0:
 				c["face"] = signf(dv.x)
+			var dn: Vector2 = dv.normalized()
+			c["view"] = "f" if dn.y > 0.8 else ("b" if dn.y < -0.8 else "s")
 		if tg != null and dv.length() <= 12.0:
 			c["face"] = 1.0 if tg["pos"].x >= c["pos"].x else -1.0
 			if c["cd"] <= 0.0:
@@ -2389,16 +2391,21 @@ func _draw_kcat(c: Dictionary) -> void:
 	if wk.is_empty():
 		return
 	var img = wk[0]
+	var flipx: float = c["face"]
 	var h: float = 82.0 * K_UNIT
 	if c["atk"] > 0.0 and at.size() > 0:
 		img = at[mini(at.size() - 1, int((1.0 - c["atk"] / 0.36) * at.size()))]
 		h *= 1.16
 	elif c["moving"]:
+		var cv: Array = kwalk("cat" + c.get("view", "s")) if c.get("view", "s") != "s" else []
+		if cv.size() > 0:
+			wk = cv
+			flipx = 1.0
 		img = wk[int(c["d"] / (h * 0.9) * wk.size()) % wk.size()]
 	var w: float = h * img.get_width() / float(img.get_height())
 	var p: Vector2 = c["pos"]
 	ell(p + Vector2(0, 8), w * 0.34, 7.0, Color(0, 0, 0, 0.28))
-	draw_set_transform(_off + p + Vector2(0, 10.0), 0.0, Vector2(c["face"], 1.0))
+	draw_set_transform(_off + p + Vector2(0, 10.0), 0.0, Vector2(flipx, 1.0))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	if c["hp"] < c["max"]:
