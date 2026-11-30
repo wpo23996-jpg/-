@@ -26,6 +26,7 @@ jobs:
           python3 tools/fetch_td_assets.py || true
           rm -rf preview/sheets preview/assets_listing.json
           python3 tools/prepare_assets.py || true
+          python3 tools/fetch_sfx.py || true
       - name: Download Godot 4.3
         run: |
           curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
