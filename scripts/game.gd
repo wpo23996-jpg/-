@@ -75,16 +75,15 @@ const K_RIG_PIVOT: Dictionary = {
 }
 const K_RIG_ORDER: Array = ["tail", "leg_b", "arm_b", "torso", "leg_f", "head", "spear", "arm_f"]
 # jointed cat chef (same scheme as the rat rig)
-const K_CRIG_H: float = 390.0
+const K_CRIG_H: float = 463.0
 const K_CRIG: Dictionary = {
-	"hip": 72.0, "bob": 5.0, "torso_rot": 0.08, "torso_sway": 0.03, "neck": Vector2(-3, -112), "head_rot": -0.08, "head_sway": 0.04,
-	"sh_f": Vector2(-7, -90), "arm_f_rot": -0.5, "arm_swing": 0.12, "hand_f": Vector2(-4, 72), "pin_rot": -0.2,
-	"sh_b": Vector2(15, -88), "arm_b_rot": -0.9, "hand_b": Vector2(0, 67), "lid_rot": 0.82, "lid_sx": 0.5,
-	"tail_at": Vector2(-57, -21), "tail_wag": 0.18, "leg_f_dx": 10.0, "leg_b_dx": -14.0, "leg_swing": 0.45, "leg_lift": 8.0,
+	"hip": 142.0, "bob": 5.0, "neck": Vector2(-1, -146), "head_rot": -0.08,
+	"sh_f": Vector2(-9, -114), "hand_f": Vector2(-10, 113), "sh_b": Vector2(6, -112), "hand_b": Vector2(-10, 111), "lid_sx": 0.5,
+	"tail_at": Vector2(-29, -4), "leg_f_dx": 8.0, "leg_b_dx": -12.0,
 }
 const K_CRIG_PIVOT: Dictionary = {
-	"torso": Vector2(0.5, 0.93), "head": Vector2(0.58, 0.95), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.8, 0.82),
-	"leg_f": Vector2(0.45, 0.12), "leg_b": Vector2(0.5, 0.12), "pin": Vector2(0.3, 0.5), "lid": Vector2(0.5, 0.5),
+	"torso": Vector2(0.59, 0.73), "head": Vector2(0.62, 0.96), "arm_f": Vector2(0.76, 0.11), "arm_b": Vector2(0.73, 0.11), "tail": Vector2(0.9, 0.65),
+	"leg_f": Vector2(0.68, 0.12), "leg_b": Vector2(0.64, 0.12), "pin": Vector2(0.17, 0.4), "lid": Vector2(0.5, 0.5),
 }
 const K_CRIG_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "lid", "head", "pin", "arm_f"]
 const K_CANNON: Vector2 = Vector2(1010, 930)
@@ -2777,7 +2776,7 @@ func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, s
 	T["leg_b"] = Transform2D(0.6 * s1 + legb, Vector2(R["leg_b_dx"] + fwd * 0.3, -R["hip"] + bob * 0.4 + drop * 0.6 - maxf(0.0, -cos(ph)) * walk * 8.0))
 	var root: Transform2D = Transform2D(0.0, sc * sq, 0.0, _off + at)
 	for n in K_CRIG_ORDER:
-		var tex = kimg("rigc_" + n)
+		var tex = kimg("rigd_" + n)
 		if tex == null:
 			continue
 		var pv: Vector2 = K_CRIG_PIVOT[n]
@@ -2795,11 +2794,11 @@ func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, s
 
 
 func _draw_kcat(c: Dictionary) -> void:
-	if kimg("rigc_head") != null and (c.get("view", "s") == "s" or not c["moving"] or c["atk"] > 0.0):
+	if kimg("rigd_head") != null and (c.get("view", "s") == "s" or not c["moving"] or c["atk"] > 0.0):
 		var p0: Vector2 = c["pos"]
-		var rs: float = 86.0 * K_UNIT / K_CRIG_H
+		var rs: float = 100.0 * K_UNIT / K_CRIG_H
 		ell(p0 + Vector2(0, 8), 16.0, 7.0, Color(0, 0, 0, 0.28))
-		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(c["face"] * rs, rs), c["d"] / (86.0 * K_UNIT * 0.55) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
+		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(c["face"] * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
 		if c["hp"] < c["max"]:
 			var bw0: float = 26.0
 			var y0: float = p0.y - 86.0 * K_UNIT - 4.0
