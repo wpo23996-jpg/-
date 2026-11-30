@@ -1410,6 +1410,10 @@ func start_wave() -> void:
 			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
 			t += g[2] * (1.15 if kitchen else 1.0)
 		t += 0.8
+	if demo and kitchen:
+		# preview reel: show the newest characters early
+		for i in 3:
+			queue.append([2.0 + i * 3.0, "tank", sc * 0.5, i % 2])
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
 	banner.text = ("第 %d 波  首领来袭" % wave) if wave == 10 else ("第 %d 波" % wave)
@@ -2741,6 +2745,41 @@ func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
+const K_R4_H: float = 360.0
+const K_R4: Dictionary = {"hip": 72.0, "neck": Vector2(36, -150), "sh_f": Vector2(-53, -122), "sh_b": Vector2(70, -100), "hand": Vector2(-6, 100), "tail_at": Vector2(-100, -18), "leg_f_dx": -34.0, "leg_b_dx": 40.0}
+const K_R4_PIVOT: Dictionary = {"torso": Vector2(0.5, 0.85), "head": Vector2(0.45, 0.9), "arm_f": Vector2(0.6, 0.15), "arm_b": Vector2(0.6, 0.15), "tail": Vector2(0.04, 0.35), "leg_f": Vector2(0.5, 0.12), "leg_b": Vector2(0.5, 0.12), "pan": Vector2(0.12, 0.5)}
+const K_R4_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "pan", "torso", "head", "arm_f"]
+
+
+func _draw_rig4(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, mod: Color, fall: float, seed: float) -> void:
+	# the fat cook: a heavy waddle that rocks from side to side, head lolling, frying pan held out; swings the pan when blocked
+	var R: Dictionary = K_R4
+	var s1: float = sin(ph) * walk
+	var tt: float = time + seed
+	var br: float = sin(tt * 4.0) * (1.0 - walk)
+	var bob: float = absf(s1) * 7.0 + br * 3.0
+	sc *= Vector2(1.0 + 0.04 * absf(cos(ph)) * walk, 1.0 - 0.05 * absf(cos(ph)) * walk)
+	var T: Dictionary = {}
+	var tor: Transform2D = Transform2D(0.09 * s1 + br * 0.01 + lunge * 0.15, Vector2(0, -R["hip"] + bob))
+	T["torso"] = tor
+	T["head"] = tor * Transform2D(-0.09 * s1 + 0.10 * sin(ph * 2.0 - 0.8) * walk - br * 0.04 + 0.3 * _flinch, R["neck"])
+	T["arm_f"] = tor * Transform2D(0.15 + 0.25 * sin(ph + PI) * walk, R["sh_f"])
+	T["arm_b"] = tor * Transform2D(-0.9 + 0.1 * s1 - 1.4 * lunge, R["sh_b"])
+	T["pan"] = T["arm_b"] * Transform2D(0.75 + 0.5 * lunge, R["hand"])
+	T["tail"] = tor * Transform2D(0.1 + 0.15 * sin(ph - 1.4) * walk + 0.06 * sin(tt * 2.0), Vector2(-1, 1), 0.0, R["tail_at"])
+	T["leg_f"] = Transform2D(-0.3 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 8.0))
+	T["leg_b"] = Transform2D(0.3 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 8.0))
+	var root: Transform2D = Transform2D((-1.5 * fall - 0.12 * _flinch) * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 50.0 * sin(fall * PI)))
+	for n in K_R4_ORDER:
+		var tex = kimg("rig4_" + n)
+		if tex == null:
+			continue
+		var pv: Vector2 = K_R4_PIVOT[n]
+		draw_set_transform_matrix(root * T[n])
+		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false, mod)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
 func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, seed: float) -> void:
 	# samurai cook: low guard with the rolling pin held upright, a flourish now and then, and a strike with
 	# a crouch, a dash, a held pose and a wobbly recovery. Squash and stretch carry the weight.
@@ -2953,7 +2992,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var vw2: String = e.get("view", "s")
 	var rig2: bool = kd[0] == "r1" and kimg("rig2_head") != null
 	var rig3: bool = kd[0] == "r3" and kimg("rig3_head") != null
-	if rig3:
+	var rig4: bool = kd[0] == "r4" and kimg("rig4_head") != null
+	if rig3 or rig4:
 		vw2 = "s"
 		var du3: float = clampf(e["die_t"] / 0.45, 0.0, 1.0) if e["dead"] else 0.0
 		var g3: float = 1.0 if e["dead"] or e["born"] >= 0.25 else 0.4 + 0.6 * (e["born"] / 0.25)
@@ -2964,13 +3004,16 @@ func _draw_kfoe(e: Dictionary) -> void:
 			m3 = m3 * Color(0.7, 0.88, 1.0)
 		elif e["burn_t"] > 0.0:
 			m3 = m3 * Color(1.0, 0.72, 0.6)
-		var rs4: float = kd[1] * K_UNIT * 1.3 / K_R3_H * g3
+		var rs4: float = kd[1] * K_UNIT * 1.3 / (K_R4_H if rig4 else K_R3_H) * g3
 		if not e["dead"]:
-			ell(p + Vector2(0, 8), kd[1] * K_UNIT * 0.4, 7.0, Color(0, 0, 0, 0.28))
+			ell(p + Vector2(0, 8), kd[1] * K_UNIT * (0.6 if rig4 else 0.4), 9.0 if rig4 else 7.0, Color(0, 0, 0, 0.36))
 		var f3: float = e.get("fs", dirx)
 		f3 = signf(f3) * maxf(0.18, absf(f3)) if f3 != 0.0 else 0.18
 		_flinch = 0.0 if e["dead"] else sin(clampf(e["hit"] / 0.14, 0.0, 1.0) * PI)
-		_draw_rig3(p + Vector2(0, 10.0), Vector2(f3 * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.62) * TAU + e["ph"], 0.0 if e["dead"] else e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, minf(1.0, du3 * 1.6), e["ph"])
+		if rig4:
+			_draw_rig4(p + Vector2(0, 10.0), Vector2(f3 * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.5) * TAU + e["ph"], 0.0 if e["dead"] else e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, minf(1.0, du3 * 1.6), e["ph"])
+		else:
+			_draw_rig3(p + Vector2(0, 10.0), Vector2(f3 * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.62) * TAU + e["ph"], 0.0 if e["dead"] else e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, minf(1.0, du3 * 1.6), e["ph"])
 		if e["dead"]:
 			return
 		var hh3: float = kd[1] * K_UNIT * 1.3
