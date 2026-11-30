@@ -1,6 +1,6 @@
 """Cut a character drawn on a plain white background into a transparent, cropped PNG.
 
-usage: cut_sprite.py SRC DST [max_side]
+usage: cut_sprite.py SRC DST [max_side] [min_hole_fraction]
 The background is removed by flood fill from the image border, so white areas
 enclosed by the character's outline (eyes, teeth, labels) are kept; only large
 pure-white pockets are treated as see-through holes.
@@ -12,6 +12,7 @@ import numpy as np
 
 src, dst = sys.argv[1], sys.argv[2]
 side = int(sys.argv[3]) if len(sys.argv) > 3 else 320
+hole = float(sys.argv[4]) if len(sys.argv) > 4 else 0.003
 im = Image.open(src).convert("RGB")
 a = np.asarray(im).astype(int)
 h, w = a.shape[:2]
@@ -44,7 +45,7 @@ for y0 in range(0, h, 4):
                     if 0 <= ny < h and 0 <= nx < w and pure[ny, nx] and not seen[ny, nx]:
                         seen[ny, nx] = True
                         q.append((ny, nx))
-            if len(comp) > h * w * 0.003:
+            if len(comp) > h * w * hole:
                 for y, x in comp:
                     bg[y, x] = True
 # keep only the biggest connected piece: crops from a sheet carry bits of their neighbours

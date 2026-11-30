@@ -27,10 +27,10 @@ const K_LANES: Array = [
 const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280), Vector2(749, 340), Vector2(1328, 327), Vector2(421, 474), Vector2(596, 512), Vector2(904, 480), Vector2(1277, 484), Vector2(1511, 541), Vector2(325, 645), Vector2(1136, 634), Vector2(1433, 692)]
 # kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
 const K_TOWERS: Dictionary = {
-	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 100.0],
-	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 0, 90.0],
-	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 96.0],
-	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 96.0],
+	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 100.0, Vector2(0.93, 0.40)],
+	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 90.0, Vector2(0.13, 0.10)],
+	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 96.0, Vector2(0.47, 0.05)],
+	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 96.0, Vector2(0.08, 0.46)],
 }
 # foe -> [sprite, height, tint]
 const K_FOES: Dictionary = {
@@ -48,7 +48,7 @@ const K_FOES: Dictionary = {
 	"boss": ["r6", 147.8, Color(1, 1, 1)],
 }
 # tower -> [seconds between shots, damage]
-const K_PACE: Dictionary = {"fire": [0.55, 11.0], "rock": [2.4, 46.0], "chain": [2.2, 14.0], "spike": [1.0, 40.0]}
+const K_PACE: Dictionary = {"fire": [0.22, 4.6], "rock": [2.4, 46.0], "chain": [2.2, 14.0], "spike": [1.0, 40.0]}
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -121,6 +121,7 @@ var hero: Dictionary = {}
 var hero_sel: bool = false
 var use_bg: bool = false
 var kitchen: bool = false
+var _kface: Dictionary = {}
 var bg_tex: Variant = null
 var ES: float = 1.0
 var SPD: float = 1.0
@@ -987,6 +988,31 @@ func wave_flags() -> Array:
 	return out
 
 
+func kface(si: int) -> float:
+	# a tower is built facing the road and never turns afterwards
+	if _kface.has(si):
+		return _kface[si]
+	var best: float = 1e9
+	var side: float = 1.0
+	for wp in paths:
+		for q in wp:
+			var d: float = q.distance_to(spots[si])
+			if d < best:
+				best = d
+				side = 1.0 if q.x >= spots[si].x else -1.0
+	_kface[si] = side
+	return side
+
+
+func kmuzzle(t: Dictionary) -> Vector2:
+	var kd: Array = K_TOWERS[t["k"]]
+	var img = kimg(kd[2])
+	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
+	var tw2: float = th * (img.get_width() / float(img.get_height()) if img != null else 1.0)
+	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
+	return spots[t["spot"]] + Vector2((kd[5].x - 0.5) * tw2 * dirx, 16.0 - (1.0 - kd[5].y) * th)
+
+
 func tap(p: Vector2) -> void:
 	var w: Vector2 = to_world(p)
 	for fp in wave_flags():
@@ -1207,7 +1233,7 @@ func step(dt: float) -> void:
 		t["anim"] = maxf(0.0, t["anim"] - dt)
 		t["pop"] = maxf(0.0, t["pop"] - dt)
 		t["born"] += dt
-		if t["k"] == "fire" and randf() < dt * 7.0:
+		if not kitchen and t["k"] == "fire" and randf() < dt * 7.0:
 			fx.append({"kind": "dot", "p": spots[t["spot"]] + Vector2(randf_range(-10, 10), -58), "v": Vector2(randf_range(-8, 8), -55), "t": 0.0, "life": 0.5, "col": Color("ffb03a"), "r": randf_range(2.5, 5.0)})
 		if t["cd"] > 0.0 or t["born"] < 0.4:
 			continue
@@ -1221,12 +1247,26 @@ func step(dt: float) -> void:
 		t["anim"] = 0.45 if kitchen else 0.26
 		var top: Vector2 = spots[t["spot"]] + Vector2(0, -92 * ES)
 		if kitchen:
-			top = spots[t["spot"]] + Vector2(0.0, -78.0)
-		if kitchen and t["k"] == "spike":
+			top = kmuzzle(t)
+		if kitchen and t["k"] == "fire":
+			# a jet of flame from the nozzle to the rat, not a ball that flies on its own
+			var aim2: Vector2 = tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.45)
+			var jd: Vector2 = aim2 - top
+			var jl: float = maxf(1.0, jd.length())
+			for fi in 7:
+				var jv: Vector2 = (jd / jl).rotated(randf_range(-0.16, 0.16)) * (jl / 0.28) * randf_range(0.75, 1.1)
+				fx.append({"kind": "dot", "p": top, "v": jv, "t": -0.02 * fi, "life": 0.3, "col": [Color("ffe08a"), Color("ffb03a"), Color("ff7a1a")][fi % 3], "r": randf_range(5.0, 10.0), "free": true})
+			hurt(tg, s["dmg"], true)
+			tg["burn_t"] = 2.0
+		elif kitchen and t["k"] == "spike":
 			shots.append({"kind": "arrow", "p": top, "tg": tg, "dmg": s["dmg"], "pep": true})
-			puff(top, Color("d9d2c4"), 3)
+			fx.append({"kind": "ring", "p": top, "t": 0.0, "life": 0.12, "r": 20.0, "col": Color("fff1c9")})
+			for si2 in 4:
+				fx.append({"kind": "dot", "p": top, "v": Vector2(randf_range(-40, 40), randf_range(-70, -20)), "t": 0.0, "life": randf_range(0.4, 0.7), "col": Color(0.85, 0.82, 0.78, 0.7), "r": randf_range(5.0, 9.0)})
 		elif kitchen and t["k"] == "chain":
 			land({"k": "chain", "to": spots[t["spot"]], "dmg": s["dmg"], "lvl": t["lvl"], "tg": tg})
+			for si3 in 6:
+				fx.append({"kind": "dot", "p": top, "v": Vector2(randf_range(-30, 30), randf_range(-150, -80)), "t": 0.0, "life": randf_range(0.5, 0.9), "col": Color(1, 1, 1, 0.8), "r": randf_range(6.0, 11.0)})
 		elif kitchen and t["k"] == "rock":
 			var kdur: float = clampf(top.distance_to(tg["pos"]) / 240.0, 0.75, 1.15)
 			var klead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * tg["spv"] * SPD * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * kdur)
@@ -1287,7 +1327,7 @@ func step(dt: float) -> void:
 			x["p"] += x["v"] * dt
 			if x["kind"] == "chip":
 				x["v"].y += 620.0 * dt
-			else:
+			elif not x.has("free"):
 				x["v"] *= 0.92
 		i -= 1
 	i = texts.size() - 1
@@ -1858,7 +1898,7 @@ func _draw_ktower(t: Dictionary) -> void:
 		sy = sx
 	# towers are buildings: they never slide, squash or mirror. Shots and smoke carry the action.
 	var kick: float = 0.0
-	var dirx: float = 1.0
+	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
 	var ff: Array = kwalk(kd[2].replace("tw_", "tf_"))
 	if ff.size() > 0 and t["anim"] > 0.0:
 		img = ff[mini(ff.size() - 1, int((1.0 - t["anim"] / 0.45) * ff.size()))]
