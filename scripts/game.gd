@@ -1217,7 +1217,7 @@ func ring_items() -> Array:
 		return out
 	var c: Vector2 = spots[sel] + Vector2(0, -18)
 	var rr: float = 104.0 / maxf(zoom, 0.6) * 0.8
-	var t = tower_at(sel)
+	var t: Variant = tower_at(sel)
 	if t == null:
 		for i in ORDER.size():
 			var a: float = -PI * 0.5 + TAU * i / ORDER.size()
@@ -2456,7 +2456,7 @@ func _draw_ring() -> void:
 	var c: Vector2 = spots[sel] + Vector2(0, -18)
 	var rr: float = items[0][1].distance_to(c)
 	var r: float = ring_r()
-	var t = tower_at(sel)
+	var t: Variant = tower_at(sel)
 	if t != null and t["k"] != "cat":
 		# reach of the selected tower
 		var rg: float = stat(t)["range"]
