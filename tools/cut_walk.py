@@ -25,6 +25,13 @@ while q:
     bg[y, x] = True
     q.extend(((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)))
 fg = ~bg
+# drawn ground shadows: pale grey smudges under the feet. The game casts its own shadow.
+rows = np.where(fg.any(axis=1))[0]
+if len(rows):
+    cut = rows.max() - int((rows.max() - rows.min()) * 0.13)
+    pale = (a.min(axis=2) > 150) & ((a.max(axis=2) - a.min(axis=2)) < 26)
+    pale[:cut] = False
+    fg &= ~pale
 lab = np.zeros((h, w), int)
 comps = []
 for y0 in range(0, h, 3):

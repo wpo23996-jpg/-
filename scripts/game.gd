@@ -564,10 +564,46 @@ func sbox(bg: Color, border: Color, radius: int = 16, bw: int = 4) -> StyleBoxFl
 	return s
 
 
+func ktex(n: String):
+	var path: String = "res://assets/kitchen/ui/%s.png" % n
+	if kitchen and ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+
+func tbox(n: String, mx: float, my: float, pad_x: float, pad_y: float, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	# hand-drawn panel stretched nine-patch style: corners keep their shape, the middle stretches
+	var sb := StyleBoxTexture.new()
+	sb.texture = ktex(n)
+	sb.texture_margin_left = mx
+	sb.texture_margin_right = mx
+	sb.texture_margin_top = my
+	sb.texture_margin_bottom = my
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	sb.modulate_color = tint
+	return sb
+
+
 func mk_button(text: String, kind: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	if ktex("button") != null:
+		var art: String = "button" if kind == "gold" else "card"
+		var mxy: Vector2 = Vector2(92, 70) if kind == "gold" else Vector2(46, 46)
+		var pad: Vector2 = Vector2(30, 16) if kind == "gold" else Vector2(22, 14)
+		var dim: Color = Color(0.72, 0.62, 0.5) if kind == "dark" else Color.WHITE
+		b.add_theme_stylebox_override("normal", tbox(art, mxy.x, mxy.y, pad.x, pad.y, dim))
+		b.add_theme_stylebox_override("hover", tbox(art, mxy.x, mxy.y, pad.x, pad.y, dim.lightened(0.06)))
+		b.add_theme_stylebox_override("pressed", tbox(art, mxy.x, mxy.y, pad.x, pad.y, dim.darkened(0.16)))
+		b.add_theme_stylebox_override("disabled", tbox(art, mxy.x, mxy.y, pad.x, pad.y, Color(dim.r * 0.6, dim.g * 0.6, dim.b * 0.6, 0.85)))
+		for n2 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(n2, Color("3a2110"))
+		b.add_theme_color_override("font_disabled_color", Color(0.23, 0.13, 0.06, 0.6))
+		return b
 	var ink := Color("2b1a0e")
 	var base := Color("f2c14e")
 	if kind == "card":
@@ -606,24 +642,50 @@ func _build_ui() -> void:
 	layer.add_child(root)
 
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 18))
-	top.position = Vector2(16, 12)
-	top.size = Vector2(620, 60)
+	var skinned: bool = ktex("plaque") != null
+	if skinned:
+		top.add_theme_stylebox_override("panel", tbox("plaque", 70, 62, 44, 14))
+	else:
+		top.add_theme_stylebox_override("panel", sbox(Color("5b3a21"), Color("2b1a0e"), 18))
+	top.position = Vector2(12, 8)
+	top.size = Vector2(500 if skinned else 620, 76 if skinned else 60)
 	root.add_child(top)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 22)
+	hb.add_theme_constant_override("separation", 10 if skinned else 22)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(hb)
 	var cream := Color("f6ead0")
-	lbl_wave = mk_label("", 24, cream)
-	lbl_life = mk_label("", 24, Color("ff8f7a"))
-	lbl_gold = mk_label("", 24, Color("ffd76a"))
-	hb.add_child(lbl_wave)
+	lbl_wave = mk_label("", 26 if skinned else 24, cream)
+	lbl_life = mk_label("", 26 if skinned else 24, cream if skinned else Color("ff8f7a"))
+	lbl_gold = mk_label("", 26 if skinned else 24, cream if skinned else Color("ffd76a"))
+	for pr in [["heart", lbl_life], ["coin", lbl_gold], ["skull", lbl_wave]]:
+		if skinned:
+			var ic2 := TextureRect.new()
+			ic2.texture = ktex(pr[0])
+			ic2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic2.custom_minimum_size = Vector2(38, 38)
+			hb.add_child(ic2)
+			pr[1].add_theme_color_override("font_outline_color", Color("2b1a0e"))
+			pr[1].add_theme_constant_override("outline_size", 6)
+			pr[1].custom_minimum_size = Vector2(64, 0)
+	if not skinned:
+		hb.add_child(lbl_wave)
 	hb.add_child(lbl_life)
 	hb.add_child(lbl_gold)
+	if skinned:
+		hb.move_child(lbl_life, 1)
+		hb.move_child(lbl_gold, 3)
+		hb.add_child(lbl_wave)
 	btn_speed = mk_button("×1", "card")
 	btn_speed.custom_minimum_size = Vector2(76, 0)
 	btn_speed.pressed.connect(_on_speed)
-	hb.add_child(btn_speed)
+	if skinned:
+		btn_speed.position = Vector2(524, 16)
+		btn_speed.size = Vector2(84, 60)
+		root.add_child(btn_speed)
+	else:
+		hb.add_child(btn_speed)
 
 	hint = mk_label("点一块石台来建塔", 22, Color("fff6dc"))
 	hint.position = Vector2(0, 548)
@@ -671,6 +733,8 @@ func _build_ui() -> void:
 		b.custom_minimum_size = Vector2(165, 112)
 		b.add_theme_font_size_override("font_size", 20)
 		var ic = tw(TOWERS[k]["imgs"][0])
+		if kitchen:
+			ic = kimg(K_TOWERS[k][2])
 		if ic != null:
 			b.icon = ic
 			b.expand_icon = true
@@ -699,11 +763,14 @@ func _build_ui() -> void:
 	modal.size = Vector2(VW, VH)
 	root.add_child(modal)
 	var pc := PanelContainer.new()
-	var ps := sbox(Color("f3e2b5"), Color("2b1a0e"), 26, 6)
-	ps.content_margin_left = 30
-	ps.content_margin_right = 30
-	ps.content_margin_top = 28
-	ps.content_margin_bottom = 30
+	var ps: StyleBox = sbox(Color("f3e2b5"), Color("2b1a0e"), 26, 6)
+	if ktex("panel") != null:
+		ps = tbox("panel", 96, 96, 62, 58)
+	else:
+		ps.content_margin_left = 30
+		ps.content_margin_right = 30
+		ps.content_margin_top = 28
+		ps.content_margin_bottom = 30
 	pc.add_theme_stylebox_override("panel", ps)
 	pc.position = Vector2(350, 90)
 	pc.size = Vector2(580, 0)
@@ -733,7 +800,7 @@ func _modal_title(t: String, sub: String) -> void:
 
 func _show_intro() -> void:
 	_clear_modal()
-	_modal_title("守线", "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。")
+	_modal_title("后厨保卫战" if kitchen else "守线", ("点空位造塔，别让老鼠偷走奶酪。\n每守住一波，三选一拿一个强化。" if kitchen else "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。"))
 	var b := mk_button("开始", "gold")
 	b.custom_minimum_size = Vector2(0, 76)
 	b.add_theme_font_size_override("font_size", 30)
@@ -805,9 +872,14 @@ func _show_end(win: bool) -> void:
 
 
 func _refresh() -> void:
-	lbl_wave.text = "波次 %d/10" % mini(wave, 10)
-	lbl_life.text = "生命 %d" % maxi(0, lives)
-	lbl_gold.text = "金币 %d" % int(gold)
+	if kitchen:
+		lbl_wave.text = "%d/10" % mini(wave, 10)
+		lbl_life.text = "%d" % maxi(0, lives)
+		lbl_gold.text = "%d" % int(gold)
+	else:
+		lbl_wave.text = "波次 %d/10" % mini(wave, 10)
+		lbl_life.text = "生命 %d" % maxi(0, lives)
+		lbl_gold.text = "金币 %d" % int(gold)
 	if cannon_cd > 0.0:
 		btn_cannon.text = "主炮\n%d 秒" % int(ceil(cannon_cd))
 		btn_cannon.disabled = true
@@ -1071,7 +1143,7 @@ func kmuzzle(t: Dictionary) -> Vector2:
 	var img = kimg(kd[2])
 	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
 	if kwalk(kd[2].replace("tw_", "tf_")).size() >= 3:
-		return spots[t["spot"]] + Vector2(0.0, 16.0 - th * 1.3 * 0.9)
+		return spots[t["spot"]] + Vector2(0.0, 16.0 - th * 1.15 * 0.9)
 	var tw2: float = th * (img.get_width() / float(img.get_height()) if img != null else 1.0)
 	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
 	return spots[t["spot"]] + Vector2((kd[5].x - 0.5) * tw2 * dirx, 16.0 - (1.0 - kd[5].y) * th)
@@ -2070,7 +2142,7 @@ func _draw_ktower(t: Dictionary) -> void:
 		var since: float = time - t.get("shot_t", -99.0)
 		var rate2: float = TOWERS[t["k"]]["rate"]
 		img = ff[1] if since < 0.14 else (ff[2] if since < rate2 * 0.55 else ff[0])
-		th *= 1.3
+		th *= 1.15
 	var tw2: float = th * img.get_width() / float(img.get_height())
 	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
 	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
