@@ -884,7 +884,7 @@ func _refresh() -> void:
 		btn_cannon.text = "主炮\n%d 秒" % int(ceil(cannon_cd))
 		btn_cannon.disabled = true
 	else:
-		btn_cannon.text = "主炮\n按住拖到目标"
+		btn_cannon.text = "主炮\n按住拖动" if kitchen else "主炮\n按住拖到目标"
 		btn_cannon.disabled = false
 	var t: Variant = null
 	if sel >= 0:
@@ -1221,12 +1221,12 @@ func start_wave() -> void:
 	state = "wave"
 	queue.clear()
 	var t: float = 0.4
-	var sc: float = (1.0 + 0.2 * (wave - 1)) * (1.6 if kitchen else 1.0)
+	var sc: float = (1.0 + 0.2 * (wave - 1)) * (1.2 if kitchen else 1.0)
 	var lane: int = (wave - 1) % 2
 	for g in WAVES[wave - 1]:
-		for i in g[1]:
+		for i in (int(ceil(g[1] * 1.5)) if kitchen else g[1]):
 			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
-			t += g[2] * (1.7 if kitchen else 1.0)
+			t += g[2] * (1.15 if kitchen else 1.0)
 		t += 0.8
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
@@ -1267,8 +1267,14 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		e["die_t"] = 0.0
 		var pay: float = FOES[e["k"]]["pay"] * M["gold"]
 		gold += pay
-		texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 14), "s": "+%d" % int(round(pay)), "t": -0.12, "col": Color("ffd76a"), "sz": 24})
-		puff(e["pos"] + Vector2(0, -FOES[e["k"]]["h"] * 0.4), Color("ffffff"), 7)
+		if kitchen:
+			for ci in clampi(int(pay / 6.0), 1, 5):
+				fx.append({"kind": "coin", "p": e["pos"], "p0": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] * 0.5), "side": randf_range(-46.0, 46.0), "t": -0.07 * ci, "life": 1.0})
+			for di in 5:
+				fx.append({"kind": "smoke", "p": e["pos"] + Vector2(randf_range(-14, 14), -6), "v": Vector2(randf_range(-40, 40), randf_range(-50, -10)), "t": 0.0, "life": randf_range(0.5, 0.8), "r": randf_range(10.0, 16.0), "col": Color(0.96, 0.92, 0.82, 0.6)})
+		else:
+			texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 14), "s": "+%d" % int(round(pay)), "t": -0.12, "col": Color("ffd76a"), "sz": 24})
+			puff(e["pos"] + Vector2(0, -FOES[e["k"]]["h"] * 0.4), Color("ffffff"), 7)
 		if e["k"] == "boss":
 			shake = 0.6
 			for i in 5:
@@ -1286,7 +1292,26 @@ func target_in(c: Vector2, rng: float):
 	return best
 
 
+func klife(dt: float) -> void:
+	# small signs of life so the kitchen never sits perfectly still
+	var ks: float = 1920.0 / 1672.0
+	for e in foes:
+		if not e["dead"] and randf() < dt * 2.4:
+			fx.append({"kind": "smoke", "p": e["pos"] + Vector2(-e["face"] * 10.0, 6.0), "v": Vector2(-e["face"] * 18.0, -14.0), "t": 0.0, "life": randf_range(0.35, 0.6), "r": randf_range(5.0, 9.0), "col": Color(0.98, 0.95, 0.86, 0.5)})
+	for t in towers:
+		if t["born"] < 0.4:
+			continue
+		if t["k"] == "chain" and randf() < dt * 3.0:
+			fx.append({"kind": "smoke", "p": kmuzzle(t) + Vector2(randf_range(-4, 4), 0), "v": Vector2(randf_range(-10, 10), -46.0), "t": 0.0, "life": randf_range(0.6, 1.0), "r": randf_range(5.0, 9.0), "col": Color(1, 1, 1, 0.55)})
+		elif t["k"] == "fire" and randf() < dt * 14.0:
+			fx.append({"kind": "flame", "p": kmuzzle(t), "v": Vector2(randf_range(-6, 6), -22.0), "t": 0.0, "life": 0.16, "r": randf_range(2.5, 4.0)})
+	if randf() < dt * 3.5:
+		fx.append({"kind": "smoke", "p": Vector2(randf_range(60, 120), randf_range(590, 620)) * ks, "v": Vector2(randf_range(-8, 14), -40.0), "t": 0.0, "life": randf_range(1.2, 1.9), "r": randf_range(12.0, 20.0), "col": Color(1, 1, 1, 0.35)})
+
+
 func step(dt: float) -> void:
+	if kitchen:
+		klife(dt)
 	time += dt
 	if cannon_cd > 0.0:
 		var before: int = int(ceil(cannon_cd))
@@ -1894,6 +1919,17 @@ func _draw() -> void:
 				draw_arc(sp + Vector2(0, -24), rr, 0.0, TAU, 72, Color(1, 1, 1, 0.7), 3.0, true)
 			else:
 				draw_arc(sp, 56.0, 0.0, TAU, 40, Color("ffd76a"), 5.0, true)
+	if kitchen:
+		# flies circling the vegetables
+		var ks2: float = 1920.0 / 1672.0
+		for fi2 in 3:
+			var fc: Vector2 = [Vector2(70, 85), Vector2(36, 372), Vector2(215, 880)][fi2] * ks2
+			var ft: float = time * (1.7 + 0.3 * fi2) + fi2 * 2.1
+			var fp2: Vector2 = fc + Vector2(cos(ft) * 46.0 + cos(ft * 2.7) * 14.0, sin(ft * 1.3) * 26.0 + sin(ft * 3.1) * 9.0)
+			var wing: float = 4.0 + 2.0 * sin(time * 60.0 + fi2)
+			draw_circle(fp2 + Vector2(-3, -3), wing * 0.7, Color(1, 1, 1, 0.5))
+			draw_circle(fp2 + Vector2(3, -3), wing * 0.7, Color(1, 1, 1, 0.5))
+			draw_circle(fp2, 2.6, Color(0.12, 0.1, 0.1))
 	for fp in wave_flags():
 		var pu: float = 1.0 + 0.08 * sin(time * 5.0)
 		draw_circle(fp + Vector2(0, 4), 36.0 * pu, Color(0, 0, 0, 0.3))
@@ -2022,8 +2058,26 @@ func _draw() -> void:
 		elif x["kind"] == "smoke":
 			var sr3: float = x["r"] * (0.55 + 0.75 * u)
 			var sa3: float = 0.5 * (1.0 - u)
-			draw_circle(x["p"], sr3, Color(0.33, 0.3, 0.28, sa3))
-			draw_circle(x["p"] + Vector2(-sr3 * 0.22, -sr3 * 0.25), sr3 * 0.62, Color(0.55, 0.52, 0.5, sa3))
+			if x.has("col"):
+				var sc3: Color = x["col"]
+				sc3.a *= 1.0 - u
+				draw_circle(x["p"], sr3, sc3)
+			else:
+				draw_circle(x["p"], sr3, Color(0.33, 0.3, 0.28, sa3))
+				draw_circle(x["p"] + Vector2(-sr3 * 0.22, -sr3 * 0.25), sr3 * 0.62, Color(0.55, 0.52, 0.5, sa3))
+		elif x["kind"] == "coin":
+			var ct = ktex("coin")
+			if ct != null:
+				# hop out sideways, then sail to the gold counter on the HUD
+				var a0: Vector2 = x["p0"] + Vector2(x["side"], 0.0) * minf(1.0, u / 0.35) + Vector2(0, -70.0 * sin(minf(1.0, u / 0.35) * PI))
+				var cp: Vector2 = a0
+				var cs: float = 26.0
+				if u > 0.45:
+					var fl: float = (u - 0.45) / 0.55
+					fl = fl * fl * (3.0 - 2.0 * fl)
+					cp = a0.lerp(to_world(Vector2(226, 48)), fl)
+					cs = lerpf(26.0, 30.0 / zoom, fl)
+				draw_texture_rect(ct, Rect2(cp.x - cs * 0.5, cp.y - cs * 0.5, cs, cs), false)
 		elif x["kind"] == "burst":
 			# comic starburst at the instant of impact
 			var bs: float = x["r"] * (0.55 + 0.45 * minf(1.0, u * 3.0))
