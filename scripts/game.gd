@@ -1310,6 +1310,9 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		e["die_t"] = 0.0
 		var pay: float = FOES[e["k"]]["pay"] * M["gold"]
 		gold += pay
+		if kitchen and e.has("carry"):
+			texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 30), "s": "奶酪保住了!", "t": 0.0, "col": Color("b6ff8a"), "sz": 28})
+			fx.append({"kind": "ring", "p": e["pos"], "t": 0.0, "life": 0.4, "r": 46.0, "col": Color("ffe04a")})
 		if kitchen:
 			sfx("die%d" % (1 + randi() % 3), -11.0, 0.09, 0.2)
 			sfx("coin", -14.0, 0.2)
@@ -1327,12 +1330,19 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		_refresh()
 
 
+func urgency(e: Dictionary) -> float:
+	# lower = shoot first: a rat running off with cheese beats any rat still on its way in
+	if e.has("carry"):
+		return -1e6 + e["d"]
+	return totals[e["pi"]] - e["d"]
+
+
 func target_in(c: Vector2, rng: float):
 	var best: Variant = null
 	for e in foes:
 		if e["dead"]:
 			continue
-		if e["pos"].distance_to(c) <= rng and (best == null or totals[e["pi"]] - e["d"] < totals[best["pi"]] - best["d"]):
+		if e["pos"].distance_to(c) <= rng and (best == null or urgency(e) < urgency(best)):
 			best = e
 	return best
 
@@ -1524,8 +1534,13 @@ func step(dt: float) -> void:
 			else:
 				sp *= 0.4
 		e["lunge"] = maxf(0.0, e.get("lunge", 0.0) - dt)
-		e["d"] += sp * dt
-		var dr: Vector2 = dir_at(e["pi"], e["d"])
+		var dr: Vector2
+		if e.has("carry"):
+			e["d"] -= sp * 0.85 * dt
+			dr = -dir_at(e["pi"], e["d"])
+		else:
+			e["d"] += sp * dt
+			dr = dir_at(e["pi"], e["d"])
 		e["nrm"] = e["nrm"].lerp(dr.orthogonal(), minf(1.0, 5.0 * dt))
 		# which way the rat is seen: side on, coming toward the camera, or walking away
 		var vw: String = e.get("view", "s")
@@ -1540,10 +1555,17 @@ func step(dt: float) -> void:
 		e["pos"] = pos_at(e["pi"], e["d"] - e["kb"]) + e["nrm"] * e["lat"]
 		if absf(dr.x) > 0.5:
 			e["face"] = signf(dr.x)
-		if e["d"] >= totals[e["pi"]] and not e["dead"]:
+		if kitchen and not e.has("carry") and e["d"] >= totals[e["pi"]] and not e["dead"]:
+			# reached the pantry: it grabs a piece of cheese and has to carry it all the way back out
+			e["carry"] = true
+			e["d"] = totals[e["pi"]] - 2.0
+			e["blk"] = null
+			sfx("leak", -9.0)
+			texts.append({"p": e["pos"] + Vector2(-60, -70), "s": "奶酪被偷了!", "t": 0.0, "col": Color("ffe04a"), "sz": 30})
+		elif (e["d"] >= totals[e["pi"]] or (e.has("carry") and e["d"] <= 0.0)) and not e["dead"]:
 			e["gone"] = true
 			foes.remove_at(i)
-			lives -= 10 if e["k"] == "boss" else 1
+			lives -= (5 if kitchen else 10) if e["k"] == "boss" else 1
 			sfx("leak", -5.0)
 			shake = maxf(shake, 0.3)
 			flash_t = 1.0
@@ -1870,12 +1892,27 @@ func _process(dt: float) -> void:
 			_show_perks()
 		if kitchen and frame == 1130:
 			_save("shot_ui_perk.png")
+		if kitchen and frame == 560:
+			var lead2: Variant = null
+			for e2 in foes:
+				if not e2["dead"] and (lead2 == null or e2["d"] > lead2["d"]):
+					lead2 = e2
+			if lead2 != null:
+				lead2["d"] = totals[lead2["pi"]] - 380.0
+				lead2["hp"] = lead2["max"] * 3.0
+				lead2["max"] = lead2["hp"]
 		if kitchen and frame == 1140:
 			modal.visible = false
-			build_box.visible = true
-			btn_next.visible = false
+			for si9 in spots.size():
+				if tower_at(si9) == null:
+					sel = si9
+					break
+			_refresh()
 		if kitchen and frame == 1170:
 			_save("shot_ui_build.png")
+		if kitchen and frame == 1175:
+			sel = -1
+			_refresh()
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
 			perk_shot = true
 			_save("shot_perk.png")
@@ -2503,6 +2540,18 @@ func _draw_kfoe(e: Dictionary) -> void:
 	draw_set_transform(_off + p + Vector2(lg, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
+	if e.has("carry"):
+		var cz: float = clampf(h * 0.42, 16.0, 34.0)
+		var cc: Vector2 = p + Vector2(-dirx * h * 0.12, -h * 0.98 - cz * 0.3 - hop + 2.0 * sin(cyc * TAU * 2.0))
+		var wedge := PackedVector2Array([cc + Vector2(-cz, cz * 0.45), cc + Vector2(cz, cz * 0.45), cc + Vector2(cz, -cz * 0.1), cc + Vector2(-cz * 0.2, -cz * 0.7)])
+		var rim := PackedVector2Array()
+		for q2 in wedge:
+			rim.append(cc + (q2 - cc) * 1.18)
+		draw_colored_polygon(rim, Color("2b1a0e"))
+		draw_colored_polygon(wedge, Color("ffcf3a"))
+		draw_colored_polygon(PackedVector2Array([wedge[0], wedge[1], cc + Vector2(cz, cz * 0.18), cc + Vector2(-cz, cz * 0.18)]), Color("f0a826"))
+		draw_circle(cc + Vector2(cz * 0.3, cz * 0.02), cz * 0.14, Color("d98c1a"))
+		draw_circle(cc + Vector2(-cz * 0.25, cz * 0.1), cz * 0.1, Color("d98c1a"))
 	if e["hp"] < e["max"]:
 		var bw: float = clampf(h * 0.5, 18.0, 56.0)
 		var y: float = p.y - h - 2.0
