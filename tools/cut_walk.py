@@ -1,6 +1,6 @@
 """Split a walk-cycle strip (N poses in a row on white) into N aligned transparent frames.
 
-usage: cut_walk.py SHEET OUT_PREFIX N [height] [mass|base]
+usage: cut_walk.py SHEET OUT_PREFIX N [height] [mass|base] [rows]
 Frames share one canvas: feet on the bottom edge, centre of mass on the vertical midline,
 one common scale, so the character does not jitter when the frames are played.
 """
@@ -49,7 +49,11 @@ for y0 in range(0, h, 3):
                         lab[ny, nx] = cur
                         q.append((ny, nx))
             comps.append((pts, cur))
-keep = sorted(sorted(comps, reverse=True)[:n], key=lambda c: np.where(lab == c[1])[1].mean())
+rows_n = int(sys.argv[6]) if len(sys.argv) > 6 else 1     # strips laid out on several rows read row by row
+def _key(c):
+    ys_, xs_ = np.where(lab == c[1])
+    return (int(ys_.mean() / (h / rows_n)), xs_.mean())
+keep = sorted(sorted(comps, reverse=True)[:n], key=_key)
 parts = []
 for _, c in keep:
     m = lab == c

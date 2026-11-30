@@ -32,6 +32,7 @@ const K_TOWERS: Dictionary = {
 	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 90.0, Vector2(0.13, 0.10)],
 	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 96.0, Vector2(0.47, 0.05)],
 	"spike": ["胡椒炮", "单体重击", "tw_spike", -1, 96.0, Vector2(0.08, 0.46)],
+	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tb_spike", 0, 60.0, Vector2(0.5, 0.5)],
 }
 # foe -> [sprite, height, tint]
 const K_FOES: Dictionary = {
@@ -67,7 +68,7 @@ var TOWERS: Dictionary = {
 	"chain": {"name": "锁链塔", "note": "范围减速", "cost": 80, "dmg": 9.0, "rate": 1.05, "range": 180.0, "imgs": [24, 25, 26], "proj": 52, "splash": 72.0},
 	"spike": {"name": "铁刺塔", "note": "单体重击", "cost": 100, "dmg": 62.0, "rate": 1.6, "range": 235.0, "imgs": [15, 16, 17], "proj": 49},
 }
-const ORDER: Array = ["fire", "rock", "chain", "spike"]
+var ORDER: Array = ["fire", "rock", "chain", "spike"]
 var FOES: Dictionary = {
 	"grunt": {"mon": "A1", "hp": 30.0, "sp": 78.0, "h": 76.0, "pay": 6},
 	"goblin": {"mon": "A4", "hp": 16.0, "sp": 122.0, "h": 58.0, "pay": 4},
@@ -130,6 +131,7 @@ var hero: Dictionary = {}
 var hero_sel: bool = false
 var use_bg: bool = false
 var kitchen: bool = false
+var cats: Array = []
 var _kface: Dictionary = {}
 var bg_tex: Variant = null
 var ES: float = 1.0
@@ -204,6 +206,9 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/kitchen/map1.png"):
 		bg_tex = load("res://assets/kitchen/map1.png")
 		kitchen = true
+		# barracks: cats that stand on the road and fight rats hand to hand
+		TOWERS["cat"] = {"name": "", "note": "", "cost": 70, "dmg": 9.0, "rate": 0.95, "range": 170.0, "imgs": [15, 16, 17], "proj": 49}
+		ORDER = ["fire", "cat", "rock", "chain", "spike"]
 		for k in K_TOWERS:
 			TOWERS[k]["name"] = K_TOWERS[k][0]
 			TOWERS[k]["note"] = K_TOWERS[k][1]
@@ -270,7 +275,7 @@ func _ready() -> void:
 		modal.visible = false
 		state = "build"
 		wave = 3
-		gold = 420.0 if kitchen else 900.0
+		gold = 520.0 if kitchen else 900.0
 		_refresh()
 	else:
 		_show_intro()
@@ -499,6 +504,7 @@ func _reset() -> void:
 	wave = 0
 	state = "build"
 	towers.clear()
+	cats.clear()
 	decals.clear()
 	foes.clear()
 	shots.clear()
@@ -728,8 +734,8 @@ func _build_ui() -> void:
 	root.add_child(btn_cannon)
 
 	build_box = HBoxContainer.new()
-	build_box.position = Vector2(295, 590)
-	build_box.size = Vector2(692, 112)
+	build_box.position = Vector2(212 if kitchen else 295, 590)
+	build_box.size = Vector2(880 if kitchen else 692, 112)
 	build_box.add_theme_constant_override("separation", 10)
 	root.add_child(build_box)
 	for k in ORDER:
@@ -738,7 +744,7 @@ func _build_ui() -> void:
 		b.add_theme_font_size_override("font_size", 20)
 		var ic = tw(TOWERS[k]["imgs"][0])
 		if kitchen:
-			ic = kimg(K_TOWERS[k][2])
+			ic = kimg("cat_w0") if k == "cat" else kimg(K_TOWERS[k][2])
 		if ic != null:
 			b.icon = ic
 			b.expand_icon = true
@@ -939,6 +945,20 @@ func build(spot: int, k: String) -> bool:
 		return false
 	gold -= cost_of(k, 0)
 	towers.append({"k": k, "spot": spot, "lvl": 1, "cd": 0.5, "flash": 0.0, "anim": 0.0, "born": 0.0, "pop": 0.0})
+	if k == "cat":
+		# rally point: the nearest stretch of road; three cats take up posts across it
+		var tref: Dictionary = towers[towers.size() - 1]
+		var rally: Vector2 = spots[spot]
+		var bestd: float = 1e9
+		for wp in paths:
+			for q in wp:
+				var dq: float = q.distance_to(spots[spot])
+				if dq < bestd:
+					bestd = dq
+					rally = q
+		for ci in 3:
+			var post: Vector2 = rally + [Vector2(-22, -14), Vector2(22, -8), Vector2(0, 18)][ci]
+			cats.append({"t": tref, "pos": spots[spot], "post": post, "hp": 70.0, "max": 70.0, "cd": 0.3, "tg": null, "dead": false, "resp": 0.0, "face": 1.0, "atk": 0.0, "d": 0.0, "moving": false})
 	fx.append({"kind": "ring", "p": spots[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
 	for i in 14:
 		var a: float = randf() * TAU
@@ -952,6 +972,10 @@ func upgrade(t: Dictionary) -> bool:
 	gold -= cost_of(t["k"], t["lvl"])
 	t["lvl"] += 1
 	t["pop"] = 0.35
+	for c in cats:
+		if is_same(c["t"], t):
+			c["max"] = 70.0 * pow(1.5, t["lvl"] - 1)
+			c["hp"] = c["max"]
 	fx.append({"kind": "ring", "p": spots[t["spot"]] + Vector2(0, -30), "t": 0.0, "life": 0.45, "r": 96.0, "col": Color("ffd76a")})
 	for i in 18:
 		var a: float = randf() * TAU
@@ -971,6 +995,10 @@ func _on_sell() -> void:
 	if t != null:
 		gold += sell_value(t)
 		towers.erase(t)
+		for ci in range(cats.size() - 1, -1, -1):
+			if is_same(cats[ci]["t"], t):
+				cats[ci]["dead"] = true
+				cats.remove_at(ci)
 	sel = -1
 	_refresh()
 
@@ -1296,7 +1324,68 @@ func target_in(c: Vector2, rng: float):
 	return best
 
 
+func kcats(dt: float) -> void:
+	for c in cats:
+		var home: Vector2 = spots[c["t"]["spot"]]
+		if c["dead"]:
+			c["resp"] -= dt
+			if c["resp"] <= 0.0:
+				c["dead"] = false
+				c["hp"] = c["max"]
+				c["pos"] = home
+			continue
+		c["atk"] = maxf(0.0, c["atk"] - dt)
+		c["cd"] -= dt
+		var tg = c["tg"]
+		if tg != null and (tg["dead"] or tg.has("gone") or tg["pos"].distance_to(c["post"]) > 150.0):
+			if is_same(tg.get("blk"), c):
+				tg["blk"] = null
+			tg = null
+			c["tg"] = null
+		if tg == null:
+			var bd: float = 96.0
+			for e in foes:
+				if e["dead"] or e.get("blk") != null:
+					continue
+				var de: float = e["pos"].distance_to(c["post"])
+				if de < bd:
+					bd = de
+					tg = e
+			if tg != null:
+				c["tg"] = tg
+				tg["blk"] = c
+		var goal: Vector2 = c["post"]
+		if tg != null:
+			var side: float = 1.0 if c["pos"].x >= tg["pos"].x else -1.0
+			goal = tg["pos"] + Vector2(side * 30.0, 2.0)
+		var dv: Vector2 = goal - c["pos"]
+		c["moving"] = dv.length() > 5.0
+		if c["moving"]:
+			var stp: float = minf(dv.length(), 120.0 * dt)
+			c["pos"] += dv.normalized() * stp
+			c["d"] += stp
+			if absf(dv.x) > 2.0:
+				c["face"] = signf(dv.x)
+		if tg != null and dv.length() <= 12.0:
+			c["face"] = 1.0 if tg["pos"].x >= c["pos"].x else -1.0
+			if c["cd"] <= 0.0:
+				c["cd"] = TOWERS["cat"]["rate"]
+				c["atk"] = 0.36
+				c["hit_t"] = 0.16
+		if c.get("hit_t", 0.0) > 0.0:
+			c["hit_t"] -= dt
+			if c["hit_t"] <= 0.0 and tg != null and not tg["dead"]:
+				var hp2: Vector2 = tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.5)
+				hurt(tg, TOWERS["cat"]["dmg"] * pow(1.6, c["t"]["lvl"] - 1), true)
+				fx.append({"kind": "burst", "p": hp2, "t": 0.0, "life": 0.14, "r": 16.0, "rot": randf() * TAU})
+				if randf() < 0.3:
+					texts.append({"p": hp2 + Vector2(0, -20), "s": ["砰!", "啪!", "梆!"][randi() % 3], "t": 0.0, "col": Color("fff1c9"), "sz": 26, "rot": randf_range(-0.3, 0.3)})
+		elif tg == null and not c["moving"] and c["hp"] < c["max"]:
+			c["hp"] = minf(c["max"], c["hp"] + 6.0 * dt)
+
+
 func klife(dt: float) -> void:
+	kcats(dt)
 	# small signs of life so the kitchen never sits perfectly still
 	var ks: float = 1920.0 / 1672.0
 	for e in foes:
@@ -1356,6 +1445,28 @@ func step(dt: float) -> void:
 			if randf() < dt * 9.0:
 				fx.append({"kind": "dot", "p": e["pos"] + Vector2(randf_range(-12, 12), -FOES[e["k"]]["h"] * randf_range(0.2, 0.8)), "v": Vector2(randf_range(-10, 10), -70), "t": 0.0, "life": 0.4, "col": Color("ff8a2a"), "r": randf_range(3.0, 6.0)})
 		e["hit"] = maxf(0.0, e["hit"] - dt)
+		var blk = e.get("blk")
+		if blk != null:
+			if blk["dead"] or not is_same(blk["tg"], e):
+				e["blk"] = null
+			elif blk["pos"].distance_to(e["pos"]) < 44.0:
+				sp = 0.0
+				e["face"] = 1.0 if blk["pos"].x >= e["pos"].x else -1.0
+				e["bcd"] = e.get("bcd", 0.6) - dt
+				if e["bcd"] <= 0.0:
+					e["bcd"] = 1.0
+					e["lunge"] = 0.2
+					blk["hp"] -= 3.0 + e["max"] * 0.035
+					if blk["hp"] <= 0.0:
+						blk["dead"] = true
+						blk["resp"] = 9.0
+						blk["tg"] = null
+						e["blk"] = null
+						for di2 in 5:
+							fx.append({"kind": "smoke", "p": blk["pos"] + Vector2(randf_range(-12, 12), -8), "v": Vector2(randf_range(-40, 40), randf_range(-50, -10)), "t": 0.0, "life": randf_range(0.5, 0.8), "r": randf_range(9.0, 14.0), "col": Color(0.96, 0.92, 0.82, 0.6)})
+			else:
+				sp *= 0.4
+		e["lunge"] = maxf(0.0, e.get("lunge", 0.0) - dt)
 		e["d"] += sp * dt
 		var dr: Vector2 = dir_at(e["pi"], e["d"])
 		e["nrm"] = e["nrm"].lerp(dr.orthogonal(), minf(1.0, 5.0 * dt))
@@ -1363,6 +1474,7 @@ func step(dt: float) -> void:
 		if absf(dr.x) > 0.5:
 			e["face"] = signf(dr.x)
 		if e["d"] >= totals[e["pi"]] and not e["dead"]:
+			e["gone"] = true
 			foes.remove_at(i)
 			lives -= 10 if e["k"] == "boss" else 1
 			shake = maxf(shake, 0.3)
@@ -1400,6 +1512,8 @@ func step(dt: float) -> void:
 		t["born"] += dt
 		if not kitchen and t["k"] == "fire" and randf() < dt * 7.0:
 			fx.append({"kind": "dot", "p": spots[t["spot"]] + Vector2(randf_range(-10, 10), -58), "v": Vector2(randf_range(-8, 8), -55), "t": 0.0, "life": 0.5, "col": Color("ffb03a"), "r": randf_range(2.5, 5.0)})
+		if t["k"] == "cat":
+			continue
 		var c: Vector2 = spots[t["spot"]] + Vector2(0, -24)
 		var tg = target_in(c, s["range"])
 		var lined_up: bool = true
@@ -1956,6 +2070,9 @@ func _draw() -> void:
 		items.append([hero["pos"].y, 2, hero])
 	else:
 		items.append([K_CANNON.y, 3, null])
+		for c4 in cats:
+			if not c4["dead"]:
+				items.append([c4["pos"].y, 4, c4])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		if it[1] == 0:
@@ -1964,6 +2081,8 @@ func _draw() -> void:
 			_draw_hero()
 		elif it[1] == 3:
 			_draw_cannon()
+		elif it[1] == 4:
+			_draw_kcat(it[2])
 		else:
 			_draw_foe(it[2])
 	# projectiles
@@ -2158,11 +2277,54 @@ func _draw_cannon() -> void:
 	draw_texture_rect(img, Rect2(K_CANNON.x - w * 0.5, K_CANNON.y - h + 10.0, w, h), false)
 
 
+func _draw_kcat(c: Dictionary) -> void:
+	var wk: Array = kwalk("cat")
+	var at: Array = kwalk("cata")
+	if wk.is_empty():
+		return
+	var img = wk[0]
+	var h: float = 82.0 * K_UNIT
+	if c["atk"] > 0.0 and at.size() > 0:
+		img = at[mini(at.size() - 1, int((1.0 - c["atk"] / 0.36) * at.size()))]
+		h *= 1.16
+	elif c["moving"]:
+		img = wk[int(c["d"] / (h * 0.9) * wk.size()) % wk.size()]
+	var w: float = h * img.get_width() / float(img.get_height())
+	var p: Vector2 = c["pos"]
+	ell(p + Vector2(0, 8), w * 0.34, 7.0, Color(0, 0, 0, 0.28))
+	draw_set_transform(_off + p + Vector2(0, 10.0), 0.0, Vector2(c["face"], 1.0))
+	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+	if c["hp"] < c["max"]:
+		var bw: float = 26.0
+		var y: float = p.y - 82.0 * K_UNIT - 4.0
+		draw_rect(Rect2(p.x - bw * 0.5 - 1, y - 1, bw + 2, 6), Color("2b1a0e"))
+		draw_rect(Rect2(p.x - bw * 0.5, y, bw, 4), Color("7a1f1a"))
+		draw_rect(Rect2(p.x - bw * 0.5, y, bw * clampf(c["hp"] / c["max"], 0.0, 1.0), 4), Color("6fd13f"))
+
+
 func _draw_ktower(t: Dictionary) -> void:
 	var sp: Vector2 = spots[t["spot"]]
 	var kd: Array = K_TOWERS[t["k"]]
 	var img = kimg(kd[2])
 	if img == null:
+		return
+	if t["k"] == "cat":
+		# placeholder post until the barracks building is drawn: a wooden stand with a rally flag
+		var bw0: float = 96.0 * K_TW
+		var bh0: float = bw0 * img.get_height() / float(img.get_width())
+		ell(sp + Vector2(4, 12), bw0 * 0.5, 14, Color(0, 0, 0, 0.28))
+		draw_texture_rect(img, Rect2(sp.x - bw0 * 0.5, sp.y - bh0 * 0.5 - 8.0, bw0, bh0), false)
+		draw_line(sp + Vector2(0, -8), sp + Vector2(0, -78), Color("2b1a0e"), 6.0)
+		draw_line(sp + Vector2(0, -8), sp + Vector2(0, -78), Color("8a5a36"), 3.0)
+		var fw: float = 4.0 * sin(time * 5.0)
+		var fl := PackedVector2Array([sp + Vector2(1, -78), sp + Vector2(40, -68 + fw), sp + Vector2(1, -52)])
+		draw_colored_polygon(fl, Color("e8742a"))
+		draw_polyline(PackedVector2Array([fl[0], fl[1], fl[2], fl[0]]), Color("2b1a0e"), 2.5)
+		for l0 in t["lvl"]:
+			var c0 := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l0, 30)
+			draw_circle(c0, 6.0, Color("2b1a0e"))
+			draw_circle(c0, 4.0, Color("ffd76a"))
 		return
 	var top = kturret(t["k"])
 	if top != null:
@@ -2276,7 +2438,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 		tilt = 0.0
 		sx = 1.0
 		sy = 1.0
-	draw_set_transform(_off + p + Vector2(0, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
+	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
+	draw_set_transform(_off + p + Vector2(lg, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	if e["hp"] < e["max"]:
