@@ -908,11 +908,15 @@ func _refresh() -> void:
 	if sel >= 0:
 		t = tower_at(sel)
 	var building: bool = sel >= 0 and t == null
-	build_box.visible = building
-	act_box.visible = t != null
+	build_box.visible = building and not kitchen
+	act_box.visible = t != null and not kitchen
 	btn_next.visible = sel < 0 and state == "build"
 	btn_next.text = "开始第 %d 波" % (wave + 1)
-	if building:
+	if building and kitchen:
+		hint.text = "点圆圈里的图标造塔"
+	elif t != null and kitchen:
+		hint.text = TOWERS[t["k"]]["note"]
+	elif building:
 		hint.text = "选一种塔"
 		for i in ORDER.size():
 			var k: String = ORDER[i]
@@ -1206,8 +1210,49 @@ func kmuzzle(t: Dictionary) -> Vector2:
 	return spots[t["spot"]] + Vector2((kd[5].x - 0.5) * tw2 * dirx, 16.0 - (1.0 - kd[5].y) * th)
 
 
+func ring_items() -> Array:
+	# the round menu that opens on the selected spot: [id, world position, cost, affordable]
+	var out: Array = []
+	if not kitchen or sel < 0:
+		return out
+	var c: Vector2 = spots[sel] + Vector2(0, -18)
+	var rr: float = 104.0 / maxf(zoom, 0.6) * 0.8
+	var t = tower_at(sel)
+	if t == null:
+		for i in ORDER.size():
+			var a: float = -PI * 0.5 + TAU * i / ORDER.size()
+			var cost: int = cost_of(ORDER[i], 0)
+			out.append([ORDER[i], c + Vector2(cos(a), sin(a)) * rr, cost, gold >= cost])
+	else:
+		if t["lvl"] < 3:
+			var uc: int = cost_of(t["k"], t["lvl"])
+			out.append(["up", c + Vector2(0, -rr), uc, gold >= uc])
+		else:
+			out.append(["max", c + Vector2(0, -rr), 0, false])
+		out.append(["sell", c + Vector2(0, rr), sell_value(t), true])
+	return out
+
+
+func ring_r() -> float:
+	return 40.0 / maxf(zoom, 0.6) * 0.8
+
+
 func tap(p: Vector2) -> void:
 	var w: Vector2 = to_world(p)
+	for it in ring_items():
+		if w.distance_to(it[1]) < ring_r() * 1.15:
+			if it[0] == "up":
+				upgrade(tower_at(sel))
+			elif it[0] == "sell":
+				_on_sell()
+				return
+			elif it[0] != "max" and it[3]:
+				build(sel, it[0])
+				sel = -1
+			elif it[0] != "max":
+				sfx("leak", -14.0)
+			_refresh()
+			return
 	for fp in wave_flags():
 		if w.distance_to(fp) < 60.0:
 			start_wave()
@@ -1826,19 +1871,30 @@ func _demo(dt: float) -> void:
 		return
 	if state == "over":
 		return
-	if demo_t > 0.25:
+	if demo_t > (0.7 if kitchen else 0.25):
 		demo_t = 0.0
 		var prio: Array = demo_prio
+		var acted: bool = false
 		for s in prio:
 			if tower_at(s) == null:
 				var k: String = ORDER[ai_i % ORDER.size()]
-				if build(s, k):
+				if kitchen and gold >= cost_of(k, 0) and sel != s:
+					sel = s
+				elif build(s, k):
 					ai_i += 1
+					sel = -1
+				else:
+					sel = -1
+				acted = true
 				break
-		if towers.size() >= 5:
+		if towers.size() >= 5 and (not acted or not kitchen):
 			for t in towers:
 				if t["lvl"] < 3 and gold >= cost_of(t["k"], t["lvl"]) + 60:
-					upgrade(t)
+					if kitchen and sel != t["spot"]:
+						sel = t["spot"]
+					else:
+						upgrade(t)
+						sel = -1
 					break
 		_refresh()
 	if state == "wave" and frame % 150 == 0:
@@ -1927,9 +1983,11 @@ func _process(dt: float) -> void:
 			_refresh()
 		if kitchen and frame == 1170:
 			_save("shot_ui_build.png")
-		if kitchen and frame == 1175:
-			sel = -1
+		if kitchen and frame == 1176:
+			sel = towers[0]["spot"]
 			_refresh()
+		if kitchen and frame == 1200:
+			_save("shot_ui_tower.png")
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
 			perk_shot = true
 			_save("shot_perk.png")
@@ -2373,6 +2431,7 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 64, Color(1.0, 0.9, 0.5, 0.95), 6.0, true)
 		draw_arc(Vector2.ZERO, ar * 0.5, 0.0, TAU, 40, Color(1.0, 0.9, 0.5, 0.6), 3.0, true)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
+	_draw_ring()
 	for tt in texts:
 		if tt["t"] < 0.0:
 			continue
@@ -2388,6 +2447,74 @@ func _draw() -> void:
 		draw_string(font, Vector2(-half, 0), tt["s"], HORIZONTAL_ALIGNMENT_LEFT, -1, szf, tc)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_ring() -> void:
+	var items: Array = ring_items()
+	if items.is_empty():
+		return
+	var c: Vector2 = spots[sel] + Vector2(0, -18)
+	var rr: float = items[0][1].distance_to(c)
+	var r: float = ring_r()
+	var t = tower_at(sel)
+	if t != null and t["k"] != "cat":
+		# reach of the selected tower
+		var rg: float = stat(t)["range"]
+		draw_circle(spots[sel] + Vector2(0, -24), rg, Color(1, 1, 1, 0.07))
+		draw_arc(spots[sel] + Vector2(0, -24), rg, 0, TAU, 72, Color(1, 1, 1, 0.55), 2.5, true)
+	draw_arc(c, rr, 0, TAU, 64, Color(0.17, 0.1, 0.05, 0.55), 7.0, true)
+	draw_arc(c, rr, 0, TAU, 64, Color(0.95, 0.85, 0.6, 0.8), 3.0, true)
+	var disc = ktex("round")
+	var coin = ktex("coin")
+	for it in items:
+		var q: Vector2 = it[1]
+		var ok: bool = it[3] or it[0] == "sell"
+		var dim: Color = Color.WHITE if ok else Color(0.55, 0.55, 0.55)
+		draw_circle(q + Vector2(0, 4), r + 3.0, Color(0, 0, 0, 0.3))
+		if disc != null:
+			draw_texture_rect(disc, Rect2(q.x - r - 4, q.y - r - 4, r * 2 + 8, r * 2 + 8), false, dim)
+		else:
+			draw_circle(q, r, Color("2b1a0e"))
+			draw_circle(q, r - 4.0, Color("c98a4b") * dim)
+		var label: String = str(it[2])
+		if it[0] == "up":
+			# green up arrow
+			var ar := PackedVector2Array([q + Vector2(0, -r * 0.55), q + Vector2(r * 0.5, -r * 0.02), q + Vector2(r * 0.2, -r * 0.02), q + Vector2(r * 0.2, r * 0.5), q + Vector2(-r * 0.2, r * 0.5), q + Vector2(-r * 0.2, -r * 0.02), q + Vector2(-r * 0.5, -r * 0.02)])
+			var ar2 := PackedVector2Array()
+			for v in ar:
+				ar2.append(q + (v - q) * 1.22)
+			draw_colored_polygon(ar2, Color("2b1a0e"))
+			draw_colored_polygon(ar, Color("7ed957") * dim)
+		elif it[0] == "max":
+			label = "满级"
+			draw_string_outline(font, q + Vector2(-r, r * 0.25), "★", HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.1), 6, Color("2b1a0e"))
+			draw_string(font, q + Vector2(-r, r * 0.25), "★", HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.1), Color("ffd76a"))
+		elif it[0] == "sell":
+			if coin != null:
+				draw_texture_rect(coin, Rect2(q.x - r * 0.55, q.y - r * 0.55, r * 1.1, r * 1.1), false)
+			label = "卖 +%d" % it[2]
+		else:
+			var ic = kimg(K_TOWERS[it[0]][2])
+			if ic != null:
+				var ih: float = r * 1.5
+				var iw: float = ih * ic.get_width() / float(ic.get_height())
+				if iw > r * 1.6:
+					iw = r * 1.6
+					ih = iw * ic.get_height() / float(ic.get_width())
+				draw_texture_rect(ic, Rect2(q.x - iw * 0.5, q.y - ih * 0.5, iw, ih), false, dim)
+		# price tag under the button
+		var fs: int = int(r * 0.52)
+		var tw3: float = r * 1.9
+		var ty: float = q.y + r + fs * 0.25
+		draw_rect(Rect2(q.x - tw3 * 0.5, ty - fs * 0.15, tw3, fs * 1.25), Color(0.17, 0.1, 0.05, 0.88))
+		draw_string(font, Vector2(q.x - tw3 * 0.5, ty + fs * 0.85), label, HORIZONTAL_ALIGNMENT_CENTER, tw3, fs, Color("ffd76a") if ok else Color("ff8f7a"))
+	if t == null:
+		pass
+	else:
+		var nm: String = "%s  %d级" % [TOWERS[t["k"]]["name"], t["lvl"]]
+		var fs2: int = int(r * 0.6)
+		draw_string_outline(font, c + Vector2(-200, -rr - r - fs2 * 0.6), nm, HORIZONTAL_ALIGNMENT_CENTER, 400, fs2, 8, Color("2b1a0e"))
+		draw_string(font, c + Vector2(-200, -rr - r - fs2 * 0.6), nm, HORIZONTAL_ALIGNMENT_CENTER, 400, fs2, Color("fff6dc"))
 
 
 func _draw_cannon() -> void:
@@ -2551,10 +2678,11 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if wk.size() > 0:
 		# drawn walk cycle: the legs do the work, so only a hint of extra motion
 		img = wk[int(cyc * wk.size()) % wk.size()]
-		hop = absf(sin(cyc * TAU)) * h * 0.03
-		tilt = 0.0
-		sx = 1.0
-		sy = 1.0
+		# weight shift on top of the drawn frames: dip and squash on each footfall, a slight sway
+		hop = absf(sin(cyc * TAU)) * h * 0.045
+		tilt = sin(cyc * TAU) * 0.035
+		sx = 1.0 + 0.025 * cos(cyc * TAU * 2.0)
+		sy = 1.0 - 0.025 * cos(cyc * TAU * 2.0)
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
 	draw_set_transform(_off + p + Vector2(lg, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
