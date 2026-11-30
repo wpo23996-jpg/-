@@ -2665,6 +2665,41 @@ func _draw_rig(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, m
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
+const K_R2_H: float = 440.0
+const K_R2: Dictionary = {"hip": 140.0, "neck": Vector2(47, -157), "sh_f": Vector2(24, -125), "sh_b": Vector2(34, -128), "hand": Vector2(-10, 110), "tail_at": Vector2(-31, -11), "leg_f_dx": 6.0, "leg_b_dx": -14.0}
+const K_R2_PIVOT: Dictionary = {"torso": Vector2(0.40, 0.79), "head": Vector2(0.37, 0.91), "arm_f": Vector2(0.78, 0.10), "arm_b": Vector2(0.79, 0.12), "tail": Vector2(0.09, 0.2), "leg_f": Vector2(0.45, 0.13), "leg_b": Vector2(0.36, 0.13), "spear": Vector2(0.4, 0.5)}
+
+
+func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, mod: Color, fall: float, seed: float) -> void:
+	# the scruffy grunt: a limping shuffle. The body drops hard on one foot, the head nods late, the arms dangle.
+	var R: Dictionary = K_R2
+	var s1: float = sin(ph) * walk
+	var tt: float = time + seed
+	var br: float = sin(tt * 2.5) * (1.0 - walk)
+	var dip: float = maxf(0.0, sin(ph)) * walk
+	var bob: float = dip * 10.0 - absf(s1) * 3.0 + br * 2.0
+	var T: Dictionary = {}
+	var tor: Transform2D = Transform2D(0.05 + 0.07 * s1 + 0.10 * dip + br * 0.015 - lunge * 0.1, Vector2(0, -R["hip"] + bob))
+	T["torso"] = tor
+	T["head"] = tor * Transform2D(0.14 * sin(ph - 0.9) * walk + 0.10 * dip - br * 0.03 + lunge * 0.15, R["neck"])
+	T["arm_f"] = tor * Transform2D(-0.5 + 0.12 * sin(ph + 2.6) * walk - lunge * 0.7, R["sh_f"])
+	T["arm_b"] = tor * Transform2D(-0.3 + 0.12 * sin(ph + 2.6) * walk - lunge * 0.6, R["sh_b"])
+	T["spear"] = T["arm_f"] * Transform2D(-0.4 + lunge * 0.75, R["hand"] + Vector2(lunge * 30.0, 0))
+	T["tail"] = tor * Transform2D(0.25 + 0.18 * sin(ph - 1.6) * walk + 0.08 * sin(tt * 2.0), Vector2(-1, 1), 0.0, R["tail_at"])
+	T["leg_f"] = Transform2D(-0.42 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 10.0))
+	T["leg_b"] = Transform2D(0.28 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 4.0))
+	# knocked flat on its back when it dies
+	var root: Transform2D = Transform2D(-1.5 * fall * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	for n in K_RIG_ORDER:
+		var tex = kimg("rig2_" + n)
+		if tex == null:
+			continue
+		var pv: Vector2 = K_R2_PIVOT[n]
+		draw_set_transform_matrix(root * T[n])
+		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false, mod)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
 func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, seed: float) -> void:
 	# samurai cook: low guard with the rolling pin held upright, a flourish now and then, and a strike with
 	# a crouch, a dash, a held pose and a wobbly recovery. Squash and stretch carry the weight.
@@ -2873,6 +2908,15 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var mod: Color = kd[2]
 	var wk: Array = kwalk(kd[0])
 	var vw2: String = e.get("view", "s")
+	var rig2: bool = kd[0] == "r1" and kimg("rig2_head") != null
+	if rig2:
+		vw2 = "s"
+		if e["dead"]:
+			var du2: float = clampf(e["die_t"] / 0.45, 0.0, 1.0)
+			mod.a = 1.0 - du2 * du2 * du2
+			var rs2: float = kd[1] * K_UNIT * 1.35 / K_R2_H
+			_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs2, rs2), e["d"] / (kd[1] * K_UNIT * 1.1) * TAU + e["ph"], 0.0, 0.0, mod, minf(1.0, du2 * 1.6), e["ph"])
+			return
 	if vw2 != "s" and not e["dead"]:
 		var dw: Array = kwalk(kd[0] + vw2)
 		if dw.size() > 0:
@@ -2922,7 +2966,10 @@ func _draw_kfoe(e: Dictionary) -> void:
 		sx = 1.0 + 0.025 * cos(cyc * TAU * 2.0)
 		sy = 1.0 - 0.025 * cos(cyc * TAU * 2.0)
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
-	if kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
+	if rig2:
+		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
+		_draw_rig2(p + Vector2(0, 10.0), Vector2(dirx * rs3, rs3), e["d"] / (kd[1] * K_UNIT * 1.1) * TAU + e["ph"], e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod, 0.0, e["ph"])
+	elif kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
 		var rs: float = h / K_RIG_H * grow
 		_draw_rig(p + Vector2(0, 10.0), Vector2(dirx * rs, rs), cyc * TAU, e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod)
 	else:
