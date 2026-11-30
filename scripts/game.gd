@@ -54,6 +54,9 @@ const K_TT: Dictionary = {
 	"fire": [112.0, Vector2(0.6, 0.38), Vector2(0.99, 0.45)],
 	"spike": [116.0, Vector2(0.5, 0.5), Vector2(0.99, 0.62)],
 }
+# on-screen scale of rats and towers; small units on a wide road make the map read as big
+const K_UNIT: float = 0.7
+const K_TW: float = 0.8
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -204,7 +207,7 @@ func _ready() -> void:
 			TOWERS[k]["name"] = K_TOWERS[k][0]
 			TOWERS[k]["note"] = K_TOWERS[k][1]
 		for k in K_FOES:
-			FOES[k]["h"] = K_FOES[k][1]
+			FOES[k]["h"] = K_FOES[k][1] * K_UNIT
 		# pacing modelled on classic lane tower defence: slow march, deliberate shots
 		for k in K_PACE:
 			TOWERS[k]["rate"] = K_PACE[k][0]
@@ -1123,7 +1126,7 @@ func ktt_local(t: Dictionary, frac: Vector2) -> Vector2:
 	# a point of the turret art, in world offset from the pivot, for the turret's current aim
 	var d: Array = K_TT[t["k"]]
 	var top = kimg("tt_" + t["k"])
-	var tl: float = d[0] * (1.0 + 0.1 * (t["lvl"] - 1))
+	var tl: float = d[0] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
 	var thh: float = tl * top.get_height() / float(top.get_width())
 	var a: float = t.get("ang", 0.0)
 	var loc: Vector2 = Vector2((frac.x - d[1].x) * tl, (frac.y - d[1].y) * thh)
@@ -1133,7 +1136,7 @@ func ktt_local(t: Dictionary, frac: Vector2) -> Vector2:
 
 
 func kpivot(t: Dictionary) -> Vector2:
-	return spots[t["spot"]] + Vector2(0, -44.0)
+	return spots[t["spot"]] + Vector2(0, -36.0)
 
 
 func kmuzzle(t: Dictionary) -> Vector2:
@@ -1141,7 +1144,7 @@ func kmuzzle(t: Dictionary) -> Vector2:
 		return kpivot(t) + ktt_local(t, K_TT[t["k"]][2])
 	var kd: Array = K_TOWERS[t["k"]]
 	var img = kimg(kd[2])
-	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
+	var th: float = kd[4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
 	if kwalk(kd[2].replace("tw_", "tf_")).size() >= 3:
 		return spots[t["spot"]] + Vector2(0.0, 16.0 - th * 1.15 * 0.9)
 	var tw2: float = th * (img.get_width() / float(img.get_height()) if img != null else 1.0)
@@ -1330,7 +1333,7 @@ func step(dt: float) -> void:
 		while queue.size() > 0 and queue[0][0] <= spawn_t:
 			var q: Array = queue.pop_front()
 			var f: Dictionary = FOES[q[1]]
-			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": paths[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
+			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": paths[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-42.0, 42.0) if kitchen else randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
 	var i: int = foes.size() - 1
 	while i >= 0:
 		var e: Dictionary = foes[i]
@@ -2149,8 +2152,8 @@ func _draw_cannon() -> void:
 	if cannon_cd > 0.0:
 		kick = maxf(0.0, 1.0 - (12.0 * M["cannon_cd"] - cannon_cd) / 0.3)
 	ell(K_CANNON + Vector2(6, 6), 66, 20, Color(0, 0, 0, 0.25))
-	var h: float = 150.0 * (1.0 - 0.14 * kick)
-	var w: float = 150.0 * img.get_width() / float(img.get_height()) * (1.0 + 0.1 * kick)
+	var h: float = 124.0 * (1.0 - 0.14 * kick)
+	var w: float = 124.0 * img.get_width() / float(img.get_height()) * (1.0 + 0.1 * kick)
 	draw_texture_rect(img, Rect2(K_CANNON.x - w * 0.5, K_CANNON.y - h + 10.0, w, h), false)
 
 
@@ -2167,13 +2170,13 @@ func _draw_ktower(t: Dictionary) -> void:
 			grow *= 0.82 + 0.18 * (t["born"] / 0.18)
 		var base = kimg("tb_" + t["k"])
 		if base != null:
-			var bw: float = 96.0 * grow
+			var bw: float = 96.0 * K_TW * grow
 			var bh: float = bw * base.get_height() / float(base.get_width())
 			ell(sp + Vector2(4, 12), bw * 0.5, 14, Color(0, 0, 0, 0.28))
 			draw_texture_rect(base, Rect2(sp.x - bw * 0.5, sp.y - bh * 0.5 - 8.0, bw, bh), false)
 		var td: Array = K_TT[t["k"]]
 		var a: float = t.get("ang", 0.0 if kface(t["spot"]) > 0.0 else PI)
-		var tl: float = td[0] * grow
+		var tl: float = td[0] * K_TW * grow
 		var thh: float = tl * top.get_height() / float(top.get_width())
 		# the barrel alone slides back along its own axis for an instant after each shot
 		var rec: float = sin(clampf((t["anim"] - 0.33) / 0.12, 0.0, 1.0) * PI) * 6.0
@@ -2191,7 +2194,7 @@ func _draw_ktower(t: Dictionary) -> void:
 			draw_circle(c2, 6.0, Color("2b1a0e"))
 			draw_circle(c2, 4.0, Color("ffd76a"))
 		return
-	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
+	var th: float = kd[4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
 	var sx: float = 1.0
 	var sy: float = 1.0
 	var drop: float = 0.0
@@ -2225,7 +2228,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if img == null:
 		return
 	var p: Vector2 = e["pos"]
-	var h: float = kd[1]
+	var h: float = kd[1] * K_UNIT
 	var w: float = h * img.get_width() / float(img.get_height())
 	var dirx: float = -1.0 if e["face"] < 0.0 else 1.0
 	var mod: Color = kd[2]
@@ -2248,14 +2251,14 @@ func _draw_kfoe(e: Dictionary) -> void:
 		ell(p + Vector2(0, 8), w * 0.5, h * 0.14, Color(0.8, 0.92, 1.0, 0.55))
 	ell(p + Vector2(0, 8), w * 0.36, maxf(6.0, h * 0.09), Color(0, 0, 0, 0.28))
 	# one walk cycle per 1.2 body heights travelled, so feet never slide
-	var cyc: float = e["d"] / (h * 1.2) + e["ph"]
+	var cyc: float = e["d"] / (h * 0.95) + e["ph"]
 	var ph: float = cyc * TAU
 	var hop: float = absf(sin(ph)) * h * 0.035
 	var tilt: float = sin(ph) * 0.03
 	var sx: float = 1.0
 	var sy: float = 1.0
 	if e["k"] == "runner" or e["k"] == "swarm":
-		cyc = e["d"] / (h * 3.0) + e["ph"]
+		cyc = e["d"] / (h * 2.6) + e["ph"]
 		ph = cyc * TAU
 		tilt = sin(ph) * 0.07
 		sx = 1.0 + 0.07 * sin(ph)
@@ -2268,7 +2271,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if wk.size() > 0:
 		# drawn walk cycle: the legs do the work, so only a hint of extra motion
 		img = wk[int(cyc * wk.size()) % wk.size()]
-		hop = 0.0
+		hop = absf(sin(cyc * TAU)) * h * 0.03
 		tilt = 0.0
 		sx = 1.0
 		sy = 1.0
@@ -2276,7 +2279,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	if e["hp"] < e["max"]:
-		var bw: float = clampf(h * 0.42, 24.0, 60.0)
+		var bw: float = clampf(h * 0.5, 18.0, 56.0)
 		var y: float = p.y - h - 2.0
 		draw_rect(Rect2(p.x - bw * 0.5 - 1, y - 1, bw + 2, 6), Color("2b1a0e"))
 		draw_rect(Rect2(p.x - bw * 0.5, y, bw, 4), Color("7a1f1a"))
