@@ -61,6 +61,19 @@ const K_TT: Dictionary = {
 # on-screen scale of rats and towers; small units on a wide road make the map read as big
 const K_UNIT: float = 0.7
 const K_TW: float = 0.8
+# jointed rat built from separate body parts (tools/rig_parts.py). Lengths are in part pixels; the whole
+# figure stands K_RIG_H tall. pivot = where each part hinges, as a fraction of its own image.
+const K_RIG_H: float = 334.0
+const K_RIG: Dictionary = {
+	"hip": 86.0, "bob": 5.0, "torso_rot": 0.30, "torso_sway": 0.03, "neck": Vector2(16, -110), "head_rot": -0.30, "head_sway": 0.05,
+	"sh_f": Vector2(16, -73), "sh_b": Vector2(30, -76), "arm_rot": -0.30, "arm_swing": 0.10, "hand": Vector2(20, 74),
+	"tail_at": Vector2(-49, -23), "tail_rot": -0.30, "tail_wag": 0.22, "leg_f_dx": 8.0, "leg_b_dx": -12.0, "leg_swing": 0.5, "leg_lift": 8.0,
+}
+const K_RIG_PIVOT: Dictionary = {
+	"torso": Vector2(0.5, 0.88), "head": Vector2(0.36, 0.88), "arm_f": Vector2(0.47, 0.15), "arm_b": Vector2(0.62, 0.15),
+	"tail": Vector2(0.93, 0.38), "leg_f": Vector2(0.36, 0.2), "leg_b": Vector2(0.42, 0.2), "spear": Vector2(0.46, 0.5),
+}
+const K_RIG_ORDER: Array = ["tail", "leg_b", "arm_b", "torso", "leg_f", "head", "spear", "arm_f"]
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -1650,6 +1663,7 @@ func step(dt: float) -> void:
 			else:
 				sp *= 0.4
 		e["lunge"] = maxf(0.0, e.get("lunge", 0.0) - dt)
+		e["wk"] = move_toward(e.get("wk", 1.0), 0.0 if sp == 0.0 else 1.0, dt * 6.0)
 		var dr: Vector2
 		if e.has("carry"):
 			e["d"] -= sp * 0.85 * dt
@@ -2608,6 +2622,35 @@ func _draw_cannon() -> void:
 	draw_texture_rect(img, Rect2(K_CANNON.x - w * 0.5, K_CANNON.y - h + 10.0, w, h), false)
 
 
+func _draw_rig(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, mod: Color) -> void:
+	# every part hangs off a joint and swings on its own, so the walk is continuous instead of a few stills
+	var R: Dictionary = K_RIG
+	var s1: float = sin(ph) * walk
+	var s2: float = sin(ph * 2.0) * walk
+	var breathe: float = sin(time * 3.0) * (1.0 - walk)
+	var bob: float = -absf(s1) * R["bob"] + breathe * 1.5
+	var T: Dictionary = {}
+	var tor: Transform2D = Transform2D(R["torso_rot"] + R["torso_sway"] * s2 + breathe * 0.015, Vector2(0, -R["hip"] + bob))
+	T["torso"] = tor
+	T["head"] = tor * Transform2D(R["head_rot"] + R["head_sway"] * sin(ph * 2.0 + 0.8) * walk - breathe * 0.02, R["neck"])
+	var arm: float = R["arm_rot"] + R["arm_swing"] * sin(ph + PI) * walk - lunge * 0.3
+	T["arm_f"] = tor * Transform2D(arm, R["sh_f"])
+	T["arm_b"] = tor * Transform2D(arm, R["sh_b"])
+	T["spear"] = T["arm_f"] * Transform2D(lunge * 0.3, R["hand"] + Vector2(lunge * 26.0, 0))
+	T["tail"] = tor * Transform2D(R["tail_rot"] + R["tail_wag"] * sin(ph - 1.0) * walk + 0.1 * sin(time * 2.2) * (1.0 - walk), R["tail_at"])
+	T["leg_f"] = Transform2D(-R["leg_swing"] * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.4 - maxf(0.0, cos(ph)) * walk * R["leg_lift"]))
+	T["leg_b"] = Transform2D(R["leg_swing"] * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.4 - maxf(0.0, -cos(ph)) * walk * R["leg_lift"]))
+	var root: Transform2D = Transform2D(0.0, sc, 0.0, _off + at)
+	for n in K_RIG_ORDER:
+		var tex = kimg("rig1_" + n)
+		if tex == null:
+			continue
+		var pv: Vector2 = K_RIG_PIVOT[n]
+		draw_set_transform_matrix(root * T[n])
+		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false, mod)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
 func _draw_kcat(c: Dictionary) -> void:
 	var wk: Array = kwalk("cat")
 	var at: Array = kwalk("cata")
@@ -2759,9 +2802,13 @@ func _draw_kfoe(e: Dictionary) -> void:
 		sx = 1.0 + 0.025 * cos(cyc * TAU * 2.0)
 		sy = 1.0 - 0.025 * cos(cyc * TAU * 2.0)
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
-	draw_set_transform(_off + p + Vector2(lg, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
-	draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
-	draw_set_transform(_off, 0.0, Vector2.ONE)
+	if kd[0] == "r1" and vw2 == "s" and kimg("rig1_head") != null:
+		var rs: float = h / K_RIG_H * grow
+		_draw_rig(p + Vector2(0, 10.0), Vector2(dirx * rs, rs), cyc * TAU, e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), mod)
+	else:
+		draw_set_transform(_off + p + Vector2(lg, 10.0 - hop), tilt * dirx, Vector2(sx * dirx * grow, sy * grow))
+		draw_texture_rect(img, Rect2(-w * 0.5, -h, w, h), false, mod)
+		draw_set_transform(_off, 0.0, Vector2.ONE)
 	var chz = kimg("cheese")
 	if e.has("carry") and chz != null:
 		var cs2: float = clampf(h * 0.75, 26.0, 52.0)
