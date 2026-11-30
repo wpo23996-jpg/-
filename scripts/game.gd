@@ -2699,6 +2699,42 @@ func _draw_rig2(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, 
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
+const K_R3_H: float = 431.0
+const K_R3: Dictionary = {"hip": 134.0, "neck": Vector2(30, -145), "sh_f": Vector2(8, -109), "sh_b": Vector2(22, -106), "hand_f": Vector2(-13, 108), "hand_b": Vector2(-15, 105), "tail_at": Vector2(-52, -4), "leg_f_dx": 8.0, "leg_b_dx": -14.0}
+const K_R3_PIVOT: Dictionary = {"torso": Vector2(0.57, 0.75), "head": Vector2(0.41, 0.94), "arm_f": Vector2(0.78, 0.13), "arm_b": Vector2(0.74, 0.13), "tail": Vector2(0.91, 0.27), "leg_f": Vector2(0.51, 0.13), "leg_b": Vector2(0.48, 0.14), "knife": Vector2(0.13, 0.58), "board": Vector2(0.5, 0.5)}
+const K_R3_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "head", "knife", "arm_f", "board"]
+
+
+func _draw_rig3(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, mod: Color, fall: float, seed: float) -> void:
+	# the shield rat: a heavy stomping march behind its chopping board; it chops with the knife when blocked
+	var R: Dictionary = K_R3
+	var s1: float = sin(ph) * walk
+	var tt: float = time + seed
+	var br: float = sin(tt * 2.5) * (1.0 - walk)
+	var bob: float = absf(s1) * 6.0 + br * 2.0
+	var T: Dictionary = {}
+	var tor: Transform2D = Transform2D(0.10 + 0.05 * s1 + br * 0.012 + lunge * 0.18, Vector2(0, -R["hip"] + bob))
+	T["torso"] = tor
+	T["head"] = tor * Transform2D(-0.05 + 0.08 * sin(ph * 2.0 - 0.7) * walk - br * 0.03, R["neck"])
+	T["arm_f"] = tor * Transform2D(-0.35 + 0.10 * sin(ph + PI) * walk - 1.5 * maxf(0.0, lunge - 0.5) * 2.0 + 1.3 * minf(lunge, 0.5) * 2.0 - 1.3 * lunge, R["sh_f"])
+	T["knife"] = T["arm_f"] * Transform2D(0.1 + 0.6 * lunge, R["hand_f"])
+	var ab: float = -0.85 + 0.05 * s1
+	T["arm_b"] = tor * Transform2D(ab, R["sh_b"])
+	T["board"] = T["arm_b"] * Transform2D(-(0.10 + ab) + 0.06 * s1, Vector2(0.72, 1.0), 0.0, R["hand_b"])
+	T["tail"] = tor * Transform2D(0.16 * sin(ph - 1.4) * walk + 0.08 * sin(tt * 2.0), R["tail_at"])
+	T["leg_f"] = Transform2D(-0.38 * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, cos(ph)) * walk * 12.0))
+	T["leg_b"] = Transform2D(0.38 * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.3 - maxf(0.0, -cos(ph)) * walk * 12.0))
+	var root: Transform2D = Transform2D(-1.5 * fall * signf(sc.x), sc, 0.0, _off + at + Vector2(0, -absf(sc.y) * 60.0 * sin(fall * PI)))
+	for n in K_R3_ORDER:
+		var tex = kimg("rig3_" + n)
+		if tex == null:
+			continue
+		var pv: Vector2 = K_R3_PIVOT[n]
+		draw_set_transform_matrix(root * T[n])
+		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false, mod)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+
+
 func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, seed: float) -> void:
 	# samurai cook: low guard with the rolling pin held upright, a flourish now and then, and a strike with
 	# a crouch, a dash, a held pose and a wobbly recovery. Squash and stretch carry the weight.
@@ -2908,6 +2944,35 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var wk: Array = kwalk(kd[0])
 	var vw2: String = e.get("view", "s")
 	var rig2: bool = kd[0] == "r1" and kimg("rig2_head") != null
+	var rig3: bool = kd[0] == "r3" and kimg("rig3_head") != null
+	if rig3:
+		vw2 = "s"
+		var du3: float = clampf(e["die_t"] / 0.45, 0.0, 1.0) if e["dead"] else 0.0
+		var g3: float = 1.0 if e["dead"] or e["born"] >= 0.25 else 0.4 + 0.6 * (e["born"] / 0.25)
+		var m3: Color = kd[2]
+		if e["dead"]:
+			m3.a = 1.0 - du3 * du3 * du3
+		elif e["slow_t"] > 0.0:
+			m3 = m3 * Color(0.7, 0.88, 1.0)
+		elif e["burn_t"] > 0.0:
+			m3 = m3 * Color(1.0, 0.72, 0.6)
+		var rs4: float = kd[1] * K_UNIT * 1.3 / K_R3_H * g3
+		if not e["dead"]:
+			ell(p + Vector2(0, 8), kd[1] * K_UNIT * 0.4, 7.0, Color(0, 0, 0, 0.28))
+		_draw_rig3(p + Vector2(0, 10.0), Vector2(dirx * rs4, rs4), e["d"] / (kd[1] * K_UNIT * 0.62) * TAU + e["ph"], 0.0 if e["dead"] else e.get("wk", 1.0), sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI), m3, minf(1.0, du3 * 1.6), e["ph"])
+		if e["dead"]:
+			return
+		var hh3: float = kd[1] * K_UNIT * 1.3
+		if e.has("carry") and kimg("cheese") != null:
+			var cs3: float = clampf(hh3 * 0.6, 26.0, 52.0)
+			draw_texture_rect(kimg("cheese"), Rect2(p.x - cs3 * 0.5, p.y - hh3 - cs3 * 0.5, cs3, cs3), false)
+		if e["hp"] < e["max"]:
+			var bw3: float = clampf(hh3 * 0.45, 18.0, 56.0)
+			var y3: float = p.y - hh3 - 2.0
+			draw_rect(Rect2(p.x - bw3 * 0.5 - 1, y3 - 1, bw3 + 2, 6), Color("2b1a0e"))
+			draw_rect(Rect2(p.x - bw3 * 0.5, y3, bw3, 4), Color("7a1f1a"))
+			draw_rect(Rect2(p.x - bw3 * 0.5, y3, bw3 * clampf(e["hp"] / e["max"], 0.0, 1.0), 4), Color("6fd13f"))
+		return
 	if rig2:
 		vw2 = "s"
 		if e["dead"]:
