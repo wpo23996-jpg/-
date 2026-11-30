@@ -1579,8 +1579,8 @@ func kcats(dt: float) -> void:
 			c["face"] = 1.0 if tg["pos"].x >= c["pos"].x else -1.0
 			if c["cd"] <= 0.0:
 				c["cd"] = TOWERS["cat"]["rate"]
-				c["atk"] = 0.5
-				c["hit_t"] = 0.24
+				c["atk"] = 0.75
+				c["hit_t"] = 0.29
 		if c.get("hit_t", 0.0) > 0.0:
 			c["hit_t"] -= dt
 			if c["hit_t"] <= 0.0 and tg != null and not tg["dead"]:
@@ -2665,37 +2665,82 @@ func _draw_rig(at: Vector2, sc: Vector2, ph: float, walk: float, lunge: float, m
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 
 
-func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, atk: float) -> void:
+func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, u: float, seed: float) -> void:
+	# samurai cook: low guard with the rolling pin held upright, a flourish now and then, and a strike with
+	# a crouch, a dash, a held pose and a wobbly recovery. Squash and stretch carry the weight.
 	var R: Dictionary = K_CRIG
+	var idle: float = 1.0 - walk
 	var s1: float = sin(ph) * walk
-	var s2: float = sin(ph * 2.0) * walk
-	var br: float = sin(time * 3.0 + at.x * 0.05) * (1.0 - walk)
-	# swing of the rolling pin: wind up over the head, slam down, recover
-	var aa: float = 0.0
-	var lean: float = 0.0
-	if atk > 0.0:
-		if atk < 0.4:
-			aa = -2.2 * (atk / 0.4)
-			lean = -0.12 * (atk / 0.4)
-		elif atk < 0.6:
-			aa = -2.2 + 2.9 * ((atk - 0.4) / 0.2)
-			lean = -0.12 + 0.34 * ((atk - 0.4) / 0.2)
+	var tt: float = time + seed
+	var br: float = sin(tt * 3.0) * idle
+	var lean: float = lerpf(0.16, 0.30, walk)
+	var armf: float = lerpf(-0.95, -0.55, walk)
+	var pin: float = lerpf(-0.55, -0.15, walk)
+	var armb: float = lerpf(-0.9, -0.7, walk)
+	var legf: float = -0.25 * idle
+	var legb: float = 0.25 * idle
+	var drop: float = 6.0 * idle
+	var sq: Vector2 = Vector2.ONE
+	var fwd: float = 0.0
+	var head: float = 0.0
+	var fl: float = fmod(tt, 4.5) / 0.55
+	if idle > 0.9 and u <= 0.0 and fl < 1.0:
+		pin += TAU * smoothstep(0.0, 1.0, fl)
+		head += 0.12 * sin(fl * PI)
+	if u > 0.0:
+		if u < 0.30:
+			var k: float = smoothstep(0.0, 1.0, u / 0.30)
+			lean = lerpf(lean, -0.22, k)
+			armf = lerpf(armf, -2.3, k)
+			pin = lerpf(pin, 0.3, k)
+			sq = Vector2(lerpf(1.0, 1.08, k), lerpf(1.0, 0.86, k))
+			head = 0.12 * k
+			legf = lerpf(legf, -0.1, k)
+		elif u < 0.42:
+			var k2: float = smoothstep(0.0, 1.0, (u - 0.30) / 0.12)
+			lean = lerpf(-0.22, 0.42, k2)
+			armf = lerpf(-2.3, -1.3, k2)
+			pin = lerpf(0.3, 1.13, k2)
+			sq = Vector2(lerpf(1.08, 0.94, k2), lerpf(0.86, 1.1, k2))
+			fwd = 22.0 * k2
+			head = lerpf(0.12, -0.25, k2)
+			legf = lerpf(-0.1, -0.55, k2)
+			legb = lerpf(0.25, 0.5, k2)
+		elif u < 0.70:
+			var hk: float = (u - 0.42) / 0.28
+			lean = 0.42 + sin(hk * 25.0) * 0.012
+			armf = -1.3
+			pin = 1.13
+			sq = Vector2(0.98, 1.04)
+			fwd = 22.0
+			head = -0.25 + 0.1 * sin(hk * TAU) * (1.0 - hk)
+			legf = -0.55
+			legb = 0.5
 		else:
-			aa = 0.7 * (1.0 - (atk - 0.6) / 0.4)
-			lean = 0.22 * (1.0 - (atk - 0.6) / 0.4)
-	var bob: float = -absf(s1) * R["bob"] + br * 1.5
+			var k3: float = (u - 0.70) / 0.30
+			var e3: float = smoothstep(0.0, 1.0, k3)
+			var wob: float = 0.16 * sin(k3 * 16.0) * (1.0 - k3)
+			lean = lerpf(0.42, 0.16, e3) + wob
+			armf = lerpf(-1.3, -0.95, e3)
+			pin = lerpf(1.13, -0.55, e3)
+			fwd = 22.0 * (1.0 - e3)
+			head = -wob * 1.4
+			legf = lerpf(-0.55, -0.25, e3)
+			legb = lerpf(0.5, 0.25, e3)
+			sq = Vector2(1.0, 1.0 + 0.04 * sin(k3 * 16.0) * (1.0 - k3))
+	var bob: float = -absf(s1) * R["bob"] + br * 1.5 + drop
 	var T: Dictionary = {}
-	var tor: Transform2D = Transform2D(R["torso_rot"] + R["torso_sway"] * s2 + lean + br * 0.012, Vector2(0, -R["hip"] + bob))
+	var tor: Transform2D = Transform2D(lean + br * 0.012, Vector2(fwd, -R["hip"] + bob))
 	T["torso"] = tor
-	T["head"] = tor * Transform2D(R["head_rot"] + R["head_sway"] * sin(ph * 2.0 + 0.8) * walk - lean * 0.5 - br * 0.02, R["neck"])
-	T["arm_f"] = tor * Transform2D(R["arm_f_rot"] + R["arm_swing"] * sin(ph + PI) * walk + aa + br * 0.03, R["sh_f"])
-	T["pin"] = T["arm_f"] * Transform2D(R["pin_rot"], R["hand_f"])
-	T["arm_b"] = tor * Transform2D(R["arm_b_rot"] + R["arm_swing"] * 0.5 * s1, R["sh_b"])
-	T["lid"] = T["arm_b"] * Transform2D(R["lid_rot"], Vector2(R["lid_sx"], 1.0), 0.0, R["hand_b"])
-	T["tail"] = tor * Transform2D(R["tail_wag"] * sin(ph - 1.0) * walk + 0.12 * sin(time * 2.2 + at.y * 0.05) * (1.0 - walk), R["tail_at"])
-	T["leg_f"] = Transform2D(-R["leg_swing"] * s1, Vector2(R["leg_f_dx"], -R["hip"] + bob * 0.4 - maxf(0.0, cos(ph)) * walk * R["leg_lift"]))
-	T["leg_b"] = Transform2D(R["leg_swing"] * s1, Vector2(R["leg_b_dx"], -R["hip"] + bob * 0.4 - maxf(0.0, -cos(ph)) * walk * R["leg_lift"]))
-	var root: Transform2D = Transform2D(0.0, sc, 0.0, _off + at)
+	T["head"] = tor * Transform2D(R["head_rot"] - lean * 0.6 + head + 0.05 * sin(ph * 2.0 + 0.8) * walk - br * 0.02, R["neck"])
+	T["arm_f"] = tor * Transform2D(armf + 0.12 * sin(ph + PI) * walk + br * 0.03, R["sh_f"])
+	T["pin"] = T["arm_f"] * Transform2D(pin + br * 0.05, R["hand_f"])
+	T["arm_b"] = tor * Transform2D(armb + 0.06 * s1, R["sh_b"])
+	T["lid"] = T["arm_b"] * Transform2D(-(lean + armb), Vector2(R["lid_sx"], 1.0), 0.0, R["hand_b"])
+	T["tail"] = tor * Transform2D(0.2 * sin(ph - 1.0) * walk + 0.14 * sin(tt * 2.2) * idle - lean * 0.5, R["tail_at"])
+	T["leg_f"] = Transform2D(-0.6 * s1 + legf, Vector2(R["leg_f_dx"] + fwd * 0.9, -R["hip"] + bob * 0.4 + drop * 0.6 - maxf(0.0, cos(ph)) * walk * 8.0))
+	T["leg_b"] = Transform2D(0.6 * s1 + legb, Vector2(R["leg_b_dx"] + fwd * 0.3, -R["hip"] + bob * 0.4 + drop * 0.6 - maxf(0.0, -cos(ph)) * walk * 8.0))
+	var root: Transform2D = Transform2D(0.0, sc * sq, 0.0, _off + at)
 	for n in K_CRIG_ORDER:
 		var tex = kimg("rigc_" + n)
 		if tex == null:
@@ -2704,6 +2749,14 @@ func _draw_cat_rig(at: Vector2, sc: Vector2, ph: float, walk: float, atk: float)
 		draw_set_transform_matrix(root * T[n])
 		draw_texture_rect(tex, Rect2(-pv.x * tex.get_width(), -pv.y * tex.get_height(), tex.get_width(), tex.get_height()), false)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
+	if u > 0.30 and u < 0.58:
+		# the cut: a white crescent that flashes in front of the cat and fades
+		var ca: float = 1.0 - (u - 0.30) / 0.28
+		var cc: Vector2 = at + Vector2(sc.x * 150.0, -sc.y * 190.0)
+		var a0: float = -1.5 if sc.x > 0.0 else PI + 1.5
+		var a1: float = 0.9 if sc.x > 0.0 else PI - 0.9
+		draw_arc(cc, absf(sc.y) * 200.0, a0, a1, 18, Color(1, 1, 1, 0.85 * ca), 7.0 * ca + 1.0, true)
+		draw_arc(cc, absf(sc.y) * 170.0, a0 * 0.8 + a1 * 0.2, a1, 14, Color(1.0, 0.95, 0.7, 0.6 * ca), 4.0 * ca + 1.0, true)
 
 
 func _draw_kcat(c: Dictionary) -> void:
@@ -2711,7 +2764,7 @@ func _draw_kcat(c: Dictionary) -> void:
 		var p0: Vector2 = c["pos"]
 		var rs: float = 86.0 * K_UNIT / K_CRIG_H
 		ell(p0 + Vector2(0, 8), 16.0, 7.0, Color(0, 0, 0, 0.28))
-		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(c["face"] * rs, rs), c["d"] / (86.0 * K_UNIT * 0.8) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.5) if c["atk"] > 0.0 else 0.0)
+		_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(c["face"] * rs, rs), c["d"] / (86.0 * K_UNIT * 0.55) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
 		if c["hp"] < c["max"]:
 			var bw0: float = 26.0
 			var y0: float = p0.y - 86.0 * K_UNIT - 4.0
@@ -2727,7 +2780,7 @@ func _draw_kcat(c: Dictionary) -> void:
 	var flipx: float = c["face"]
 	var h: float = 82.0 * K_UNIT
 	if c["atk"] > 0.0 and at.size() > 0:
-		img = at[mini(at.size() - 1, int((1.0 - c["atk"] / 0.5) * at.size()))]
+		img = at[mini(at.size() - 1, int((1.0 - c["atk"] / 0.75) * at.size()))]
 		h *= 1.16
 	elif c["moving"]:
 		var cv: Array = kwalk("cat" + c.get("view", "s")) if c.get("view", "s") != "s" else []
