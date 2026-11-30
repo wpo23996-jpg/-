@@ -28,10 +28,10 @@ const K_LANES: Array = [
 const K_SPOTS: Array = [Vector2(618, 180), Vector2(952, 193), Vector2(371, 280), Vector2(749, 340), Vector2(1328, 327), Vector2(421, 474), Vector2(596, 512), Vector2(904, 480), Vector2(1277, 484), Vector2(1511, 541), Vector2(325, 645), Vector2(1136, 634), Vector2(1433, 692)]
 # kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
 const K_TOWERS: Dictionary = {
-	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 122.0, Vector2(0.87, 0.10)],
+	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 0, 122.0, Vector2(0.87, 0.10)],
 	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 124.0, Vector2(0.13, 0.10)],
 	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 122.0, Vector2(0.5, 0.04)],
-	"spike": ["胡椒炮", "单体重击", "tw_spike", 1, 112.0, Vector2(0.93, 0.22)],
+	"spike": ["胡椒炮", "单体重击", "tw_spike", 0, 112.0, Vector2(0.93, 0.22)],
 	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tw_cat", 0, 118.0, Vector2(0.5, 0.5)],
 }
 # foe -> [sprite, height, tint]
@@ -52,7 +52,12 @@ const K_FOES: Dictionary = {
 # tower -> [seconds between shots, damage]
 const K_PACE: Dictionary = {"fire": [0.22, 4.6], "rock": [2.4, 46.0], "chain": [2.2, 14.0], "spike": [1.0, 40.0]}
 # swivelling tops: kind -> [length, pivot inside the art (0..1), muzzle inside the art (0..1)]
-const K_TT: Dictionary = {}
+# swivelling barrels cut out of the one-piece tower art (tools/split_turret.py prints these numbers):
+# kind -> [barrel length / tower height, pivot in barrel art, muzzle in barrel art, pivot in tower art, art's own angle, barrel behind base]
+const K_TT: Dictionary = {
+	"fire": [0.494, Vector2(0.190, 0.5), Vector2(0.882, 0.5), Vector2(0.617, 0.303), -0.735, false],
+	"spike": [1.089, Vector2(0.465, 0.532), Vector2(0.968, 0.532), Vector2(0.464, 0.309), -0.164, true],
+}
 # on-screen scale of rats and towers; small units on a wide road make the map read as big
 const K_UNIT: float = 0.7
 const K_TW: float = 0.8
@@ -1158,13 +1163,22 @@ func kturret(k: String):
 	return kimg("tt_" + k)
 
 
+func kth(t: Dictionary) -> float:
+	return K_TOWERS[t["k"]][4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
+
+
+func kang(t: Dictionary) -> float:
+	# where the barrel points: at rest it sits the way it was drawn
+	return t.get("ang", K_TT[t["k"]][4])
+
+
 func ktt_local(t: Dictionary, frac: Vector2) -> Vector2:
-	# a point of the turret art, in world offset from the pivot, for the turret's current aim
+	# a point of the barrel art, in world offset from the pivot, for the barrel's current aim
 	var d: Array = K_TT[t["k"]]
 	var top = kimg("tt_" + t["k"])
-	var tl: float = d[0] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
+	var tl: float = d[0] * kth(t)
 	var thh: float = tl * top.get_height() / float(top.get_width())
-	var a: float = t.get("ang", 0.0)
+	var a: float = kang(t)
 	var loc: Vector2 = Vector2((frac.x - d[1].x) * tl, (frac.y - d[1].y) * thh)
 	if cos(a) < 0.0:
 		loc.y = -loc.y
@@ -1172,7 +1186,11 @@ func ktt_local(t: Dictionary, frac: Vector2) -> Vector2:
 
 
 func kpivot(t: Dictionary) -> Vector2:
-	return spots[t["spot"]] + Vector2(0, -36.0)
+	var d: Array = K_TT[t["k"]]
+	var img = kimg(K_TOWERS[t["k"]][2])
+	var th: float = kth(t)
+	var tw2: float = th * img.get_width() / float(img.get_height())
+	return spots[t["spot"]] + Vector2((d[3].x - 0.5) * tw2, 16.0 - (1.0 - d[3].y) * th)
 
 
 func kmuzzle(t: Dictionary) -> Vector2:
@@ -1609,7 +1627,7 @@ func step(dt: float) -> void:
 		if kitchen and kturret(t["k"]) != null and tg != null:
 			# the top of the tower swivels to follow its target and only fires once it points at it
 			var want: float = (tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.4) - kpivot(t)).angle()
-			t["ang"] = lerp_angle(t.get("ang", 0.0 if kface(t["spot"]) > 0.0 else PI), want, minf(1.0, dt * 9.0))
+			t["ang"] = lerp_angle(kang(t), want, minf(1.0, dt * 9.0))
 			lined_up = absf(angle_difference(t["ang"], want)) < 0.2
 		if t["cd"] > 0.0 or t["born"] < 0.4:
 			continue
@@ -2424,30 +2442,27 @@ func _draw_ktower(t: Dictionary) -> void:
 		return
 	var top = kturret(t["k"])
 	if top != null:
-		var grow: float = 1.0 + 0.1 * (t["lvl"] - 1)
-		if t["born"] < 0.18:
-			grow *= 0.82 + 0.18 * (t["born"] / 0.18)
-		var base = kimg("tb_" + t["k"])
-		if base != null:
-			var bw: float = 96.0 * K_TW * grow
-			var bh: float = bw * base.get_height() / float(base.get_width())
-			ell(sp + Vector2(4, 12), bw * 0.5, 14, Color(0, 0, 0, 0.28))
-			draw_texture_rect(base, Rect2(sp.x - bw * 0.5, sp.y - bh * 0.5 - 8.0, bw, bh), false)
 		var td: Array = K_TT[t["k"]]
-		var a: float = t.get("ang", 0.0 if kface(t["spot"]) > 0.0 else PI)
-		var tl: float = td[0] * K_TW * grow
+		var th0: float = kth(t)
+		var tw0: float = th0 * img.get_width() / float(img.get_height())
+		var base = kimg("tb_" + t["k"])
+		var a: float = kang(t)
+		var tl: float = td[0] * th0
 		var thh: float = tl * top.get_height() / float(top.get_width())
-		# the barrel alone slides back along its own axis for an instant after each shot
-		var rec: float = sin(clampf((t["anim"] - 0.33) / 0.12, 0.0, 1.0) * PI) * 6.0
-		# side-on art: mirror it when aiming left so it never hangs upside down
+		# only the barrel moves: it swivels after its target and kicks back along its own axis when it fires
+		var rec: float = sin(clampf((t["anim"] - 0.33) / 0.12, 0.0, 1.0) * PI) * 7.0
 		var mir: Vector2 = Vector2(1, -1) if cos(a) < 0.0 else Vector2.ONE
 		var pv: Vector2 = kpivot(t)
 		var rc: Rect2 = Rect2(-td[1].x * tl - rec, -td[1].y * thh, tl, thh)
-		draw_set_transform(_off + pv + Vector2(5, 30), a, mir * Vector2(1.0, 0.5))
-		draw_texture_rect(top, rc, false, Color(0, 0, 0, 0.22))
+		var brect: Rect2 = Rect2(sp.x - tw0 * 0.5, sp.y + 16.0 - th0, tw0, th0)
+		ell(sp + Vector2(5, 12), tw0 * 0.46, 14, Color(0, 0, 0, 0.28))
+		if not td[5] and base != null:
+			draw_texture_rect(base, brect, false)
 		draw_set_transform(_off + pv, a, mir)
 		draw_texture_rect(top, rc, false)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
+		if td[5] and base != null:
+			draw_texture_rect(base, brect, false)
 		for l in t["lvl"]:
 			var c2 := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 36)
 			draw_circle(c2, 6.0, Color("2b1a0e"))
