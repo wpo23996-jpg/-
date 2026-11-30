@@ -161,6 +161,10 @@ var texts: Array = []
 var queue: Array = []
 var spawn_t: float = 0.0
 var sel: int = -1
+var ring_t: float = 0.0
+var ring_sel: int = -2
+var gold_show: float = 260.0
+var gold_pulse: float = 0.0
 var speed: int = 1
 var time: float = 0.0
 var shake: float = 0.0
@@ -609,6 +613,8 @@ func mk_button(text: String, kind: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	b.button_down.connect(_press_fx.bind(b, true))
+	b.button_up.connect(_press_fx.bind(b, false))
 	if ktex("button") != null:
 		var art: String = "button" if kind == "gold" else "card"
 		var mxy: Vector2 = Vector2(46, 36) if kind == "gold" else Vector2(22, 22)
@@ -798,6 +804,26 @@ func _build_ui() -> void:
 	pc.add_child(modal_box)
 
 
+func _pop_modal() -> void:
+	# panels fade in behind and spring open instead of snapping on
+	var pc: Control = modal_box.get_parent()
+	pc.pivot_offset = Vector2(290, 220)
+	pc.scale = Vector2(0.6, 0.6)
+	modal.modulate.a = 0.0
+	var tw9 := create_tween().set_parallel(true)
+	tw9.tween_property(pc, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw9.tween_property(modal, "modulate:a", 1.0, 0.16)
+
+
+func _press_fx(b: Button, down: bool) -> void:
+	b.pivot_offset = b.size * 0.5
+	var tw8 := create_tween()
+	if down:
+		tw8.tween_property(b, "scale", Vector2(0.92, 0.92), 0.06)
+	else:
+		tw8.tween_property(b, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _clear_modal() -> void:
 	for c in modal_box.get_children():
 		modal_box.remove_child(c)
@@ -825,6 +851,7 @@ func _show_intro() -> void:
 	b.pressed.connect(func(): modal.visible = false)
 	modal_box.add_child(b)
 	modal.visible = true
+	_pop_modal()
 
 
 func _show_perks() -> void:
@@ -842,6 +869,7 @@ func _show_perks() -> void:
 		b.pressed.connect(pick_perk.bind(i))
 		modal_box.add_child(b)
 	modal.visible = true
+	_pop_modal()
 
 
 func pick_perk(i: int) -> void:
@@ -887,13 +915,14 @@ func _show_end(win: bool) -> void:
 		_reset())
 	modal_box.add_child(b)
 	modal.visible = true
+	_pop_modal()
 
 
 func _refresh() -> void:
 	if kitchen:
 		lbl_wave.text = "%d/10" % mini(wave, 10)
 		lbl_life.text = "%d" % maxi(0, lives)
-		lbl_gold.text = "%d" % int(gold)
+		lbl_gold.text = "%d" % int(round(gold_show))
 	else:
 		lbl_wave.text = "波次 %d/10" % mini(wave, 10)
 		lbl_life.text = "生命 %d" % maxi(0, lives)
@@ -972,6 +1001,11 @@ func build(spot: int, k: String) -> bool:
 			var post: Vector2 = rally + [Vector2(-22, -14), Vector2(22, -8), Vector2(0, 18)][ci]
 			cats.append({"t": tref, "pos": spots[spot], "post": post, "hp": 70.0, "max": 70.0, "cd": 0.3, "tg": null, "dead": false, "resp": 0.0, "face": 1.0, "atk": 0.0, "d": 0.0, "moving": false})
 	sfx("build", -6.0)
+	if kitchen:
+		texts.append({"p": spots[spot] + Vector2(-20, -90), "s": "-%d" % cost_of(k, 0), "t": 0.0, "col": Color("ffd76a"), "sz": 26})
+		for di3 in 8:
+			var da3: float = TAU * di3 / 8.0
+			fx.append({"kind": "smoke", "p": spots[spot] + Vector2(cos(da3) * 26.0, 8.0 + sin(da3) * 8.0), "v": Vector2(cos(da3) * 90.0, sin(da3) * 28.0 - 16.0), "t": 0.0, "life": randf_range(0.4, 0.6), "r": randf_range(9.0, 14.0), "col": Color(0.98, 0.95, 0.86, 0.7)})
 	fx.append({"kind": "ring", "p": spots[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
 	for i in 14:
 		var a: float = randf() * TAU
@@ -1167,8 +1201,24 @@ func kturret(k: String):
 	return kimg("tt_" + k)
 
 
+func back_out(x: float) -> float:
+	# ease that overshoots a little and settles: the "springy" feel
+	var y: float = clampf(x, 0.0, 1.0) - 1.0
+	return 1.0 + 2.70158 * y * y * y + 1.70158 * y * y
+
+
+func kpop(t: Dictionary) -> float:
+	# towers spring up when built and swell briefly when upgraded
+	var k: float = 1.0
+	if t["born"] < 0.34:
+		k = 0.25 + 0.75 * back_out(t["born"] / 0.34)
+	if t["pop"] > 0.0:
+		k *= 1.0 + 0.14 * sin(t["pop"] / 0.35 * PI)
+	return k
+
+
 func kth(t: Dictionary) -> float:
-	return K_TOWERS[t["k"]][4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
+	return K_TOWERS[t["k"]][4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1)) * kpop(t)
 
 
 func kang(t: Dictionary) -> float:
@@ -1222,14 +1272,14 @@ func ring_items() -> Array:
 		for i in ORDER.size():
 			var a: float = -PI * 0.5 + TAU * i / ORDER.size()
 			var cost: int = cost_of(ORDER[i], 0)
-			out.append([ORDER[i], c + Vector2(cos(a), sin(a)) * rr, cost, gold >= cost])
+			out.append([ORDER[i], c + Vector2(cos(a), sin(a)) * rr, cost, gold >= cost, i])
 	else:
 		if t["lvl"] < 3:
 			var uc: int = cost_of(t["k"], t["lvl"])
-			out.append(["up", c + Vector2(0, -rr), uc, gold >= uc])
+			out.append(["up", c + Vector2(0, -rr), uc, gold >= uc, 0])
 		else:
-			out.append(["max", c + Vector2(0, -rr), 0, false])
-		out.append(["sell", c + Vector2(0, rr), sell_value(t), true])
+			out.append(["max", c + Vector2(0, -rr), 0, false, 0])
+		out.append(["sell", c + Vector2(0, rr), sell_value(t), true, 1])
 	return out
 
 
@@ -1241,6 +1291,7 @@ func tap(p: Vector2) -> void:
 	var w: Vector2 = to_world(p)
 	for it in ring_items():
 		if w.distance_to(it[1]) < ring_r() * 1.15:
+			fx.append({"kind": "ring", "p": it[1], "t": 0.0, "life": 0.22, "r": ring_r() * 1.5, "col": Color("fff1c9")})
 			if it[0] == "up":
 				upgrade(tower_at(sel))
 			elif it[0] == "sell":
@@ -1917,6 +1968,19 @@ func _demo(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	frame += 1
+	if sel != ring_sel:
+		ring_sel = sel
+		ring_t = 0.0
+	ring_t += dt
+	if kitchen and absf(gold_show - gold) > 0.5:
+		if gold > gold_show:
+			gold_pulse = 0.25
+		gold_show = move_toward(gold_show, gold, maxf(40.0, absf(gold - gold_show) * 6.0) * dt)
+		lbl_gold.text = "%d" % int(round(gold_show))
+	if kitchen:
+		gold_pulse = maxf(0.0, gold_pulse - dt)
+		lbl_gold.pivot_offset = lbl_gold.size * 0.5
+		lbl_gold.scale = Vector2.ONE * (1.0 + 0.25 * sin(gold_pulse / 0.25 * PI))
 	if demo:
 		_demo(dt)
 	if state == "wave" or state == "build":
@@ -2462,11 +2526,19 @@ func _draw_ring() -> void:
 		var rg: float = stat(t)["range"]
 		draw_circle(spots[sel] + Vector2(0, -24), rg, Color(1, 1, 1, 0.07))
 		draw_arc(spots[sel] + Vector2(0, -24), rg, 0, TAU, 72, Color(1, 1, 1, 0.55), 2.5, true)
-	draw_arc(c, rr, 0, TAU, 64, Color(0.17, 0.1, 0.05, 0.55), 7.0, true)
-	draw_arc(c, rr, 0, TAU, 64, Color(0.95, 0.85, 0.6, 0.8), 3.0, true)
+	var open: float = back_out(ring_t / 0.22)
+	var fade: float = clampf(ring_t / 0.12, 0.0, 1.0)
+	draw_arc(c, rr * open, 0, TAU, 64, Color(0.17, 0.1, 0.05, 0.55 * fade), 7.0, true)
+	draw_arc(c, rr * open, 0, TAU, 64, Color(0.95, 0.85, 0.6, 0.8 * fade), 3.0, true)
 	var coin = ktex("coin")
+	var r_full: float = r
 	for it in items:
-		var q: Vector2 = it[1]
+		# buttons fly out from the spot one after another and spring into place
+		var grow2: float = back_out((ring_t - 0.04 * it[4]) / 0.22)
+		if grow2 <= 0.02:
+			continue
+		var q: Vector2 = c + (it[1] - c) * grow2
+		r = r_full * (0.4 + 0.6 * grow2)
 		var ok: bool = it[3] or it[0] == "sell"
 		var dim: Color = Color.WHITE if ok else Color(0.55, 0.55, 0.55)
 		draw_circle(q + Vector2(0, 4), r + 3.0, Color(0, 0, 0, 0.3))
@@ -2599,12 +2671,9 @@ func _draw_ktower(t: Dictionary) -> void:
 			draw_circle(c2, 4.0, Color("ffd76a"))
 		return
 	var th: float = kd[4] * K_TW * (1.0 + 0.1 * (t["lvl"] - 1))
-	var sx: float = 1.0
-	var sy: float = 1.0
+	var sx: float = kpop(t)
+	var sy: float = sx
 	var drop: float = 0.0
-	if t["born"] < 0.18:
-		sx = 0.82 + 0.18 * (t["born"] / 0.18)
-		sy = sx
 	# towers are buildings: they never slide, squash or mirror. Shots and smoke carry the action.
 	var kick: float = 0.0
 	var dirx: float = 1.0 if kd[3] == 0 else kface(t["spot"]) * kd[3]
