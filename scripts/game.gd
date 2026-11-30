@@ -49,7 +49,11 @@ const K_FOES: Dictionary = {
 }
 # tower -> [seconds between shots, damage]
 const K_PACE: Dictionary = {"fire": [0.22, 4.6], "rock": [2.4, 46.0], "chain": [2.2, 14.0], "spike": [1.0, 40.0]}
-const K_TURRET_LEN: float = 118.0
+# swivelling tops: kind -> [length, pivot inside the art (0..1), muzzle inside the art (0..1)]
+const K_TT: Dictionary = {
+	"fire": [112.0, Vector2(0.6, 0.38), Vector2(0.99, 0.45)],
+	"spike": [116.0, Vector2(0.5, 0.5), Vector2(0.99, 0.62)],
+}
 const K_CANNON: Vector2 = Vector2(1010, 930)
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
@@ -1031,17 +1035,31 @@ func kface(si: int) -> float:
 
 func kturret(k: String):
 	# two-layer towers: tb_<kind> is the fixed base, tt_<kind> the swivelling top drawn pointing right
+	if not K_TT.has(k):
+		return null
 	return kimg("tt_" + k)
 
 
+func ktt_local(t: Dictionary, frac: Vector2) -> Vector2:
+	# a point of the turret art, in world offset from the pivot, for the turret's current aim
+	var d: Array = K_TT[t["k"]]
+	var top = kimg("tt_" + t["k"])
+	var tl: float = d[0] * (1.0 + 0.1 * (t["lvl"] - 1))
+	var thh: float = tl * top.get_height() / float(top.get_width())
+	var a: float = t.get("ang", 0.0)
+	var loc: Vector2 = Vector2((frac.x - d[1].x) * tl, (frac.y - d[1].y) * thh)
+	if cos(a) < 0.0:
+		loc.y = -loc.y
+	return loc.rotated(a)
+
+
 func kpivot(t: Dictionary) -> Vector2:
-	return spots[t["spot"]] + Vector2(0, -26.0)
+	return spots[t["spot"]] + Vector2(0, -44.0)
 
 
 func kmuzzle(t: Dictionary) -> Vector2:
 	if kturret(t["k"]) != null:
-		var a: float = t.get("ang", 0.0)
-		return kpivot(t) + Vector2(cos(a), sin(a)) * K_TURRET_LEN * (1.0 + 0.1 * (t["lvl"] - 1)) * 0.5
+		return kpivot(t) + ktt_local(t, K_TT[t["k"]][2])
 	var kd: Array = K_TOWERS[t["k"]]
 	var img = kimg(kd[2])
 	var th: float = kd[4] * (1.0 + 0.1 * (t["lvl"] - 1))
@@ -1278,7 +1296,7 @@ func step(dt: float) -> void:
 		if kitchen and kturret(t["k"]) != null and tg != null:
 			# the top of the tower swivels to follow its target and only fires once it points at it
 			var want: float = (tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.4) - kpivot(t)).angle()
-			t["ang"] = lerp_angle(t.get("ang", want), want, minf(1.0, dt * 9.0))
+			t["ang"] = lerp_angle(t.get("ang", 0.0 if kface(t["spot"]) > 0.0 else PI), want, minf(1.0, dt * 9.0))
 			lined_up = absf(angle_difference(t["ang"], want)) < 0.2
 		if t["cd"] > 0.0 or t["born"] < 0.4:
 			continue
@@ -1972,19 +1990,24 @@ func _draw_ktower(t: Dictionary) -> void:
 			grow *= 0.82 + 0.18 * (t["born"] / 0.18)
 		var base = kimg("tb_" + t["k"])
 		if base != null:
-			var bw: float = 104.0 * grow
+			var bw: float = 96.0 * grow
 			var bh: float = bw * base.get_height() / float(base.get_width())
-			draw_texture_rect(base, Rect2(sp.x - bw * 0.5, sp.y - bh * 0.5 - 4.0, bw, bh), false)
-		var a: float = t.get("ang", 0.0)
-		var tl: float = K_TURRET_LEN * grow
+			ell(sp + Vector2(4, 12), bw * 0.5, 14, Color(0, 0, 0, 0.28))
+			draw_texture_rect(base, Rect2(sp.x - bw * 0.5, sp.y - bh * 0.5 - 8.0, bw, bh), false)
+		var td: Array = K_TT[t["k"]]
+		var a: float = t.get("ang", 0.0 if kface(t["spot"]) > 0.0 else PI)
+		var tl: float = td[0] * grow
 		var thh: float = tl * top.get_height() / float(top.get_width())
 		# the barrel alone slides back along its own axis for an instant after each shot
-		var rec: float = sin(clampf((t["anim"] - 0.33) / 0.12, 0.0, 1.0) * PI) * 7.0
+		var rec: float = sin(clampf((t["anim"] - 0.33) / 0.12, 0.0, 1.0) * PI) * 6.0
+		# side-on art: mirror it when aiming left so it never hangs upside down
+		var mir: Vector2 = Vector2(1, -1) if cos(a) < 0.0 else Vector2.ONE
 		var pv: Vector2 = kpivot(t)
-		draw_set_transform(_off + pv + Vector2(4, 8), a, Vector2.ONE)
-		draw_texture_rect(top, Rect2(-tl * 0.5 - rec, -thh * 0.5, tl, thh), false, Color(0, 0, 0, 0.25))
-		draw_set_transform(_off + pv, a, Vector2.ONE)
-		draw_texture_rect(top, Rect2(-tl * 0.5 - rec, -thh * 0.5, tl, thh), false)
+		var rc: Rect2 = Rect2(-td[1].x * tl - rec, -td[1].y * thh, tl, thh)
+		draw_set_transform(_off + pv + Vector2(5, 30), a, mir * Vector2(1.0, 0.5))
+		draw_texture_rect(top, rc, false, Color(0, 0, 0, 0.22))
+		draw_set_transform(_off + pv, a, mir)
+		draw_texture_rect(top, rc, false)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
 		for l in t["lvl"]:
 			var c2 := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 36)
