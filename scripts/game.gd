@@ -249,6 +249,10 @@ const K_ORDERS: Array = [
 	["clean", "一口不让", "这一波奶酪不被咬"],
 ]
 var order: Dictionary = {}
+var offers: Array = []
+var offer_pick: int = -1
+var offer_t: float = 0.0
+var order_ui: Control
 var btn_next: Button
 var build_box: HBoxContainer
 var build_btns: Array = []
@@ -626,7 +630,7 @@ func _reset() -> void:
 	texts.clear()
 	queue.clear()
 	order = {}
-	order_show()
+	offers.clear()
 	link_keys = {}
 	sel = -1
 	cannon_cd = 0.0
@@ -819,12 +823,11 @@ func _build_ui() -> void:
 	else:
 		hb.add_child(btn_speed)
 
-	lbl_order = mk_label("", 17, Color("fff6dc"))
-	lbl_order.position = Vector2(14, 58)
-	lbl_order.size = Vector2(520, 28)
-	lbl_order.add_theme_color_override("font_outline_color", Color("2b1a0e"))
-	lbl_order.add_theme_constant_override("outline_size", 6)
-	root.add_child(lbl_order)
+	order_ui = Control.new()
+	order_ui.size = Vector2(VW, VH)
+	order_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	order_ui.draw.connect(_order_draw)
+	root.add_child(order_ui)
 	hint = mk_label("点一块石台来建塔", 22, Color("fff6dc"))
 	hint.position = Vector2(0, 548)
 	hint.size = Vector2(VW, 36)
@@ -1221,39 +1224,117 @@ func recipes_update() -> void:
 			c["max"] = want
 
 
+func order_offers() -> void:
+	# three tickets on the rail before each wave: small, medium and big job; the player picks one
+	order = {}
+	offers.clear()
+	offer_pick = -1
+	offer_t = 0.0
+	var pool: Array = K_ORDERS.duplicate()
+	pool.shuffle()
+	var w: int = wave + 1
+	for i in 3:
+		var o: Array = pool[i]
+		var base: int = {"burn": 4 + w, "slow": 4 + w, "cat": 2 + w / 2, "clean": 0}[o[0]]
+		var n: int = int(round(base * [1.0, 1.5, 2.2][i]))
+		var pay: int = int(round((18 + w * 4) * [1.0, 1.7, 2.6][i]))
+		if o[0] == "clean":
+			pay = int(round((18 + w * 4) * 1.7))
+		offers.append({"k": o[0], "name": o[1], "text": (o[2] % n) if n > 0 else o[2], "n": n, "got": 0, "pay": pay, "done": false, "fail": false, "lives": lives, "tier": i, "t": 0.0})
+
+
 func order_new() -> void:
-	var pool: Array = []
-	for o in K_ORDERS:
-		var need: String = {"burn": "fire", "slow": "chain", "cat": "cat", "clean": ""}[o[0]]
-		var ok: bool = need == ""
-		for t in towers:
-			if t["k"] == need:
-				ok = true
-		if ok:
-			pool.append(o)
-	var o2: Array = pool[randi() % pool.size()]
-	if demo and not sim:
-		o2 = K_ORDERS[0]
-	var n: int = {"burn": 5 + wave, "slow": 5 + wave, "cat": 2 + wave / 2, "clean": 0}[o2[0]]
-	order = {"k": o2[0], "name": o2[1], "text": (o2[2] % n) if n > 0 else o2[2], "n": n, "got": 0, "pay": 25 + wave * 5, "done": false, "lives": lives}
-	order_show()
+	if offers.is_empty():
+		order_offers()
+	order = offers[maxi(0, offer_pick)]
+	order["lives"] = lives
+	order["t"] = 0.0
+	offers.clear()
 
 
 func order_show() -> void:
-	if lbl_order == null:
-		return
-	if order.is_empty():
-		lbl_order.text = ""
-	elif order["done"]:
-		lbl_order.text = "订单「%s」完成  +%d" % [order["name"], order["pay"]]
-	elif order["n"] > 0:
-		lbl_order.text = "订单「%s」%s  %d/%d  赏 %d" % [order["name"], order["text"], order["got"], order["n"], order["pay"]]
-	else:
-		lbl_order.text = "订单「%s」%s  赏 %d" % [order["name"], order["text"], order["pay"]]
+	pass
+
+
+func order_rect(i: int) -> Rect2:
+	return Rect2(404 + i * 196, 16, 186, 106)
+
+
+func _ticket(c: Control, at: Vector2, rot: float, sc: float, o: Dictionary, picked: bool, dim: float) -> void:
+	# a paper order slip hanging from the rail by a clip
+	var w: float = 186.0
+	var h: float = 106.0
+	c.draw_set_transform(at + Vector2(w * 0.5, 0), rot, Vector2(sc, sc))
+	var x: float = -w * 0.5
+	var paper := PackedVector2Array([Vector2(x, 0), Vector2(x + w, 0), Vector2(x + w, h - 6)])
+	for z in 12:
+		paper.append(Vector2(x + w - (z + 0.5) * w / 12.0, h if z % 2 == 0 else h - 6))
+	paper.append(Vector2(x, h - 6))
+	var sh := PackedVector2Array()
+	for v in paper:
+		sh.append(v + Vector2(3, 5))
+	c.draw_colored_polygon(sh, Color(0, 0, 0, 0.3 * dim))
+	if picked:
+		var gl := PackedVector2Array()
+		for v2 in paper:
+			gl.append(Vector2(v2.x * 1.05, (v2.y - h * 0.5) * 1.08 + h * 0.5))
+		c.draw_colored_polygon(gl, Color("ffd23a"))
+	c.draw_colored_polygon(paper, Color(0.97, 0.93, 0.83, 1.0) * Color(dim, dim, dim, 1.0))
+	var band: Color = [Color("5b9a3c"), Color("d9822b"), Color("c2412d")][o["tier"]]
+	c.draw_rect(Rect2(x, 0, w, 28), band * Color(dim, dim, dim, 1.0))
+	c.draw_string(font, Vector2(x, 21), o["name"], HORIZONTAL_ALIGNMENT_CENTER, w, 18, Color("fff6dc"))
+	for d in 3:
+		c.draw_circle(Vector2(x + 14 + d * 9, 14), 3.0, Color("fff6dc") if d <= o["tier"] else Color(1, 1, 1, 0.3))
+	c.draw_multiline_string(font, Vector2(x + 10, 47), o["text"], HORIZONTAL_ALIGNMENT_LEFT, w - 20, 14, 2, Color("3a2413"))
+	var coin = ktex("coin")
+	if coin != null:
+		c.draw_texture_rect(coin, Rect2(x + w - 74, h - 36, 22, 22), false)
+	c.draw_string(font, Vector2(x + w - 50, h - 18), "+%d" % o["pay"], HORIZONTAL_ALIGNMENT_LEFT, 60, 17, Color("9a5a12"))
+	if o["n"] > 0 and state != "build":
+		var pr: float = clampf(o["got"] / float(o["n"]), 0.0, 1.0)
+		c.draw_rect(Rect2(x + 10, h - 30, 86, 12), Color("3a2413"))
+		c.draw_rect(Rect2(x + 12, h - 28, 82 * pr, 8), Color("79d93f"))
+		c.draw_string(font, Vector2(x + 10, h - 34), "%d/%d" % [o["got"], o["n"]], HORIZONTAL_ALIGNMENT_LEFT, 90, 13, Color("3a2413"))
+	elif picked:
+		c.draw_string(font, Vector2(x + 10, h - 18), "已接单", HORIZONTAL_ALIGNMENT_LEFT, 90, 15, Color("3f7d22"))
+	# metal clip
+	c.draw_rect(Rect2(-13, -12, 26, 20), Color("2b1a0e"))
+	c.draw_rect(Rect2(-10, -10, 20, 15), Color("b9b4ae"))
+	c.draw_rect(Rect2(-10, -10, 20, 5), Color("e6e2dc"))
+	if o["done"] or o["fail"]:
+		# rubber stamp slams down
+		var u: float = clampf(o["t"] / 0.22, 0.0, 1.0)
+		var ss: float = 2.2 - 1.2 * u
+		var scol: Color = Color(0.8, 0.12, 0.1, 0.9 * u) if o["done"] else Color(0.3, 0.3, 0.3, 0.8 * u)
+		c.draw_set_transform(at + Vector2(w * 0.5, h * 0.58), rot - 0.28, Vector2(sc * ss, sc * ss))
+		c.draw_arc(Vector2.ZERO, 34, 0, TAU, 40, scol, 4.0, true)
+		c.draw_arc(Vector2.ZERO, 27, 0, TAU, 40, scol, 1.5, true)
+		c.draw_string(font, Vector2(-34, 8), "完成" if o["done"] else "没做完", HORIZONTAL_ALIGNMENT_CENTER, 68, 20 if o["done"] else 15, scol)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _order_draw() -> void:
+	var c: Control = order_ui
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if state == "build" and not offers.is_empty():
+		# the rail
+		c.draw_rect(Rect2(392, 6, 606, 10), Color("2b1a0e"))
+		c.draw_rect(Rect2(394, 8, 602, 4), Color("8f8a84"))
+		c.draw_string_outline(font, Vector2(392, 142), "今日订单  点一张接单", HORIZONTAL_ALIGNMENT_CENTER, 606, 15, 6, Color("2b1a0e"))
+		c.draw_string(font, Vector2(392, 142), "今日订单  点一张接单", HORIZONTAL_ALIGNMENT_CENTER, 606, 15, Color("fff6dc"))
+		for i in offers.size():
+			var r: Rect2 = order_rect(i)
+			var drop: float = back_out(clampf((offer_t - 0.08 * i) / 0.3, 0.0, 1.0))
+			var sway: float = sin(now * 1.6 + i * 1.7) * 0.025
+			var pk: bool = offer_pick == i
+			_ticket(c, Vector2(r.position.x, r.position.y - 130.0 * (1.0 - drop) + (4.0 if pk else 0.0)), sway, 1.06 if pk else 1.0, offers[i], pk, 1.0 if (offer_pick < 0 or pk) else 0.62)
+	elif not order.is_empty():
+		_ticket(c, Vector2(10, 64), sin(now * 1.3) * 0.02, 0.92, order, false, 1.0)
 
 
 func order_done() -> void:
 	order["done"] = true
+	order["t"] = 0.0
 	gold += order["pay"]
 	sfx("up", -4.0)
 	banner.text = "订单完成  +%d" % order["pay"]
@@ -1527,6 +1608,12 @@ func ring_r() -> float:
 
 
 func tap(p: Vector2) -> void:
+	if kitchen and state == "build" and not offers.is_empty():
+		for oi in offers.size():
+			if order_rect(oi).has_point(p):
+				offer_pick = oi
+				sfx("up", -10.0)
+				return
 	var w: Vector2 = to_world(p)
 	for it in ring_items():
 		if w.distance_to(it[1]) < ring_r() * 1.15:
@@ -2199,7 +2286,8 @@ func step(dt: float) -> void:
 		if kitchen and not order.is_empty() and not order["done"] and order["k"] == "clean" and lives >= order["lives"]:
 			order_done()
 		elif kitchen and not order.is_empty() and not order["done"]:
-			lbl_order.text = "订单「%s」没做完" % order["name"]
+			order["fail"] = true
+			order["t"] = 0.0
 		if sim:
 			var mx: int = 0
 			for t9 in towers:
@@ -2284,6 +2372,8 @@ func land(b: Dictionary) -> void:
 func _demo(dt: float) -> void:
 	demo_t += dt
 	build_t = build_t + dt if state == "build" else 0.0
+	if kitchen and not sim and state == "build" and build_t > 1.2 and offer_pick < 0 and not offers.is_empty():
+		offer_pick = 1
 	if state == "perk":
 		perk_wait += dt
 		if perk_wait > (0.05 if sim else 1.6):
@@ -2346,6 +2436,14 @@ func _process(dt: float) -> void:
 		ring_t = 0.0
 		ring_pick = ""
 	ring_t += dt
+	if kitchen and order_ui != null:
+		if state == "build" and offers.is_empty() and modal != null and not modal.visible:
+			order_offers()
+		offer_t += dt
+		if not order.is_empty():
+			order["t"] += dt
+		order_ui.visible = modal == null or not modal.visible
+		order_ui.queue_redraw()
 	if kitchen and absf(gold_show - gold) > 0.5:
 		if gold > gold_show:
 			gold_pulse = 0.25
