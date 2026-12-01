@@ -89,7 +89,20 @@ const K_CRIG_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "lid", 
 # how many bites each kind of rat takes out of the cheese
 const K_BITE: Dictionary = {"grunt": 1, "goblin": 1, "runner": 1, "swarm": 1, "knight": 2, "zombie": 2, "ghoul": 2, "mage": 2, "orc": 3, "tank": 3, "golem": 4, "boss": 8}
 const K_CHEESE_BACK: float = 200.0
-const K_CANNON: Vector2 = Vector2(1010, 930)
+var K_CANNON: Vector2 = Vector2(1010, 930)
+# level 2: the stove. Three lanes (left edge, top edge, and a hole by the burner), 17 pans.
+const K_LANES2: Array = [
+	[Vector2(-90, 372), Vector2(35, 373), Vector2(79, 374), Vector2(123, 377), Vector2(165, 384), Vector2(205, 395), Vector2(245, 407), Vector2(282, 410), Vector2(315, 398), Vector2(341, 372), Vector2(363, 338), Vector2(387, 305), Vector2(418, 277), Vector2(453, 254), Vector2(491, 236), Vector2(531, 221), Vector2(572, 210), Vector2(614, 203), Vector2(658, 200), Vector2(700, 202), Vector2(741, 211), Vector2(777, 229), Vector2(806, 257), Vector2(825, 292), Vector2(836, 331), Vector2(836, 368), Vector2(822, 395), Vector2(793, 409), Vector2(753, 415), Vector2(710, 418), Vector2(667, 424), Vector2(627, 435), Vector2(593, 455), Vector2(567, 485), Vector2(546, 519), Vector2(523, 551), Vector2(492, 572), Vector2(454, 581), Vector2(413, 579), Vector2(370, 575), Vector2(327, 573), Vector2(285, 578), Vector2(247, 591), Vector2(217, 614), Vector2(202, 646), Vector2(206, 680), Vector2(227, 708), Vector2(260, 729), Vector2(300, 740), Vector2(343, 746), Vector2(386, 746), Vector2(430, 741), Vector2(472, 732), Vector2(511, 719), Vector2(549, 701), Vector2(585, 678), Vector2(620, 653), Vector2(655, 627), Vector2(692, 605), Vector2(731, 591), Vector2(773, 584), Vector2(815, 585), Vector2(855, 595), Vector2(889, 615), Vector2(912, 643), Vector2(921, 678), Vector2(914, 714), Vector2(900, 751), Vector2(890, 787), Vector2(894, 819), Vector2(916, 844), Vector2(951, 860), Vector2(992, 868), Vector2(1036, 870), Vector2(1079, 867), Vector2(1122, 860), Vector2(1162, 849), Vector2(1201, 833), Vector2(1238, 812), Vector2(1274, 788), Vector2(1309, 763), Vector2(1345, 740), Vector2(1381, 724), Vector2(1419, 720), Vector2(1455, 731), Vector2(1487, 754), Vector2(1514, 786), Vector2(1539, 819), Vector2(1567, 850), Vector2(1595, 872), Vector2(1620, 885), Vector2(1638, 891), Vector2(1760, 900)],
+	[Vector2(925, -90), Vector2(920, 35), Vector2(911, 76), Vector2(907, 118), Vector2(910, 159), Vector2(921, 199), Vector2(934, 238), Vector2(942, 277), Vector2(940, 317), Vector2(934, 357), Vector2(931, 393), Vector2(941, 423), Vector2(967, 446), Vector2(1002, 462), Vector2(1041, 475), Vector2(1077, 492), Vector2(1105, 517), Vector2(1124, 549), Vector2(1142, 584), Vector2(1167, 615), Vector2(1201, 637), Vector2(1240, 651), Vector2(1281, 661), Vector2(1321, 672), Vector2(1357, 685), Vector2(1392, 699), Vector2(1427, 714), Vector2(1461, 734), Vector2(1492, 760), Vector2(1519, 792), Vector2(1544, 826), Vector2(1572, 855), Vector2(1604, 876), Vector2(1638, 891), Vector2(1760, 900)],
+	[Vector2(1121, 265), Vector2(1133, 226), Vector2(1151, 190), Vector2(1180, 161), Vector2(1216, 141), Vector2(1256, 129), Vector2(1298, 125), Vector2(1339, 129), Vector2(1379, 142), Vector2(1414, 163), Vector2(1442, 192), Vector2(1460, 228), Vector2(1465, 267), Vector2(1456, 306), Vector2(1436, 341), Vector2(1405, 368), Vector2(1369, 388), Vector2(1329, 403), Vector2(1289, 415), Vector2(1249, 430), Vector2(1212, 449), Vector2(1180, 474), Vector2(1154, 503), Vector2(1139, 535), Vector2(1139, 569), Vector2(1154, 601), Vector2(1183, 627), Vector2(1220, 645), Vector2(1261, 656), Vector2(1302, 667), Vector2(1341, 679), Vector2(1377, 692), Vector2(1411, 706), Vector2(1445, 723), Vector2(1478, 746), Vector2(1506, 776), Vector2(1532, 809), Vector2(1559, 841), Vector2(1587, 866), Vector2(1614, 882), Vector2(1638, 891), Vector2(1760, 900)],
+]
+const K_SPOTS2: Array = [Vector2(507, 127), Vector2(748, 90), Vector2(1047, 110), Vector2(246, 236), Vector2(693, 295), Vector2(494, 350), Vector2(1071, 363), Vector2(1573, 357), Vector2(157, 490), Vector2(683, 497), Vector2(966, 540), Vector2(1280, 540), Vector2(330, 648), Vector2(767, 697), Vector2(1180, 727), Vector2(1020, 782), Vector2(566, 826)]
+const K_BURNER: Vector2 = Vector2(1295, 265)
+const K_LEVELS: int = 2
+static var level: int = 1
+static var _lvl_loaded: bool = false
+var burner_t: float = 9.0
+var burner_fx: float = 0.0
 const BG_SPOTS: Array = [Vector2(540, 300), Vector2(862, 293), Vector2(1252, 328), Vector2(1050, 663), Vector2(518, 750), Vector2(698, 990), Vector2(1035, 998)]
 
 var TOWERS: Dictionary = {
@@ -249,6 +262,8 @@ func _ready() -> void:
 			demo = true
 			if a.begins_with("--sim="):
 				sim_strat = a.substr(6)
+		elif a.begins_with("--level="):
+			level = a.substr(8).to_int()
 		elif a.begins_with("--pay="):
 			k_pay = a.substr(6).to_float()
 		elif a.begins_with("--hpx="):
@@ -262,8 +277,15 @@ func _ready() -> void:
 		hero_cx = FileAccess.get_file_as_string(cxp).to_float()
 	var lane_src: Array = LANES
 	var spot_src: Array = BG_SPOTS
+	if not demo and FileAccess.file_exists("user://level.txt") and not _lvl_loaded:
+		level = clampi(FileAccess.get_file_as_string("user://level.txt").to_int(), 1, K_LEVELS)
+	_lvl_loaded = true
+	if not ResourceLoader.exists("res://assets/kitchen/map%d.png" % level):
+		level = 1
 	if ResourceLoader.exists("res://assets/kitchen/map1.png"):
-		bg_tex = load("res://assets/kitchen/map1.png")
+		bg_tex = load("res://assets/kitchen/map%d.png" % level)
+		if level == 2:
+			K_CANNON = Vector2(804, 1016)
 		kitchen = true
 		# barracks: cats that stand on the road and fight rats hand to hand
 		TOWERS["cat"] = {"name": "", "note": "", "cost": 70, "dmg": 9.0, "rate": 0.95, "range": 170.0, "imgs": [15, 16, 17], "proj": 49}
@@ -280,13 +302,13 @@ func _ready() -> void:
 		TOWERS["chain"]["splash"] = 185.0
 		var ks: float = 1920.0 / 1672.0
 		lane_src = []
-		for ln in K_LANES:
+		for ln in (K_LANES2 if level == 2 else K_LANES):
 			var kl: Array = []
 			for p in ln:
 				kl.append(p * ks)
 			lane_src.append(kl)
 		spot_src = []
-		for p in K_SPOTS:
+		for p in (K_SPOTS2 if level == 2 else K_SPOTS):
 			spot_src.append(p * ks)
 	else:
 		bg_tex = tx("bg/5.png")
@@ -958,7 +980,7 @@ func pick_perk(i: int) -> void:
 func _show_end(win: bool) -> void:
 	state = "over"
 	if sim:
-		print("SIM END %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
+		print("SIM END %s L" + str(level) + " strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
 		get_tree().quit()
 		return
 	_clear_modal()
@@ -967,6 +989,16 @@ func _show_end(win: bool) -> void:
 		_modal_title("胜利", "★".repeat(st) + "☆".repeat(3 - st) + "\n剩余生命 %d" % lives)
 	else:
 		_modal_title("防线失守", "撑到了第 %d 波" % wave)
+	if win and level < K_LEVELS:
+		var nb := mk_button("下一关", "gold")
+		nb.custom_minimum_size = Vector2(0, 76)
+		nb.pressed.connect(func():
+			level += 1
+			var fsv := FileAccess.open("user://level.txt", FileAccess.WRITE)
+			if fsv != null:
+				fsv.store_string(str(level))
+			get_tree().reload_current_scene())
+		modal_box.add_child(nb)
 	var b := mk_button("再来一次", "gold")
 	b.custom_minimum_size = Vector2(0, 76)
 	b.pressed.connect(func():
@@ -1434,10 +1466,11 @@ func start_wave() -> void:
 	queue.clear()
 	var t: float = 0.4
 	var sc: float = (1.0 + 0.2 * (wave - 1)) * (1.2 if kitchen else 1.0)
-	var lane: int = (wave - 1) % 2
+	var lane: int = (wave - 1) % paths.size()
+	var nl: int = paths.size()
 	for g in WAVES[wave - 1]:
 		for i in (int(ceil(g[1] * 1.5)) if kitchen else g[1]):
-			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
+			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % nl])
 			t += g[2] * (1.15 if kitchen else 1.0)
 		t += 0.8
 	if demo and kitchen and not sim:
@@ -1495,6 +1528,11 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 			fx.append({"kind": "ring", "p": e["pos"], "t": 0.0, "life": 0.4, "r": 46.0, "col": Color("ffe04a")})
 		if kitchen and K_FOES[e["k"]][0] == "r5":
 			boom(e["pos"], 46.0)
+			# the bomb goes off: gadgets close by are covered in soot and stop for a while
+			for t8 in towers:
+				if t8["k"] != "cat" and spots[t8["spot"]].distance_to(e["pos"]) < 125.0:
+					t8["stun"] = 3.0
+					texts.append({"p": spots[t8["spot"]] + Vector2(0, -90), "s": "熏黑了!", "t": 0.0, "col": Color("d8d2c8"), "sz": 24})
 		if kitchen:
 			sfx("die%d" % (1 + randi() % 3), -11.0, 0.09, 0.2)
 			sfx("coin", -14.0, 0.2)
@@ -1641,6 +1679,23 @@ func kcats(dt: float) -> void:
 
 func klife(dt: float) -> void:
 	kcats(dt)
+	if level == 2 and state == "wave":
+		# level gimmick: the big burner flares up now and then and scorches every rat on the ring road around it
+		var bc: Vector2 = K_BURNER * (1920.0 / 1672.0)
+		burner_t -= dt
+		burner_fx = maxf(0.0, burner_fx - dt)
+		if burner_t <= 0.0:
+			burner_t = 11.0
+			burner_fx = 1.2
+			sfx("boom", -10.0, 0.1, 0.3)
+			texts.append({"p": bc + Vector2(0, -120), "s": "炉火喷发!", "t": 0.0, "col": Color("8fd0ff"), "sz": 30})
+			for e in foes:
+				if not e["dead"] and e["pos"].distance_to(bc) < 250.0:
+					e["burn_t"] = 4.0
+					hurt(e, 30.0 + wave * 6.0, true)
+		if burner_fx > 0.0 and randf() < dt * 60.0:
+			var ba: float = randf() * TAU
+			fx.append({"kind": "dot", "p": bc + Vector2(cos(ba), sin(ba) * 0.8) * randf_range(60.0, 215.0), "v": Vector2(0, -150), "t": 0.0, "life": 0.45, "col": Color("5fb4ff") if randf() < 0.6 else Color("ffd27a"), "r": randf_range(5.0, 10.0)})
 	# small signs of life so the kitchen never sits perfectly still
 	var ks: float = 1920.0 / 1672.0
 	for e in foes:
@@ -1824,6 +1879,11 @@ func step(dt: float) -> void:
 		t["anim"] = maxf(0.0, t["anim"] - dt)
 		t["pop"] = maxf(0.0, t["pop"] - dt)
 		t["born"] += dt
+		if t.get("stun", 0.0) > 0.0:
+			t["stun"] -= dt
+			if randf() < dt * 5.0:
+				fx.append({"kind": "smoke", "p": spots[t["spot"]] + Vector2(randf_range(-14, 14), -50), "v": Vector2(randf_range(-10, 10), -40), "t": 0.0, "life": 0.7, "r": randf_range(8.0, 12.0), "col": Color(0.2, 0.18, 0.18, 0.6)})
+			continue
 		if not kitchen and t["k"] == "fire" and randf() < dt * 7.0:
 			fx.append({"kind": "dot", "p": spots[t["spot"]] + Vector2(randf_range(-10, 10), -58), "v": Vector2(randf_range(-8, 8), -55), "t": 0.0, "life": 0.5, "col": Color("ffb03a"), "r": randf_range(2.5, 5.0)})
 		if t["k"] == "cat":
@@ -3161,6 +3221,7 @@ func _draw_kcat(c: Dictionary) -> void:
 
 func _draw_ktower(t: Dictionary) -> void:
 	var sp: Vector2 = spots[t["spot"]]
+	var sm: Color = Color(0.4, 0.38, 0.4) if t.get("stun", 0.0) > 0.0 else Color(1, 1, 1)
 	var kd: Array = K_TOWERS[t["k"]]
 	var img = kimg(kd[2])
 	if img == null:
@@ -3182,12 +3243,12 @@ func _draw_ktower(t: Dictionary) -> void:
 		var brect: Rect2 = Rect2(sp.x - tw0 * 0.5, sp.y + 16.0 - th0, tw0, th0)
 		ell(sp + Vector2(5, 12), tw0 * 0.46, 14, Color(0, 0, 0, 0.28))
 		if not td[5] and base != null:
-			draw_texture_rect(base, brect, false)
+			draw_texture_rect(base, brect, false, sm)
 		draw_set_transform(_off + pv, a, mir)
-		draw_texture_rect(top, rc, false)
+		draw_texture_rect(top, rc, false, sm)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
 		if td[5] and base != null:
-			draw_texture_rect(base, brect, false)
+			draw_texture_rect(base, brect, false, sm)
 		for l in t["lvl"]:
 			var c2 := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 36)
 			draw_circle(c2, 6.0, Color("2b1a0e"))
@@ -3210,7 +3271,7 @@ func _draw_ktower(t: Dictionary) -> void:
 	var tw2: float = th * img.get_width() / float(img.get_height())
 	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
 	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
-	draw_texture_rect(img, Rect2(-tw2 * 0.5, -th, tw2, th), false)
+	draw_texture_rect(img, Rect2(-tw2 * 0.5, -th, tw2, th), false, sm)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	for l in t["lvl"]:
 		var c := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 30)
