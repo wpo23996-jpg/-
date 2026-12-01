@@ -233,9 +233,9 @@ var perk_shot: bool = false
 # automatic playtest (--sim): the demo player plays all ten waves at high speed and prints how it went
 var sim: bool = false
 var sim_strat: String = "all"
-var k_pay: float = 1.0
-var k_hpx: float = 1.0
-var k_upx: float = 1.0
+var k_pay: float = 0.6
+var k_hpx: float = 1.4
+var k_upx: float = 1.25
 var ai_i: int = 0
 var build_t: float = 0.0
 

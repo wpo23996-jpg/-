@@ -12,10 +12,11 @@ fi
 rm -f preview/raw.avi
 # automatic playtests: the demo player plays ten waves under several gold / health settings
 : > preview/sim.txt
-for cfg in "1.0 1.0 1.0" "0.6 1.0 1.25" "0.45 1.0 1.25" "0.6 1.4 1.25" "0.45 1.4 1.25" "0.5 1.2 1.5"; do
+for cfg in "0.6 1.4 1.25" "0.6 1.4 1.25" "0.6 1.6 1.25"; do
   set -- $cfg
+  n=$((n+1))
   for st in all fill; do
-    ( timeout 300 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 -- --sim=$st --pay=$1 --hpx=$2 --upx=$3 2>&1 | grep -a "^SIM" > preview/sim_${st}_$1_$2_$3.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_${st}_$1_$2_$3.txt ) &
+    ( timeout 300 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 -- --sim=$st --pay=$1 --hpx=$2 --upx=$3 2>&1 | grep -a "^SIM" > preview/sim_${st}_$1_$2_$3_$n.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_${st}_$1_$2_$3_$n.txt ) &
   done
   wait
 done
