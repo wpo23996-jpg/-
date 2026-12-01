@@ -269,9 +269,9 @@ static var save_loaded: bool = false
 var orders_ok: int = 0
 # head chefs: pick one before a level; each brings one skill on its own button
 const K_CHEFS: Array = [
-	["cat", "猫总厨", "吼一嗓子", "全场厨具 6 秒内出手快一倍", 35.0, 0],
-	["granny", "汤婆婆", "泼热汤", "烫伤最靠近奶酪的一群老鼠", 30.0, 3],
-	["kid", "学徒", "摔盘子", "吓呆领头的一群老鼠 3 秒\n另外每关开局多 50 金币", 40.0, 2],
+	["cat", "主厨 雷恩", "全员开工", "全场厨具 6 秒内出手快一倍", 35.0, 0],
+	["granny", "烧烤师 阿烬", "喷火", "烧伤最靠近奶酪的一群老鼠", 30.0, 3],
+	["kid", "刀工 白鸢", "飞刀", "钉住领头的一群老鼠 3 秒\n另外每关开局多 50 金币", 40.0, 2],
 ]
 var chef_cd: float = 0.0
 # the chef walks the kitchen: the gadget he stands at is "in his hands" and works much better
@@ -298,6 +298,7 @@ var hero_goal: Variant = null
 var hero_sel: bool = false
 var hero_hp: float = 320.0
 const K_HERO_HP: float = 320.0
+const K_HERO_ART: Dictionary = {"cat": "hero_chef", "granny": "hero_fire", "kid": "hero_blade"}
 var hero_down: float = 0.0
 var hero_atk: float = 0.0
 var hero_cd: float = 0.0
@@ -1289,7 +1290,7 @@ func chef_skill() -> void:
 				var a: float = randf() * TAU
 				var rr: float = randf() * 210.0
 				fx.append({"kind": "smoke", "p": at + Vector2(cos(a) * rr, sin(a) * rr * 0.7), "v": Vector2(randf_range(-20, 20), randf_range(-70, -30)), "t": -randf() * 0.2, "life": randf_range(0.6, 1.0), "r": randf_range(12.0, 20.0), "col": Color(1.0, 0.82, 0.5, 0.7)})
-			texts.append({"p": at + Vector2(-30, -110), "s": "烫!", "t": 0.0, "col": Color("ffb347"), "sz": 44})
+			texts.append({"p": at + Vector2(-30, -110), "s": "烧!", "t": 0.0, "col": Color("ffb347"), "sz": 44})
 			for e in foes:
 				if not e["dead"] and e["pos"].distance_to(at) < 220.0:
 					e["burn_t"] = 4.0
@@ -1299,7 +1300,7 @@ func chef_skill() -> void:
 			sfx("hit1", -3.0, 0.1, 0.4)
 			chips(at2, Color("f4efe4"), 26, 420.0)
 			fx.append({"kind": "ring", "p": at2, "t": 0.0, "life": 0.4, "r": 210.0, "col": Color("ffffff")})
-			texts.append({"p": at2 + Vector2(-50, -110), "s": "哗啦!", "t": 0.0, "col": Color("ffffff"), "sz": 44})
+			texts.append({"p": at2 + Vector2(-50, -110), "s": "钉住!", "t": 0.0, "col": Color("ffffff"), "sz": 44})
 			for e in foes:
 				if not e["dead"] and e["k"] != "boss" and e["pos"].distance_to(at2) < 200.0:
 					e["slow_t"] = 3.0
@@ -3759,7 +3760,7 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, 74.0 + 4.0 * sin(time * 6.0), 0, TAU, 48, Color(1.0, 0.82, 0.2, 0.9), 6.0, true)
 			draw_arc(Vector2.ZERO, 88.0 + 4.0 * sin(time * 6.0 + 1.0), 0, TAU, 48, Color(1.0, 0.9, 0.5, 0.4), 3.0, true)
 			draw_set_transform(_off, 0.0, Vector2.ONE)
-		var hero = kimg("hero_chef")
+		var hero = kimg(K_HERO_ART[chef_id()])
 		if hero != null:
 			if hero_down <= 0.0:
 				var hh: float = 96.0
