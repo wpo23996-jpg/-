@@ -980,7 +980,7 @@ func pick_perk(i: int) -> void:
 func _show_end(win: bool) -> void:
 	state = "over"
 	if sim:
-		print("SIM END %s L" + str(level) + " strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
+		print("SIM END L" + str(level) + " %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
 		get_tree().quit()
 		return
 	_clear_modal()
