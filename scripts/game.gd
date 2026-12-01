@@ -305,6 +305,8 @@ var hero_cd: float = 0.0
 var hero_face: float = 1.0
 var hero_walk: float = 0.0
 var hero_moving: bool = false
+var hero_hits: int = 0
+var hero_falls: int = 0
 var hero_bar: Dictionary = {"hp": 320.0, "max": 320.0}
 var chef_at: int = -1
 const K_CHEF_BOOST: Dictionary = {"cat": "出手快一倍", "granny": "伤害翻倍", "kid": "射程多一半 伤害+30%"}
@@ -708,7 +710,7 @@ func _reset() -> void:
 	texts.clear()
 	queue.clear()
 	hero_goal = null
-	hero_sel = false
+	kh_sel = false
 	hero_hp = K_HERO_HP
 	hero_down = 0.0
 	hand_setup()
@@ -727,7 +729,7 @@ func _reset() -> void:
 	if kitchen:
 		hp0 = Vector2(-9000, -9000)
 	hero = {"pos": hp0, "to": hp0, "cd": 0.0, "atk": 0.0, "face": -1.0, "walk": false}
-	kh_sel = false
+	hero_sel = false
 	_refresh()
 
 
@@ -1235,7 +1237,7 @@ func _card(c: Control, r: Rect2, id: String, lvl: int, cd: float, lit: bool, sc:
 		c.draw_string(font, Vector2(x + w - 24, y + 20), str(lvl), HORIZONTAL_ALIGNMENT_CENTER, 22, 15, Color("ffd23a"))
 	if cd > 0.0:
 		var fr: float = clampf(cd / row[5], 0.0, 1.0)
-		c.draw_rect(Rect2(x, y, w, h * fr), Color(0.05, 0.03, 0.02, 0.72))
+		c.draw_rect(Rect2(x, y, w, h * fr), Color(0.05, 0.03, 0.02, 0.5))
 		c.draw_string(font, Vector2(x, 8), str(int(ceil(cd))), HORIZONTAL_ALIGNMENT_CENTER, w, 26, Color("fff6dc"))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -1559,8 +1561,9 @@ func _refresh() -> void:
 		var cr: Array = chef_row()
 		btn_chef.icon = kimg("chefi_" + cr[0])
 		btn_chef.text = ("%d 秒" % int(ceil(chef_cd))) if chef_cd > 0.0 else cr[2]
-		btn_chef.disabled = chef_cd > 0.0
-		btn_chef.modulate = Color(0.6, 0.6, 0.6) if chef_cd > 0.0 else Color.WHITE
+		btn_chef.disabled = false
+		btn_chef.modulate = Color.WHITE
+		btn_chef.self_modulate = Color(1, 1, 1, 0.92)
 	if cannon_cd > 0.0:
 		btn_cannon.text = "主炮\n%d 秒" % int(ceil(cannon_cd))
 		btn_cannon.disabled = true
@@ -1883,7 +1886,11 @@ func order_kill(e: Dictionary) -> void:
 	match order["k"]:
 		"burn": hit = e["burn_t"] > 0.0
 		"slow": hit = e["slow_t"] > 0.0
-		"cat": hit = e.get("blk") != null
+		"cat":
+			hit = e.get("blk") != null or (hero_down <= 0.0 and e["pos"].distance_to(chef_pos) < 110.0)
+			for c9 in cats:
+				if not c9["dead"] and c9["pos"].distance_to(e["pos"]) < 110.0:
+					hit = true
 	if hit:
 		order["got"] += 1
 		if order["got"] >= order["n"]:
@@ -2510,6 +2517,10 @@ func klife(dt: float) -> void:
 	chef_cd = maxf(0.0, chef_cd - dt)
 	shout_t = maxf(0.0, shout_t - dt)
 	garlic_t = maxf(0.0, garlic_t - dt)
+	if garlic_t > 0.0:
+		for c8 in cats:
+			if not c8["dead"] and randf() < dt * 6.0:
+				fx.append({"kind": "smoke", "p": c8["pos"] + Vector2(randf_range(-10, 10), -40), "v": Vector2(randf_range(-12, 12), -40), "t": 0.0, "life": 0.6, "r": randf_range(6.0, 10.0), "col": Color(0.6, 0.85, 0.3, 0.6)})
 	for hi in hand_cd.size():
 		hand_cd[hi] = maxf(0.0, hand_cd[hi] - dt)
 	for bi in range(blocks.size() - 1, -1, -1):
@@ -2560,9 +2571,11 @@ func klife(dt: float) -> void:
 			hero_cd = 0.8
 			hero_atk = 0.45
 			hurt(foe9, 26.0 + wave * 3.0, true, 4.0)
+			hero_hits += 1
 			sfx("hit%d" % (1 + randi() % 3), -9.0, 0.05)
 	if hero_hp <= 0.0:
 		hero_down = 12.0
+		hero_falls += 1
 		chef_spot = -1
 		chef_at = -1
 		puff(chef_pos, Color("e9dcc0"), 10)
@@ -3091,9 +3104,9 @@ func _demo(dt: float) -> void:
 					card_use(0, spots[t8["spot"]] + Vector2(0, -30))
 					break
 		if frame == 590 and ld != null:
-			card_use(1, ld["pos"])
+			card_use(1, pos_at(ld["pi"], maxf(60.0, minf(ld["d"], totals[ld["pi"]] - 520.0))))
 		if frame == 700 and ld != null:
-			card_use(2, ld["pos"])
+			card_use(2, pos_at(ld["pi"], maxf(60.0, minf(ld["d"], totals[ld["pi"]] - 520.0))))
 	if kitchen and not sim and state == "wave" and (frame == 540 or frame == 900):
 		var hl: Variant = chef_lead()
 		if hl != null:
@@ -3282,6 +3295,8 @@ func _process(dt: float) -> void:
 		if kitchen and frame == 1176:
 			sel = towers[0]["spot"]
 			_refresh()
+		if kitchen and frame % 150 == 0:
+			print("DEMO f=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d" % [frame, hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok])
 		if kitchen and frame == 1200:
 			_save("shot_ui_tower.png")
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
@@ -3812,9 +3827,9 @@ func _draw() -> void:
 			draw_circle(la.lerp(lb, lu), 5.5, Color(0.17, 0.1, 0.05, 0.8))
 			draw_circle(la.lerp(lb, lu), 3.6, Color(1.0, 0.9, 0.5, 1.0))
 		var lm: Vector2 = (la + lb) * 0.5
-		var lw: float = 20.0 * K_RECIPES[lk[2]][2].length() + 18.0
-		draw_rect(Rect2(lm.x - lw * 0.5, lm.y - 14, lw, 28), Color(0.17, 0.1, 0.05, 0.85))
-		draw_string(font, Vector2(lm.x - lw * 0.5, lm.y + 7), K_RECIPES[lk[2]][2], HORIZONTAL_ALIGNMENT_CENTER, lw, 19, Color("ffe58a"))
+		var lw: float = 15.0 * K_RECIPES[lk[2]][2].length() + 12.0
+		draw_rect(Rect2(lm.x - lw * 0.5, lm.y - 10, lw, 20), Color(0.17, 0.1, 0.05, 0.7))
+		draw_string(font, Vector2(lm.x - lw * 0.5, lm.y + 5), K_RECIPES[lk[2]][2], HORIZONTAL_ALIGNMENT_CENTER, lw, 14, Color("ffe58a"))
 	_draw_ring()
 	for tt in texts:
 		if tt["t"] < 0.0:
@@ -4336,7 +4351,7 @@ func _draw_kcat(c: Dictionary) -> void:
 				ap = 0.0
 			var cw2: float = ch * ci2.get_width() / float(ci2.get_height())
 			draw_set_transform(_off + p0 + Vector2(fc0 * 12.0 * ap, 10.0), fc0 * 0.22 * ap, Vector2(fc0, 1.0))
-			draw_texture_rect(ci2, Rect2(-cw2 * 0.5, -ch, cw2, ch), false)
+			draw_texture_rect(ci2, Rect2(-cw2 * 0.5, -ch, cw2, ch), false, Color(0.75, 1.0, 0.6) if garlic_t > 0.0 else Color.WHITE)
 			draw_set_transform(_off, 0.0, Vector2.ONE)
 		else:
 			_draw_cat_rig(p0 + Vector2(0, 10.0), Vector2(fc0 * rs, rs), c["d"] / (100.0 * K_UNIT * 0.6) * TAU, c.get("wk", 0.0), (1.0 - c["atk"] / 0.75) if c["atk"] > 0.0 else 0.0, c["post"].x * 0.37)
