@@ -274,6 +274,22 @@ const K_CHEFS: Array = [
 var chef_cd: float = 0.0
 # the chef walks the kitchen: the gadget he stands at is "in his hands" and works much better
 var chef_pos: Vector2 = Vector2.ZERO
+# ingredient cards: three come into a level; tap one, then tap a gadget or the road. Won from the delivery crate.
+# id, name, rarity (0 common, 1 rare, 2 signature), where it goes, what it does, cooldown, colour
+const K_CARDS: Array = [
+	["chili", "辣椒", 0, "tower", "塞进一座厨具: 8 秒内伤害 +80%", 22.0, Color("d8402f")],
+	["ice", "冰块", 0, "road", "砸在路上: 冻住一片老鼠 3 秒", 26.0, Color("5fb4e8")],
+	["butter", "黄油", 0, "road", "抹在路上: 一片老鼠滑回去一大段", 28.0, Color("f2c94c")],
+	["garlic", "大蒜", 1, "now", "猫全部回满血 8 秒内三倍伤害", 36.0, Color("efe6d2")],
+	["turkey", "整只火鸡", 2, "road", "砸在路上堵路 8 秒", 45.0, Color("b5703a")],
+]
+var hand: Array = []
+var hand_cd: Array = [0.0, 0.0, 0.0]
+var armed: int = -1
+var garlic_t: float = 0.0
+var blocks: Array = []
+var crate_card: String = ""
+var crate_t: float = 0.0
 var chef_spot: int = -1
 var chef_at: int = -1
 const K_CHEF_BOOST: Dictionary = {"cat": "出手快一倍", "granny": "伤害翻倍", "kid": "射程多一半 伤害+30%"}
@@ -676,6 +692,7 @@ func _reset() -> void:
 	fx.clear()
 	texts.clear()
 	queue.clear()
+	hand_setup()
 	chef_spot = -1
 	chef_at = -1
 	chef_pos = K_CANNON + Vector2(-130, -10)
@@ -724,6 +741,8 @@ func stat(t: Dictionary) -> Dictionary:
 		rate *= M["spike_rate"]
 	if shout_t > 0.0:
 		rate *= 0.5
+	if t.get("chili", 0.0) > 0.0:
+		dmg *= 1.8
 	if kitchen and chef_at == t["spot"]:
 		match chef_id():
 			"cat": rate *= 0.5
@@ -1034,6 +1053,166 @@ func _modal_title(t: String, sub: String) -> void:
 		modal_box.add_child(b)
 
 
+func card_row(id: String) -> Array:
+	for c in K_CARDS:
+		if c[0] == id:
+			return c
+	return K_CARDS[0]
+
+
+func card_lvl(id: String) -> int:
+	if all_open:
+		return 1
+	return clampi(int(save.get("cards", {}).get(id, 0)), 0, 5)
+
+
+func hand_setup() -> void:
+	if not save.has("cards"):
+		save["cards"] = {"chili": 1, "ice": 1}
+	hand = []
+	if all_open:
+		hand = ["chili", "ice", "butter"]
+	else:
+		for id in save.get("hand", []):
+			if card_lvl(id) > 0 and hand.size() < 3:
+				hand.append(id)
+		for c in K_CARDS:
+			if hand.size() < 3 and card_lvl(c[0]) > 0 and not hand.has(c[0]):
+				hand.append(c[0])
+	hand_cd = [0.0, 0.0, 0.0]
+	armed = -1
+	blocks.clear()
+	garlic_t = 0.0
+
+
+func card_rect(i: int) -> Rect2:
+	return Rect2(14 + i * 100, 598, 92, 110)
+
+
+func card_use(i: int, w: Vector2) -> bool:
+	# returns true when the card was spent
+	var c: Array = card_row(hand[i])
+	var pw: float = 1.0 + 0.2 * (card_lvl(c[0]) - 1)
+	match c[0]:
+		"chili":
+			var best: Variant = null
+			for t in towers:
+				if t["k"] != "cat" and spots[t["spot"]].distance_to(w + Vector2(0, 30)) < 95.0:
+					best = t
+			if best == null:
+				texts.append({"p": w, "s": "要塞进厨具里", "t": 0.0, "col": Color("ffe58a"), "sz": 24})
+				return false
+			best["chili"] = 8.0 * pw
+			fx.append({"kind": "ring", "p": spots[best["spot"]] + Vector2(0, -20), "t": 0.0, "life": 0.5, "r": 80.0, "col": Color("ff6a3a")})
+			texts.append({"p": spots[best["spot"]] + Vector2(-40, -120), "s": "加辣!", "t": 0.0, "col": Color("ff6a3a"), "sz": 34})
+		"ice":
+			fx.append({"kind": "ring", "p": w, "t": 0.0, "life": 0.5, "r": 180.0, "col": Color("9fdcff")})
+			chips(w, Color("cdeeff"), 22, 380.0)
+			texts.append({"p": w + Vector2(-30, -90), "s": "冻住!", "t": 0.0, "col": Color("9fdcff"), "sz": 34})
+			for e in foes:
+				if not e["dead"] and e["pos"].distance_to(w) < 175.0 and e["k"] != "boss":
+					e["slow_t"] = 3.0 * pw
+					e["slow_f"] = 0.97
+		"butter":
+			fx.append({"kind": "ring", "p": w, "t": 0.0, "life": 0.5, "r": 170.0, "col": Color("ffe27a")})
+			texts.append({"p": w + Vector2(-40, -90), "s": "打滑!", "t": 0.0, "col": Color("ffe27a"), "sz": 34})
+			for e in foes:
+				if not e["dead"] and e["pos"].distance_to(w) < 165.0 and e["k"] != "boss" and e.get("blk") == null:
+					e["d"] = maxf(0.0, e["d"] - 190.0 * pw)
+					e["kb"] = 0.25
+		"garlic":
+			garlic_t = 8.0 * pw
+			for ct in cats:
+				if not ct["dead"]:
+					ct["hp"] = ct["max"]
+					fx.append({"kind": "ring", "p": ct["pos"], "t": 0.0, "life": 0.4, "r": 50.0, "col": Color("f4efe4")})
+			banner.text = "大蒜味上头: 猫暴走了"
+			banner_t = 1.4
+		"turkey":
+			blocks.append({"p": w, "t": 8.0 * pw, "max": 8.0 * pw})
+			boom(w, 40.0)
+			texts.append({"p": w + Vector2(-30, -110), "s": "咚!", "t": 0.0, "col": Color("ffd9a0"), "sz": 44})
+	sfx("up", -5.0)
+	hand_cd[i] = c[5]
+	return true
+
+
+func crate_roll() -> String:
+	# delivery crate after a win: 60% common, 30% rare, 10% signature
+	var r: float = randf()
+	var tier: int = 0 if r < 0.6 else (1 if r < 0.9 else 2)
+	var pool: Array = []
+	for c in K_CARDS:
+		if c[2] == tier:
+			pool.append(c[0])
+	var id: String = pool[randi() % pool.size()]
+	if not save.has("cards"):
+		save["cards"] = {"chili": 1, "ice": 1}
+	save["cards"][id] = int(save["cards"].get(id, 0)) + 1
+	save_write()
+	return id
+
+
+func _card(c: Control, r: Rect2, id: String, lvl: int, cd: float, lit: bool, sc: float) -> void:
+	var row: Array = card_row(id)
+	var ctr: Vector2 = r.position + r.size * 0.5
+	c.draw_set_transform(ctr, 0.0, Vector2(sc, sc))
+	var w: float = r.size.x
+	var h: float = r.size.y
+	var x: float = -w * 0.5
+	var y: float = -h * 0.5
+	var edge: Color = [Color("6b4a2a"), Color("3f6fb5"), Color("c9861a")][row[2]]
+	c.draw_rect(Rect2(x + 3, y + 5, w, h), Color(0, 0, 0, 0.3))
+	if lit:
+		c.draw_rect(Rect2(x - 5, y - 5, w + 10, h + 10), Color("ffd23a"))
+	c.draw_rect(Rect2(x, y, w, h), Color("2b1a0e"))
+	c.draw_rect(Rect2(x + 3, y + 3, w - 6, h - 6), edge)
+	c.draw_rect(Rect2(x + 7, y + 7, w - 14, h - 34), Color("f7ecd2"))
+	# simple drawn ingredient until real art arrives
+	var o: Vector2 = Vector2(0, y + 7 + (h - 34) * 0.5)
+	var col: Color = row[6]
+	var dk: Color = Color("2b1a0e")
+	var u: float = w / 92.0
+	match id:
+		"chili":
+			var pts := PackedVector2Array()
+			for k in 9:
+				var a: float = -0.4 + k * 0.32
+				pts.append(o + Vector2(cos(a) * 26.0 - 6.0, sin(a) * 22.0 - 4.0) * u)
+			c.draw_polyline(pts, dk, 17.0 * u, true)
+			c.draw_polyline(pts, col, 11.0 * u, true)
+			c.draw_line(o + Vector2(18, -14) * u, o + Vector2(27, -24) * u, Color("3f7d22"), 6.0 * u, true)
+		"ice":
+			c.draw_rect(Rect2(o + Vector2(-22, -22) * u, Vector2(44, 44) * u), dk)
+			c.draw_rect(Rect2(o + Vector2(-18, -18) * u, Vector2(36, 36) * u), col)
+			c.draw_rect(Rect2(o + Vector2(-13, -13) * u, Vector2(14, 8) * u), Color(1, 1, 1, 0.8))
+		"butter":
+			c.draw_rect(Rect2(o + Vector2(-28, -14) * u, Vector2(56, 30) * u), dk)
+			c.draw_rect(Rect2(o + Vector2(-24, -10) * u, Vector2(48, 22) * u), col)
+			c.draw_rect(Rect2(o + Vector2(-24, -10) * u, Vector2(48, 6) * u), Color("fff0a8"))
+		"garlic":
+			c.draw_circle(o + Vector2(0, 5) * u, 24.0 * u, dk)
+			c.draw_circle(o + Vector2(0, 5) * u, 20.0 * u, col)
+			c.draw_line(o + Vector2(0, -14) * u, o + Vector2(3, -28) * u, dk, 9.0 * u, true)
+			c.draw_line(o + Vector2(0, -14) * u, o + Vector2(3, -27) * u, col, 5.0 * u, true)
+			c.draw_arc(o + Vector2(0, 5) * u, 12.0 * u, -1.2, 1.2, 10, Color("b8ac90"), 2.0 * u)
+		"turkey":
+			c.draw_circle(o + Vector2(-3, 3) * u, 26.0 * u, dk)
+			c.draw_circle(o + Vector2(-3, 3) * u, 22.0 * u, col)
+			c.draw_line(o + Vector2(14, -8) * u, o + Vector2(32, -22) * u, dk, 12.0 * u, true)
+			c.draw_line(o + Vector2(14, -8) * u, o + Vector2(31, -21) * u, Color("f4efe4"), 6.0 * u, true)
+			c.draw_circle(o + Vector2(-10, -6) * u, 6.0 * u, Color("d99a5a"))
+	c.draw_string(font, Vector2(x, y + h - 9), row[1], HORIZONTAL_ALIGNMENT_CENTER, w, int(15 * u), Color("fff6dc"))
+	if lvl > 1:
+		c.draw_circle(Vector2(x + w - 13, y + 14), 11.0, dk)
+		c.draw_string(font, Vector2(x + w - 24, y + 20), str(lvl), HORIZONTAL_ALIGNMENT_CENTER, 22, 15, Color("ffd23a"))
+	if cd > 0.0:
+		var fr: float = clampf(cd / row[5], 0.0, 1.0)
+		c.draw_rect(Rect2(x, y, w, h * fr), Color(0.05, 0.03, 0.02, 0.72))
+		c.draw_string(font, Vector2(x, 8), str(int(ceil(cd))), HORIZONTAL_ALIGNMENT_CENTER, w, 26, Color("fff6dc"))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func chef_id() -> String:
 	var c: String = str(save.get("chef", "cat"))
 	if demo:
@@ -1167,6 +1346,35 @@ func stars_free() -> int:
 	return n
 
 
+func _show_crate() -> void:
+	var id: String = crate_roll()
+	var row: Array = card_row(id)
+	var n: int = int(save["cards"][id])
+	_clear_modal()
+	_modal_title("到货了", ["家常货", "好东西", "招牌货"][row[2]])
+	var pic := Control.new()
+	pic.custom_minimum_size = Vector2(500, 250)
+	var born: float = Time.get_ticks_msec() / 1000.0
+	pic.draw.connect(func():
+		var u: float = clampf(Time.get_ticks_msec() / 1000.0 - born, 0.0, 1.0)
+		var sc: float = 2.0 * back_out(clampf(u / 0.35, 0.0, 1.0))
+		for k in 12:
+			var a: float = k * TAU / 12.0 + Time.get_ticks_msec() / 2500.0
+			pic.draw_line(Vector2(250, 125), Vector2(250, 125) + Vector2(cos(a), sin(a)) * 220.0 * sc * 0.5, Color(1.0, 0.85, 0.3, 0.35), 14.0)
+		_card(pic, Rect2(204, 70, 92, 110), id, mini(n, 5), 0.0, row[2] == 2, sc)
+		pic.queue_redraw())
+	modal_box.add_child(pic)
+	var info := mk_label("%s  %s\n%s" % [row[1], "新食材!" if n == 1 else ("升到 %d 级" % mini(n, 5)), row[4]], 20, Color("3a2413"))
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	modal_box.add_child(info)
+	var ok := mk_button("收下", "gold")
+	ok.custom_minimum_size = Vector2(0, 64)
+	ok.pressed.connect(func(): get_tree().reload_current_scene())
+	modal_box.add_child(ok)
+	modal.visible = true
+	_pop_modal()
+
+
 func _show_shop() -> void:
 	_clear_modal()
 	_modal_title("储藏室", "手头有 %d 颗星" % stars_free())
@@ -1296,6 +1504,12 @@ func _show_end(win: bool) -> void:
 		modal.visible = false
 		_reset())
 	modal_box.add_child(b)
+	if kitchen and win:
+		var cb := mk_button("开今天的货箱", "gold")
+		cb.custom_minimum_size = Vector2(0, 70)
+		cb.pressed.connect(_show_crate)
+		modal_box.add_child(cb)
+		modal_box.move_child(cb, 2)
 	if kitchen:
 		var sb2 := mk_button("储藏室  ★ %d" % stars_free(), "dark")
 		sb2.custom_minimum_size = Vector2(0, 60)
@@ -1596,6 +1810,13 @@ func _ticket(c: Control, at: Vector2, rot: float, sc: float, o: Dictionary, pick
 func _order_draw() -> void:
 	var c: Control = order_ui
 	var now: float = Time.get_ticks_msec() / 1000.0
+	if state == "wave" or state == "build":
+		for i in hand.size():
+			_card(c, card_rect(i), hand[i], card_lvl(hand[i]), hand_cd[i], armed == i, 1.08 if armed == i else 1.0)
+		if armed >= 0:
+			var tip: String = card_row(hand[armed])[4] + "   再点一下卡取消"
+			c.draw_string_outline(font, Vector2(14, 590), tip, HORIZONTAL_ALIGNMENT_LEFT, 700, 16, 6, Color("2b1a0e"))
+			c.draw_string(font, Vector2(14, 590), tip, HORIZONTAL_ALIGNMENT_LEFT, 700, 16, Color("ffe58a"))
 	if state == "build" and not offers.is_empty() and offer_pick >= 0 and not offer_open:
 		_ticket(c, Vector2(10, 64), sin(now * 1.3) * 0.02, 0.92, offers[offer_pick], true, 1.0)
 		c.draw_string_outline(font, Vector2(10, 180), "点小票可换单", HORIZONTAL_ALIGNMENT_LEFT, 200, 13, 5, Color("2b1a0e"))
@@ -1896,6 +2117,20 @@ func ring_r() -> float:
 
 
 func tap(p: Vector2) -> void:
+	if kitchen and (state == "wave" or state == "build"):
+		for ci in hand.size():
+			if card_rect(ci).has_point(p):
+				if hand_cd[ci] > 0.0 or state != "wave":
+					return
+				if card_row(hand[ci])[3] == "now":
+					card_use(ci, Vector2.ZERO)
+				else:
+					armed = -1 if armed == ci else ci
+				return
+		if armed >= 0:
+			if card_use(armed, to_world(p)):
+				armed = -1
+			return
 	if kitchen and state == "build" and not offers.is_empty():
 		if offer_pick >= 0 and not offer_open:
 			if Rect2(10, 58, 176, 104).has_point(p):
@@ -2217,7 +2452,7 @@ func kcats(dt: float) -> void:
 			c["hit_t"] -= dt
 			if c["hit_t"] <= 0.0 and tg != null and not tg["dead"]:
 				var hp2: Vector2 = tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.5)
-				hurt(tg, TOWERS["cat"]["dmg"] * pow(1.6, c["t"]["lvl"] - 1), true)
+				hurt(tg, TOWERS["cat"]["dmg"] * pow(1.6, c["t"]["lvl"] - 1) * (3.0 if garlic_t > 0.0 else 1.0), true)
 				if has_cb(c["t"], "铁板烧") and not tg["dead"]:
 					tg["burn_t"] = maxf(tg["burn_t"], 2.0)
 				sfx("hit%d" % (1 + randi() % 3), -9.0, 0.06)
@@ -2232,6 +2467,19 @@ func klife(dt: float) -> void:
 	kcats(dt)
 	chef_cd = maxf(0.0, chef_cd - dt)
 	shout_t = maxf(0.0, shout_t - dt)
+	garlic_t = maxf(0.0, garlic_t - dt)
+	for hi in hand_cd.size():
+		hand_cd[hi] = maxf(0.0, hand_cd[hi] - dt)
+	for bi in range(blocks.size() - 1, -1, -1):
+		blocks[bi]["t"] -= dt
+		if blocks[bi]["t"] <= 0.0:
+			puff(blocks[bi]["p"], Color("d9a066"), 10)
+			blocks.remove_at(bi)
+	for bl in blocks:
+		for e in foes:
+			if not e["dead"] and e["pos"].distance_to(bl["p"]) < 62.0 and e["k"] != "boss":
+				e["slow_t"] = maxf(e["slow_t"], 0.15)
+				e["slow_f"] = 0.99
 	if chef_spot >= 0 and tower_at(chef_spot) == null:
 		chef_spot = -1
 		chef_at = -1
@@ -2453,6 +2701,10 @@ func step(dt: float) -> void:
 		t["anim"] = maxf(0.0, t["anim"] - dt)
 		t["pop"] = maxf(0.0, t["pop"] - dt)
 		t["born"] += dt
+		if t.get("chili", 0.0) > 0.0:
+			t["chili"] -= dt
+			if randf() < dt * 8.0:
+				fx.append({"kind": "dot", "p": spots[t["spot"]] + Vector2(randf_range(-22, 22), -50 - randf() * 30), "v": Vector2(0, -70), "t": 0.0, "life": 0.4, "col": Color("ff6a3a"), "r": randf_range(4.0, 7.0)})
 		if t.get("bt", 0.0) > 0.0:
 			# under construction: hammering, dust, no shooting yet
 			t["bt"] -= dt
@@ -2739,6 +2991,17 @@ func _demo(dt: float) -> void:
 				hl = e
 		if hl != null:
 			hero["to"] = pos_at(hl["pi"], hl["d"] + 260.0) + Vector2(70, 80)
+	if kitchen and not sim and state == "wave" and hand.size() >= 3:
+		var ld: Variant = chef_lead()
+		if frame == 500 and towers.size() > 0:
+			for t8 in towers:
+				if t8["k"] != "cat":
+					card_use(0, spots[t8["spot"]] + Vector2(0, -30))
+					break
+		if frame == 590 and ld != null:
+			card_use(1, ld["pos"])
+		if frame == 700 and ld != null:
+			card_use(2, ld["pos"])
 	if kitchen and not sim and (frame == 430 or frame == 760):
 		var seen9: int = 0
 		for t9 in towers:
@@ -2903,6 +3166,10 @@ func _process(dt: float) -> void:
 			_refresh()
 		if kitchen and frame == 1155:
 			ring_pick = "spike"
+		if kitchen and frame == 1160 and level == 1:
+			_show_crate()
+		if kitchen and frame == 1176 and level == 1:
+			_save("shot_ui_crate.png")
 		if kitchen and frame == 1182 and level == 1:
 			_show_intro()
 		if kitchen and frame == 1198 and level == 1:
@@ -3365,6 +3632,17 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 64, Color(1.0, 0.9, 0.5, 0.95), 6.0, true)
 		draw_arc(Vector2.ZERO, ar * 0.5, 0.0, TAU, 40, Color(1.0, 0.9, 0.5, 0.6), 3.0, true)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
+	for bl2 in blocks:
+		var bp: Vector2 = bl2["p"]
+		var bs: float = 1.0 + 0.04 * sin(time * 5.0)
+		ell(bp + Vector2(0, 14), 50.0, 16.0, Color(0, 0, 0, 0.35))
+		draw_circle(bp + Vector2(0, -14), 44.0 * bs, Color("2b1a0e"))
+		draw_circle(bp + Vector2(0, -14), 39.0 * bs, Color("b5703a"))
+		draw_circle(bp + Vector2(-12, -26), 12.0, Color("d99a5a"))
+		draw_line(bp + Vector2(26, -30), bp + Vector2(54, -52), Color("2b1a0e"), 18.0, true)
+		draw_line(bp + Vector2(26, -30), bp + Vector2(52, -50), Color("f4efe4"), 10.0, true)
+		draw_rect(Rect2(bp.x - 30, bp.y - 74, 60, 8), Color("2b1a0e"))
+		draw_rect(Rect2(bp.x - 28, bp.y - 72, 56.0 * bl2["t"] / bl2["max"], 4), Color("ffd23a"))
 	if kitchen:
 		# the chef on the floor: a round badge with his face; the gadget in his hands glows
 		if chef_at >= 0:
