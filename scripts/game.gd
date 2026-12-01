@@ -59,7 +59,9 @@ const K_TT: Dictionary = {
 	"spike": [1.089, Vector2(0.465, 0.532), Vector2(0.968, 0.532), Vector2(0.464, 0.309), -0.164, true],
 }
 # on-screen scale of rats and towers; small units on a wide road make the map read as big
-const K_UNIT: float = 0.7
+# units are small, like an army seen from above (Kingdom Rush scale), and come in bigger numbers
+const K_UNIT: float = 0.47
+const K_HORDE: float = 1.6
 const K_TW: float = 0.8
 # jointed rat built from separate body parts (tools/rig_parts.py). Lengths are in part pixels; the whole
 # figure stands K_RIG_H tall. pivot = where each part hinges, as a fraction of its own image.
@@ -2257,9 +2259,9 @@ func start_wave() -> void:
 	var lane: int = (wave - 1) % paths.size()
 	var nl: int = paths.size()
 	for g in WAVES[wave - 1]:
-		for i in (int(ceil(g[1] * 1.5)) if kitchen else g[1]):
-			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % nl])
-			t += g[2] * (1.15 if kitchen else 1.0)
+		for i in (int(ceil(g[1] * 1.5 * (1.0 if g[0] == "boss" else K_HORDE))) if kitchen else g[1]):
+			queue.append([t, g[0], sc * (1.0 if g[0] == "boss" or not kitchen else 1.0 / K_HORDE), lane if wave < 3 else (i + lane) % nl])
+			t += g[2] * (1.15 / K_HORDE if kitchen else 1.0)
 		t += 0.8
 	if demo and kitchen and not sim:
 		# preview reel: show the newest characters early
@@ -2311,7 +2313,9 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 	if e["hp"] <= 0.0:
 		e["dead"] = true
 		e["die_t"] = 0.0
-		var pay: float = FOES[e["k"]]["pay"] * M["gold"] * (k_pay if kitchen else 1.0)
+		if kitchen:
+			decals.append({"p": e["pos"] + Vector2(randf_range(-6, 6), 4), "r": randf_range(11.0, 17.0), "t": 0.0, "life": 9.0, "blood": true, "seed": randf() * TAU})
+		var pay: float = FOES[e["k"]]["pay"] * M["gold"] * (k_pay / (1.0 if e["k"] == "boss" else K_HORDE) if kitchen else 1.0)
 		if kitchen:
 			order_kill(e)
 		gold += pay
@@ -2647,8 +2651,8 @@ func step(dt: float) -> void:
 					if is_same(o, e) or o["dead"] or o["pi"] != e["pi"] or o.get("blk") != null or o.has("ate"):
 						continue
 					var gap: float = o["d"] - e["d"]
-					if gap > 0.0 and gap < 44.0 and absf(o["lat"] - e["lat"]) < 18.0:
-						room = minf(room, clampf((gap - 16.0) / 28.0, 0.2, 1.0))
+					if gap > 0.0 and gap < 30.0 and absf(o["lat"] - e["lat"]) < 12.0:
+						room = minf(room, clampf((gap - 11.0) / 19.0, 0.2, 1.0))
 				sp *= room
 			e["d"] += sp * (1.5 if e.has("ate") else 1.0) * dt
 		dr = dir_at(e["pi"], e["d"])
@@ -3397,6 +3401,14 @@ func _draw() -> void:
 		_draw_env()
 	for dc2 in decals:
 		var da: float = 0.3 * (1.0 - dc2["t"] / dc2["life"])
+		if dc2.has("blood"):
+			# small dark stain where a rat fell
+			var fb: float = clampf((dc2["life"] - dc2["t"]) / 3.0, 0.0, 1.0)
+			ell(dc2["p"], dc2["r"], dc2["r"] * 0.45, Color(0.33, 0.05, 0.05, 0.5 * fb))
+			for bk in 3:
+				var bq: float = dc2["seed"] + bk * 2.1
+				ell(dc2["p"] + Vector2(cos(bq) * dc2["r"] * 1.1, sin(bq) * dc2["r"] * 0.5), dc2["r"] * 0.3, dc2["r"] * 0.15, Color(0.33, 0.05, 0.05, 0.45 * fb))
+			continue
 		if dc2.has("scorch"):
 			# burnt patch left by a blast: dark core, sooty rim, fading slowly
 			var fa: float = clampf((dc2["life"] - dc2["t"]) / 2.5, 0.0, 1.0)
@@ -3692,7 +3704,7 @@ func _draw() -> void:
 			continue
 		var tu: float = tt["t"] / 0.7
 		var ta: float = 1.0 - tu * tu
-		var szf: int = int(tt["sz"] * (1.0 + 0.35 * maxf(0.0, 1.0 - tu * 6.0)))
+		var szf: int = int((minf(tt["sz"], 20.0) if kitchen else tt["sz"]) * (1.0 + (0.0 if kitchen else 0.35) * maxf(0.0, 1.0 - tu * 6.0)))
 		var tp: Vector2 = tt["p"] + Vector2(0, -60.0 * (1.0 - (1.0 - tu) * (1.0 - tu)))
 		var tc: Color = tt["col"]
 		tc.a = ta
