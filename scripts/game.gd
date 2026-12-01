@@ -249,6 +249,7 @@ var sim_strat: String = "all"
 var k_pay: float = 0.6
 var k_hpx: float = 1.4
 var k_upx: float = 1.25
+var k_l2: float = 0.85
 var ai_i: int = 0
 var build_t: float = 0.0
 # ring menu: the first tap on a tower button picks it (preview + tick), the second tap confirms
@@ -267,6 +268,8 @@ func _ready() -> void:
 				sim_strat = a.substr(6)
 		elif a.begins_with("--level="):
 			level = a.substr(8).to_int()
+		elif a.begins_with("--l2="):
+			k_l2 = a.substr(5).to_float()
 		elif a.begins_with("--pay="):
 			k_pay = a.substr(6).to_float()
 		elif a.begins_with("--hpx="):
@@ -984,7 +987,7 @@ func pick_perk(i: int) -> void:
 func _show_end(win: bool) -> void:
 	state = "over"
 	if sim:
-		print("SIM END L" + str(level) + " %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
+		print("SIM END L" + str(level) + " l2=" + str(k_l2) + " %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
 		get_tree().quit()
 		return
 	_clear_modal()
@@ -1489,7 +1492,7 @@ func start_wave() -> void:
 	state = "wave"
 	queue.clear()
 	var t: float = 0.4
-	var sc: float = (1.0 + 0.2 * (wave - 1)) * (1.2 if kitchen else 1.0)
+	var sc: float = (1.0 + 0.2 * (wave - 1)) * (1.2 if kitchen else 1.0) * (k_l2 if level == 2 else 1.0)
 	var lane: int = (wave - 1) % paths.size()
 	var nl: int = paths.size()
 	for g in WAVES[wave - 1]:
@@ -2279,7 +2282,7 @@ func _process(dt: float) -> void:
 					e9["hp"] = e9["max"] * 12.0
 					e9["max"] = e9["hp"]
 					break
-		if kitchen and level == 2 and frame == 400:
+		if kitchen and level == 2 and frame == 600:
 			# a bomber is dropped next to a gadget with almost no health, to show the soot knock-out
 			for t7 in towers:
 				if t7["k"] == "cat" or t7.has("bt"):
