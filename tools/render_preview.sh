@@ -21,7 +21,7 @@ rm -f preview/raw2.avi; rm -rf preview/l2
 tail -c 6000 preview/log_render2.txt > preview/log.tmp && mv preview/log.tmp preview/log_render2.txt
 # automatic playtests: the demo player plays ten waves under several gold / health settings
 : > preview/sim.txt
-for cfg in "0.6 1.4 1.25 1 0.85 --start3" "0.6 1.4 1.25 1 0.85 --start3" "0.6 1.4 1.25 2 0.85" "0.6 1.4 1.25 2 0.85"; do
+for cfg in "0.6 1.4 1.25 1 0.85 --start3" "0.6 1.4 1.25 2 0.85"; do
   set -- $cfg
   n=$((n+1))
   for st in all fill; do

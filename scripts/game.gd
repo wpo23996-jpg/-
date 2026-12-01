@@ -295,7 +295,7 @@ var crate_t: float = 0.0
 var chef_spot: int = -1
 # the hero is a real unit on the floor: tap him, tap a place, he walks there and fights whatever comes close
 var hero_goal: Variant = null
-var hero_sel: bool = false
+var kh_sel: bool = false
 var hero_hp: float = 320.0
 const K_HERO_HP: float = 320.0
 const K_HERO_ART: Dictionary = {"cat": "hero_chef", "granny": "hero_fire", "kid": "hero_blade"}
@@ -727,7 +727,7 @@ func _reset() -> void:
 	if kitchen:
 		hp0 = Vector2(-9000, -9000)
 	hero = {"pos": hp0, "to": hp0, "cd": 0.0, "atk": 0.0, "face": -1.0, "walk": false}
-	hero_sel = false
+	kh_sel = false
 	_refresh()
 
 
@@ -2159,15 +2159,15 @@ func tap(p: Vector2) -> void:
 				armed = -1
 			return
 		var hw8: Vector2 = to_world(p)
-		if hero_sel:
-			hero_sel = false
+		if kh_sel:
+			kh_sel = false
 			hero_goal = hw8
 			chef_spot = -1
 			chef_at = -1
 			sfx("up", -12.0)
 			return
 		if hero_down <= 0.0 and hw8.distance_to(chef_pos + Vector2(0, -45)) < 58.0:
-			hero_sel = true
+			kh_sel = true
 			sel = -1
 			sfx("up", -10.0)
 			return
@@ -3777,7 +3777,7 @@ func _draw() -> void:
 				var sw9: float = sin(clampf(1.0 - hero_atk / 0.45, 0.0, 1.0) * PI) if hero_atk > 0.0 else 0.0
 				var bob8: float = absf(sin(hero_walk * 0.09)) * 5.0 if (hero_moving and hw9.size() == 0) else 0.0
 				ell(chef_pos + Vector2(0, 4), 26.0, 9.0, Color(0, 0, 0, 0.35))
-				if hero_sel:
+				if kh_sel:
 					draw_set_transform(_off + chef_pos + Vector2(0, 4), 0.0, Vector2(1.0, 0.45))
 					draw_arc(Vector2.ZERO, 44.0 + 3.0 * sin(time * 7.0), 0, TAU, 40, Color(0.5, 1.0, 0.5, 0.95), 5.0, true)
 					draw_set_transform(_off, 0.0, Vector2.ONE)
