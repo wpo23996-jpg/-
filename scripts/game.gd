@@ -252,6 +252,7 @@ var order: Dictionary = {}
 var offers: Array = []
 var offer_pick: int = -1
 var offer_t: float = 0.0
+var offer_open: bool = true
 var order_ui: Control
 var btn_next: Button
 var build_box: HBoxContainer
@@ -1229,6 +1230,7 @@ func order_offers() -> void:
 	order = {}
 	offers.clear()
 	offer_pick = -1
+	offer_open = true
 	offer_t = 0.0
 	var pool: Array = K_ORDERS.duplicate()
 	pool.shuffle()
@@ -1254,6 +1256,23 @@ func order_new() -> void:
 
 func order_show() -> void:
 	pass
+
+
+func pay_buys(pay: int) -> String:
+	# what a reward is worth, in things the player actually buys
+	var best: String = ""
+	var bc: int = 0
+	for k in ORDER:
+		var cst: int = cost_of(k, 0)
+		if cst <= pay and cst > bc:
+			bc = cst
+			best = k
+	if best != "":
+		return "够建 " + TOWERS[best]["name"]
+	var up: int = cost_of("fire", 1)
+	if pay >= up:
+		return "够升一级喷枪"
+	return "够付半座喷枪" if pay >= cost_of("fire", 0) / 2 else "一点零花钱"
 
 
 func order_rect(i: int) -> Rect2:
@@ -1295,8 +1314,8 @@ func _ticket(c: Control, at: Vector2, rot: float, sc: float, o: Dictionary, pick
 		c.draw_rect(Rect2(x + 10, h - 30, 86, 12), Color("3a2413"))
 		c.draw_rect(Rect2(x + 12, h - 28, 82 * pr, 8), Color("79d93f"))
 		c.draw_string(font, Vector2(x + 10, h - 34), "%d/%d" % [o["got"], o["n"]], HORIZONTAL_ALIGNMENT_LEFT, 90, 13, Color("3a2413"))
-	elif picked:
-		c.draw_string(font, Vector2(x + 10, h - 18), "已接单", HORIZONTAL_ALIGNMENT_LEFT, 90, 15, Color("3f7d22"))
+	else:
+		c.draw_string(font, Vector2(x + 10, h - 20), pay_buys(o["pay"]), HORIZONTAL_ALIGNMENT_LEFT, 104, 12, Color("6b4a2a"))
 	# metal clip
 	c.draw_rect(Rect2(-13, -12, 26, 20), Color("2b1a0e"))
 	c.draw_rect(Rect2(-10, -10, 20, 15), Color("b9b4ae"))
@@ -1316,12 +1335,17 @@ func _ticket(c: Control, at: Vector2, rot: float, sc: float, o: Dictionary, pick
 func _order_draw() -> void:
 	var c: Control = order_ui
 	var now: float = Time.get_ticks_msec() / 1000.0
-	if state == "build" and not offers.is_empty():
+	if state == "build" and not offers.is_empty() and offer_pick >= 0 and not offer_open:
+		_ticket(c, Vector2(10, 64), sin(now * 1.3) * 0.02, 0.92, offers[offer_pick], true, 1.0)
+		c.draw_string_outline(font, Vector2(10, 180), "点小票可换单", HORIZONTAL_ALIGNMENT_LEFT, 200, 13, 5, Color("2b1a0e"))
+		c.draw_string(font, Vector2(10, 180), "点小票可换单", HORIZONTAL_ALIGNMENT_LEFT, 200, 13, Color("fff6dc"))
+	elif state == "build" and not offers.is_empty():
 		# the rail
 		c.draw_rect(Rect2(392, 6, 606, 10), Color("2b1a0e"))
 		c.draw_rect(Rect2(394, 8, 602, 4), Color("8f8a84"))
-		c.draw_string_outline(font, Vector2(392, 142), "今日订单  点一张接单", HORIZONTAL_ALIGNMENT_CENTER, 606, 15, 6, Color("2b1a0e"))
-		c.draw_string(font, Vector2(392, 142), "今日订单  点一张接单", HORIZONTAL_ALIGNMENT_CENTER, 606, 15, Color("fff6dc"))
+		if sel < 0:
+			c.draw_string_outline(font, Vector2(392, 142), "今日订单  点一张接单", HORIZONTAL_ALIGNMENT_CENTER, 606, 15, 6, Color("2b1a0e"))
+			c.draw_string(font, Vector2(392, 142), "今日订单  点一张接单", HORIZONTAL_ALIGNMENT_CENTER, 606, 15, Color("fff6dc"))
 		for i in offers.size():
 			var r: Rect2 = order_rect(i)
 			var drop: float = back_out(clampf((offer_t - 0.08 * i) / 0.3, 0.0, 1.0))
@@ -1609,11 +1633,18 @@ func ring_r() -> float:
 
 func tap(p: Vector2) -> void:
 	if kitchen and state == "build" and not offers.is_empty():
-		for oi in offers.size():
-			if order_rect(oi).has_point(p):
-				offer_pick = oi
-				sfx("up", -10.0)
+		if offer_pick >= 0 and not offer_open:
+			if Rect2(10, 58, 176, 104).has_point(p):
+				offer_open = true
+				offer_t = 0.3
 				return
+		else:
+			for oi in offers.size():
+				if order_rect(oi).has_point(p):
+					offer_pick = oi
+					offer_open = false
+					sfx("up", -10.0)
+					return
 	var w: Vector2 = to_world(p)
 	for it in ring_items():
 		if w.distance_to(it[1]) < ring_r() * 1.15:
@@ -2374,7 +2405,8 @@ func _demo(dt: float) -> void:
 	demo_t += dt
 	build_t = build_t + dt if state == "build" else 0.0
 	if kitchen and not sim and state == "build" and build_t > 1.2 and offer_pick < 0 and not offers.is_empty():
-		offer_pick = 1
+		offer_pick = 0
+		offer_open = false
 	if state == "perk":
 		perk_wait += dt
 		if perk_wait > (0.05 if sim else 1.6):
