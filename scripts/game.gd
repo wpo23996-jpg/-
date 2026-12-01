@@ -1027,13 +1027,13 @@ func stars_free() -> int:
 
 func _show_shop() -> void:
 	_clear_modal()
-	_modal_title("储藏室", "手头有 %d 颗星    每关最多 4 颗：守住奶酪 3 颗，做完 6 张订单再加 1 颗" % stars_free())
+	_modal_title("储藏室", "手头有 %d 颗星" % stars_free())
 	for it in K_SHOP:
 		var have: bool = owns(it[0])
 		var b := mk_button("%s    %s\n%s" % [it[1], "已拥有" if have else ("★ × %d" % it[3]), it[2]], "dark")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 74)
-		b.add_theme_font_size_override("font_size", 19)
+		b.custom_minimum_size = Vector2(0, 58)
+		b.add_theme_font_size_override("font_size", 16)
 		b.disabled = have or stars_free() < it[3]
 		b.pressed.connect(func():
 			save["own"].append(it[0])
@@ -1042,7 +1042,7 @@ func _show_shop() -> void:
 			_show_shop())
 		modal_box.add_child(b)
 	var back := mk_button("回去开工", "gold")
-	back.custom_minimum_size = Vector2(0, 64)
+	back.custom_minimum_size = Vector2(0, 54)
 	back.pressed.connect(func(): get_tree().reload_current_scene())
 	modal_box.add_child(back)
 	modal.visible = true
