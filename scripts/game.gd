@@ -228,6 +228,27 @@ var lbl_life: Label
 var lbl_gold: Label
 var btn_speed: Button
 var hint: Label
+var lbl_order: Label
+# recipes: two different gadgets on neighbouring pans cook up an extra effect
+const K_RECIPES: Array = [
+	["fire", "chain", "麻辣蒸汽", "高压锅的蒸汽也会点着老鼠"],
+	["rock", "spike", "胡椒肉丸", "肉丸炸开让老鼠打喷嚏停一下"],
+	["cat", "fire", "铁板烧", "猫的擀面杖带火"],
+	["cat", "rock", "加餐", "猫吃饱了 血量+50%"],
+	["chain", "spike", "高压胡椒", "胡椒炮伤害+25%"],
+]
+const K_NEAR: float = 300.0
+var links: Array = []
+var link_keys: Dictionary = {}
+var link_cd: float = 0.0
+# orders: one small job per wave, paid in gold
+const K_ORDERS: Array = [
+	["burn", "烤到全熟", "打死 %d 只着火的老鼠"],
+	["slow", "慢火细炖", "打死 %d 只被减速的老鼠"],
+	["cat", "猫爪料理", "在猫面前打死 %d 只"],
+	["clean", "一口不让", "这一波奶酪不被咬"],
+]
+var order: Dictionary = {}
 var btn_next: Button
 var build_box: HBoxContainer
 var build_btns: Array = []
@@ -604,6 +625,9 @@ func _reset() -> void:
 	fx.clear()
 	texts.clear()
 	queue.clear()
+	order = {}
+	order_show()
+	link_keys = {}
 	sel = -1
 	cannon_cd = 0.0
 	aiming = false
@@ -640,7 +664,7 @@ func stat(t: Dictionary) -> Dictionary:
 	elif t["k"] == "rock":
 		rng *= M["rock_range"]
 	elif t["k"] == "spike":
-		dmg *= M["spike_dmg"]
+		dmg *= M["spike_dmg"] * (1.25 if has_cb(t, "高压胡椒") else 1.0)
 		rate *= M["spike_rate"]
 	return {"dmg": dmg, "range": rng * ES, "rate": rate}
 
@@ -795,6 +819,12 @@ func _build_ui() -> void:
 	else:
 		hb.add_child(btn_speed)
 
+	lbl_order = mk_label("", 17, Color("fff6dc"))
+	lbl_order.position = Vector2(14, 58)
+	lbl_order.size = Vector2(520, 28)
+	lbl_order.add_theme_color_override("font_outline_color", Color("2b1a0e"))
+	lbl_order.add_theme_constant_override("outline_size", 6)
+	root.add_child(lbl_order)
 	hint = mk_label("点一块石台来建塔", 22, Color("fff6dc"))
 	hint.position = Vector2(0, 548)
 	hint.size = Vector2(VW, 36)
@@ -1144,6 +1174,107 @@ func _on_upgrade() -> void:
 	if t != null:
 		upgrade(t)
 	_refresh()
+
+
+func recipe_of(a: String, b: String) -> int:
+	for i in K_RECIPES.size():
+		if (K_RECIPES[i][0] == a and K_RECIPES[i][1] == b) or (K_RECIPES[i][0] == b and K_RECIPES[i][1] == a):
+			return i
+	return -1
+
+
+func has_cb(t: Dictionary, name: String) -> bool:
+	return t.get("cb", {}).has(name)
+
+
+func recipes_update() -> void:
+	# pair up neighbouring gadgets; announce a recipe the first time it forms
+	links.clear()
+	var seen: Dictionary = {}
+	for t in towers:
+		t["cb"] = {}
+	for i in towers.size():
+		for j in range(i + 1, towers.size()):
+			var a: Dictionary = towers[i]
+			var b: Dictionary = towers[j]
+			if a.has("bt") or b.has("bt"):
+				continue
+			var ri: int = recipe_of(a["k"], b["k"])
+			if ri < 0 or spots[a["spot"]].distance_to(spots[b["spot"]]) > K_NEAR:
+				continue
+			var nm: String = K_RECIPES[ri][2]
+			a["cb"][nm] = true
+			b["cb"][nm] = true
+			links.append([a["spot"], b["spot"], ri])
+			var key: String = "%d-%d-%d" % [mini(a["spot"], b["spot"]), maxi(a["spot"], b["spot"]), ri]
+			seen[key] = true
+			if not link_keys.has(key):
+				var mid: Vector2 = (spots[a["spot"]] + spots[b["spot"]]) * 0.5
+				texts.append({"p": mid + Vector2(-60, -70), "s": "搭配: " + nm + "!", "t": 0.0, "col": Color("ffe58a"), "sz": 30})
+				fx.append({"kind": "ring", "p": mid, "t": 0.0, "life": 0.5, "r": 90.0, "col": Color("ffe58a")})
+				sfx("up", -6.0)
+	link_keys = seen
+	for c in cats:
+		var want: float = 70.0 * pow(1.5, c["t"]["lvl"] - 1) * (1.5 if has_cb(c["t"], "加餐") else 1.0)
+		if absf(c["max"] - want) > 0.5:
+			c["hp"] = c["hp"] * want / c["max"]
+			c["max"] = want
+
+
+func order_new() -> void:
+	var pool: Array = []
+	for o in K_ORDERS:
+		var need: String = {"burn": "fire", "slow": "chain", "cat": "cat", "clean": ""}[o[0]]
+		var ok: bool = need == ""
+		for t in towers:
+			if t["k"] == need:
+				ok = true
+		if ok:
+			pool.append(o)
+	var o2: Array = pool[randi() % pool.size()]
+	if demo and not sim:
+		o2 = K_ORDERS[0]
+	var n: int = {"burn": 5 + wave, "slow": 5 + wave, "cat": 2 + wave / 2, "clean": 0}[o2[0]]
+	order = {"k": o2[0], "name": o2[1], "text": (o2[2] % n) if n > 0 else o2[2], "n": n, "got": 0, "pay": 25 + wave * 5, "done": false, "lives": lives}
+	order_show()
+
+
+func order_show() -> void:
+	if lbl_order == null:
+		return
+	if order.is_empty():
+		lbl_order.text = ""
+	elif order["done"]:
+		lbl_order.text = "订单「%s」完成  +%d" % [order["name"], order["pay"]]
+	elif order["n"] > 0:
+		lbl_order.text = "订单「%s」%s  %d/%d  赏 %d" % [order["name"], order["text"], order["got"], order["n"], order["pay"]]
+	else:
+		lbl_order.text = "订单「%s」%s  赏 %d" % [order["name"], order["text"], order["pay"]]
+
+
+func order_done() -> void:
+	order["done"] = true
+	gold += order["pay"]
+	sfx("up", -4.0)
+	banner.text = "订单完成  +%d" % order["pay"]
+	banner_t = 1.6
+	order_show()
+
+
+func order_kill(e: Dictionary) -> void:
+	if order.is_empty() or order["done"] or order["n"] <= 0:
+		return
+	var hit: bool = false
+	match order["k"]:
+		"burn": hit = e["burn_t"] > 0.0
+		"slow": hit = e["slow_t"] > 0.0
+		"cat": hit = e.get("blk") != null
+	if hit:
+		order["got"] += 1
+		if order["got"] >= order["n"]:
+			order_done()
+		else:
+			order_show()
 
 
 func _on_sell() -> void:
@@ -1508,6 +1639,8 @@ func start_wave() -> void:
 			# three tough ones so the reel shows rats and cats actually fighting
 			queue.append([0.6 + i * 1.6, ["grunt", "knight", "ghoul"][i], sc * 6.0, i % 2])
 	queue.sort_custom(func(a, b): return a[0] < b[0])
+	if kitchen:
+		order_new()
 	spawn_t = 0.0
 	banner.text = ("第 %d 波  首领来袭" % wave) if wave == 10 else ("第 %d 波" % wave)
 	banner_t = 2.2
@@ -1549,6 +1682,8 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 		e["dead"] = true
 		e["die_t"] = 0.0
 		var pay: float = FOES[e["k"]]["pay"] * M["gold"] * (k_pay if kitchen else 1.0)
+		if kitchen:
+			order_kill(e)
 		gold += pay
 		if false:
 			texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 30), "s": "奶酪保住了!", "t": 0.0, "col": Color("b6ff8a"), "sz": 28})
@@ -1696,6 +1831,8 @@ func kcats(dt: float) -> void:
 			if c["hit_t"] <= 0.0 and tg != null and not tg["dead"]:
 				var hp2: Vector2 = tg["pos"] + Vector2(0, -FOES[tg["k"]]["h"] * 0.5)
 				hurt(tg, TOWERS["cat"]["dmg"] * pow(1.6, c["t"]["lvl"] - 1), true)
+				if has_cb(c["t"], "铁板烧") and not tg["dead"]:
+					tg["burn_t"] = maxf(tg["burn_t"], 2.0)
 				sfx("hit%d" % (1 + randi() % 3), -9.0, 0.06)
 				fx.append({"kind": "burst", "p": hp2, "t": 0.0, "life": 0.14, "r": 16.0, "rot": randf() * TAU})
 				if randf() < 0.12:
@@ -1706,6 +1843,10 @@ func kcats(dt: float) -> void:
 
 func klife(dt: float) -> void:
 	kcats(dt)
+	link_cd -= dt
+	if link_cd <= 0.0:
+		link_cd = 0.25
+		recipes_update()
 	if level == 2 and state == "wave":
 		# level gimmick: the big burner flares up now and then and scorches every rat on the ring road around it
 		var bc: Vector2 = K_BURNER * (1920.0 / 1672.0)
@@ -1975,13 +2116,13 @@ func step(dt: float) -> void:
 			var kdur: float = clampf(top.distance_to(tg["pos"]) / 240.0, 0.75, 1.15)
 			var klead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * tg["spv"] * SPD * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * kdur)
 			sfx("spring", -8.0)
-			shots.append({"kind": "lob", "k": "rock", "from": top, "to": klead, "p": 0.0, "dur": kdur, "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
+			shots.append({"kind": "lob", "k": "rock", "from": top, "to": klead, "p": 0.0, "dur": kdur, "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU, "cb_fire": has_cb(t, "麻辣蒸汽"), "cb_sneeze": has_cb(t, "胡椒肉丸")})
 		elif t["k"] == "fire":
 			shots.append({"kind": "fire", "p": top + Vector2(0, 30 if not kitchen else 0), "tg": tg, "dmg": s["dmg"]})
 		else:
 			var lead: Vector2 = pos_at(tg["pi"], tg["d"] + FOES[tg["k"]]["sp"] * (1.0 - tg["slow_f"] if tg["slow_t"] > 0.0 else 1.0) * 0.45)
 			var dist: float = top.distance_to(lead)
-			shots.append({"kind": "lob", "k": t["k"], "from": top, "to": lead, "p": 0.0, "dur": clampf(dist / 430.0, 0.3, 0.6), "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU})
+			shots.append({"kind": "lob", "k": t["k"], "from": top, "to": lead, "p": 0.0, "dur": clampf(dist / 430.0, 0.3, 0.6), "dmg": s["dmg"], "tg": tg, "lvl": t["lvl"], "rot": randf() * TAU, "cb_fire": has_cb(t, "麻辣蒸汽"), "cb_sneeze": has_cb(t, "胡椒肉丸")})
 			puff(top, Color("e9dcc0"), 5)
 	i = shots.size() - 1
 	while i >= 0:
@@ -2055,6 +2196,10 @@ func step(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.5)
 	if state == "wave" and queue.is_empty() and foes.is_empty():
 		gold += 20 + wave * 4
+		if kitchen and not order.is_empty() and not order["done"] and order["k"] == "clean" and lives >= order["lives"]:
+			order_done()
+		elif kitchen and not order.is_empty() and not order["done"]:
+			lbl_order.text = "订单「%s」没做完" % order["name"]
 		if sim:
 			var mx: int = 0
 			for t9 in towers:
@@ -2101,6 +2246,11 @@ func land(b: Dictionary) -> void:
 	for e in foes:
 		if not e["dead"] and e["pos"].distance_to(at) <= sr:
 			hurt(e, b["dmg"], true, 7.0 if b["k"] == "rock" else 0.0)
+			if b["k"] == "chain" and b.get("cb_fire", false):
+				e["burn_t"] = maxf(e["burn_t"], 3.0)
+			if b["k"] == "rock" and b.get("cb_sneeze", false) and e["k"] != "boss":
+				e["slow_t"] = maxf(e["slow_t"], 0.9)
+				e["slow_f"] = maxf(e["slow_f"], 0.9)
 			if b["k"] == "chain":
 				e["slow_t"] = 1.8 + M["slow_t"] + 0.3 * (b["lvl"] - 1)
 				e["slow_f"] = minf(0.78, 0.42 + M["slow"] + 0.06 * (b["lvl"] - 1))
@@ -2777,6 +2927,17 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 64, Color(1.0, 0.9, 0.5, 0.95), 6.0, true)
 		draw_arc(Vector2.ZERO, ar * 0.5, 0.0, TAU, 40, Color(1.0, 0.9, 0.5, 0.6), 3.0, true)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
+	for lk in links:
+		var la: Vector2 = spots[lk[0]] + Vector2(0, 4)
+		var lb: Vector2 = spots[lk[1]] + Vector2(0, 4)
+		var ln: int = int(la.distance_to(lb) / 16.0)
+		for li in range(3, ln - 2):
+			var lu: float = (li + fposmod(time * 1.5, 1.0)) / float(ln)
+			draw_circle(la.lerp(lb, lu), 3.2, Color(1.0, 0.9, 0.5, 0.75))
+		var lm: Vector2 = (la + lb) * 0.5
+		var lw: float = 20.0 * K_RECIPES[lk[2]][2].length() + 18.0
+		draw_rect(Rect2(lm.x - lw * 0.5, lm.y - 14, lw, 28), Color(0.17, 0.1, 0.05, 0.85))
+		draw_string(font, Vector2(lm.x - lw * 0.5, lm.y + 7), K_RECIPES[lk[2]][2], HORIZONTAL_ALIGNMENT_CENTER, lw, 19, Color("ffe58a"))
 	_draw_ring()
 	for tt in texts:
 		if tt["t"] < 0.0:
@@ -2909,12 +3070,21 @@ func _draw_ring() -> void:
 				var gh: float = K_TOWERS[ring_pick][4] * K_TW
 				var gw: float = gh * gi.get_width() / float(gi.get_height())
 				draw_texture_rect(gi, Rect2(sp9.x - gw * 0.5, sp9.y + 16.0 - gh, gw, gh), false, Color(1, 1, 1, 0.6 + 0.12 * sin(time * 6.0)))
+			var pair9: String = ""
+			for t9 in towers:
+				var ri9: int = recipe_of(ring_pick, t9["k"])
+				if ri9 >= 0 and spots[t9["spot"]].distance_to(sp9) <= K_NEAR and pair9.find(K_RECIPES[ri9][2]) < 0:
+					pair9 += ("、" if pair9 != "" else "") + K_RECIPES[ri9][2]
+					draw_line(sp9 + Vector2(0, 4), spots[t9["spot"]] + Vector2(0, 4), Color(1.0, 0.9, 0.5, 0.8), 4.0, true)
 			var fs9: int = int(r_full * 0.6)
 			var ty9: float = c.y - rr - r_full - fs9 * 1.7
 			draw_string_outline(font, Vector2(c.x - 260, ty9), K_TOWERS[ring_pick][0], HORIZONTAL_ALIGNMENT_CENTER, 520, fs9, 8, Color("2b1a0e"))
 			draw_string(font, Vector2(c.x - 260, ty9), K_TOWERS[ring_pick][0], HORIZONTAL_ALIGNMENT_CENTER, 520, fs9, Color("fff6dc"))
 			draw_string_outline(font, Vector2(c.x - 260, ty9 + fs9 * 1.05), K_TOWERS[ring_pick][1] + "  再点一次确认", HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.7), 6, Color("2b1a0e"))
 			draw_string(font, Vector2(c.x - 260, ty9 + fs9 * 1.05), K_TOWERS[ring_pick][1] + "  再点一次确认", HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.7), Color("ffd76a"))
+			if pair9 != "":
+				draw_string_outline(font, Vector2(c.x - 260, ty9 - fs9 * 1.0), "可搭配: " + pair9, HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.75), 6, Color("2b1a0e"))
+				draw_string(font, Vector2(c.x - 260, ty9 - fs9 * 1.0), "可搭配: " + pair9, HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.75), Color("9dff8a"))
 	else:
 		var nm: String = "%s  %d级" % [TOWERS[t["k"]]["name"], t["lvl"]]
 		if ring_pick == "up":
