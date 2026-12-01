@@ -2231,6 +2231,7 @@ func step(dt: float) -> void:
 					if b["kind"] == "fire":
 						tgt["burn_t"] = 2.0
 					hurt(tgt, b["dmg"], true, 3.0 if b["kind"] == "arrow" else 0.0)
+					if b["kind"] == "fire":
 						puff(aim, Color("ffb347"), 6)
 						fx.append({"kind": "ring", "p": aim, "t": 0.0, "life": 0.2, "r": 22.0, "col": Color("ffd98a")})
 					elif b.has("pep"):
