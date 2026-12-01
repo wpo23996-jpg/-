@@ -3291,9 +3291,7 @@ func _draw_kcat(c: Dictionary) -> void:
 		if c["hp"] < c["max"]:
 			var bw0: float = 26.0
 			var y0: float = p0.y - 86.0 * K_UNIT - 4.0
-			draw_rect(Rect2(p0.x - bw0 * 0.5 - 1, y0 - 1, bw0 + 2, 6), Color("2b1a0e"))
-			draw_rect(Rect2(p0.x - bw0 * 0.5, y0, bw0, 4), Color("7a1f1a"))
-			draw_rect(Rect2(p0.x - bw0 * 0.5, y0, bw0 * clampf(c["hp"] / c["max"], 0.0, 1.0), 4), Color("6fd13f"))
+			_hpbar(c, p0.x, y0, bw0 + 6.0, true)
 		return
 	var wk: Array = kwalk("cat")
 	var at: Array = kwalk("cata")
@@ -3459,9 +3457,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		if e["hp"] < e["max"]:
 			var bw3: float = clampf(hh3 * 0.45, 18.0, 56.0)
 			var y3: float = p.y - hh3 - 2.0
-			draw_rect(Rect2(p.x - bw3 * 0.5 - 1, y3 - 1, bw3 + 2, 6), Color("2b1a0e"))
-			draw_rect(Rect2(p.x - bw3 * 0.5, y3, bw3, 4), Color("7a1f1a"))
-			draw_rect(Rect2(p.x - bw3 * 0.5, y3, bw3 * clampf(e["hp"] / e["max"], 0.0, 1.0), 4), Color("6fd13f"))
+			_hpbar(e, p.x, y3, bw3 + 8.0, false)
 		return
 	if rig2:
 		vw2 = "s"
@@ -3576,10 +3572,49 @@ func _draw_kfoe(e: Dictionary) -> void:
 	if e["hp"] < e["max"]:
 		var bw: float = clampf(h * 0.5, 18.0, 56.0)
 		var y: float = p.y - h - 2.0
-		draw_rect(Rect2(p.x - bw * 0.5 - 1, y - 1, bw + 2, 6), Color("2b1a0e"))
-		draw_rect(Rect2(p.x - bw * 0.5, y, bw, 4), Color("7a1f1a"))
-		var r: float = clampf(e["hp"] / e["max"], 0.0, 1.0)
-		draw_rect(Rect2(p.x - bw * 0.5, y, bw * r, 4), Color("6fd13f"))
+		_hpbar(e, p.x, y, bw + 8.0, false)
+
+
+func _pill(x: float, y: float, w: float, h: float, col: Color) -> void:
+	# a bar with round ends
+	if w <= 0.5:
+		return
+	var r: float = h * 0.5
+	if w <= h:
+		draw_circle(Vector2(x + w * 0.5, y + r), w * 0.5, col)
+		return
+	draw_rect(Rect2(x + r, y, w - h, h), col)
+	draw_circle(Vector2(x + r, y + r), r, col)
+	draw_circle(Vector2(x + w - r, y + r), r, col)
+
+
+func _hpbar(o: Dictionary, cx: float, y: float, w: float, friendly: bool) -> void:
+	# round health bar: colour runs green -> yellow -> red, the part just lost stays white for a moment and drains,
+	# the bar gives a little jump when hit and fades away when nothing has happened for a while
+	var r: float = clampf(o["hp"] / o["max"], 0.0, 1.0)
+	var lag: float = o.get("hp_s", 1.0)
+	if r < o.get("hp_r", 1.0) - 0.001:
+		o["hp_hit"] = time
+	o["hp_r"] = r
+	lag = maxf(r, lag - get_process_delta_time() * 0.55) if time - o.get("hp_hit", -9.0) > 0.25 else maxf(r, lag)
+	o["hp_s"] = lag
+	var since: float = time - o.get("hp_hit", -9.0)
+	var a: float = clampf(1.0 - (since - 3.0) / 0.6, 0.0, 1.0)
+	if a <= 0.0:
+		return
+	var jump: float = maxf(0.0, 1.0 - since / 0.15)
+	var h: float = 7.0 + 2.0 * jump
+	w *= 1.0 + 0.12 * jump
+	var x: float = cx - w * 0.5
+	y -= 2.0 + 3.0 * jump
+	_pill(x - 2.0, y - 2.0, w + 4.0, h + 4.0, Color(0.13, 0.07, 0.04, 0.95 * a))
+	_pill(x, y, w, h, Color(0.32, 0.12, 0.1, a))
+	_pill(x, y, w * lag, h, Color(1.0, 0.97, 0.85, a))
+	var col: Color = Color("5fd1ff") if friendly else (Color("79d93f").lerp(Color("ffd23a"), clampf((1.0 - r) / 0.5, 0.0, 1.0)) if r > 0.5 else Color("ffd23a").lerp(Color("f0503a"), clampf((0.5 - r) / 0.35, 0.0, 1.0)))
+	col.a = a
+	_pill(x, y, w * r, h, col)
+	if w * r > h:
+		draw_rect(Rect2(x + h * 0.5, y + 1.0, w * r - h, 2.0), Color(1, 1, 1, 0.45 * a))
 
 
 func _draw_tower(t: Dictionary) -> void:
