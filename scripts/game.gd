@@ -2583,8 +2583,18 @@ func klife(dt: float) -> void:
 		return
 	if foe9 == null and hero_hp < K_HERO_HP:
 		hero_hp = minf(K_HERO_HP, hero_hp + 14.0 * dt)
+	if foe9 == null and chef_spot < 0:
+		# nothing in reach: step out to meet the nearest rat that comes near his post, like a guard
+		var near9: Variant = null
+		var nd9: float = 190.0
+		for e in foes:
+			if not e["dead"] and e["pos"].distance_to(cgoal) < nd9:
+				nd9 = e["pos"].distance_to(cgoal)
+				near9 = e
+		if near9 != null:
+			cgoal = near9["pos"] + (chef_pos - near9["pos"]).normalized() * 46.0
 	var cdv: Vector2 = cgoal - chef_pos
-	hero_moving = cdv.length() > 4.0 and (foe9 == null or hero_goal != null and cdv.length() > 60.0)
+	hero_moving = cdv.length() > 4.0 and foe9 == null
 	if hero_moving:
 		var st9: float = minf(cdv.length(), 190.0 * dt)
 		chef_pos += cdv.normalized() * st9
@@ -3113,6 +3123,25 @@ func _demo(dt: float) -> void:
 			hero_goal = pos_at(hl["pi"], minf(totals[hl["pi"]] - 40.0, hl["d"] + 120.0))
 			chef_spot = -1
 			chef_at = -1
+	if kitchen and not sim and state == "wave" and frame == 640:
+		# proof shot: a tough rat is put on the road right beside the hero
+		var bp7: Array = [0, 0.0]
+		var bm7: float = 1e9
+		for pi7 in paths.size():
+			var d7: float = 0.0
+			while d7 < totals[pi7]:
+				var q7: float = pos_at(pi7, d7).distance_to(chef_pos)
+				if q7 < bm7:
+					bm7 = q7
+					bp7 = [pi7, d7]
+				d7 += 12.0
+		for e7 in foes:
+			if not e7["dead"] and e7.get("blk") == null and K_FOES[e7["k"]][0] != "r2":
+				e7["pi"] = bp7[0]
+				e7["d"] = maxf(0.0, bp7[1] - 60.0)
+				e7["hp"] = e7["max"] * 8.0
+				e7["max"] = e7["hp"]
+				break
 	if kitchen and not sim and (frame == 430):
 		var seen9: int = 0
 		for t9 in towers:
@@ -3296,7 +3325,7 @@ func _process(dt: float) -> void:
 			sel = towers[0]["spot"]
 			_refresh()
 		if kitchen and frame % 150 == 0:
-			print("DEMO f=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d" % [frame, hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok])
+			print("DEMO f=%d st=%s foes=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d" % [frame, state, foes.size(), hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok])
 		if kitchen and frame == 1200:
 			_save("shot_ui_tower.png")
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
