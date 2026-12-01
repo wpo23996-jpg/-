@@ -2098,8 +2098,8 @@ func step(dt: float) -> void:
 			for fi in 6:
 				var jv: Vector2 = (jd / jl).rotated(randf_range(-0.13, 0.13)) * (jl / 0.3) * randf_range(0.8, 1.05)
 				fx.append({"kind": "flame", "p": top, "v": jv, "t": -0.035 * fi, "life": 0.32, "r": randf_range(11.0, 16.0), "free": true})
-			hurt(tg, s["dmg"], true)
 			tg["burn_t"] = 2.0
+			hurt(tg, s["dmg"], true)
 			sfx("fire", -15.0, 0.45)
 		elif kitchen and t["k"] == "spike":
 			shots.append({"kind": "arrow", "p": top, "tg": tg, "dmg": s["dmg"], "pep": true})
@@ -2141,9 +2141,9 @@ func step(dt: float) -> void:
 				else:
 					fx.append({"kind": "dot", "p": b["p"] + Vector2(randf_range(-3, 3), randf_range(-3, 3)), "v": Vector2.ZERO, "t": 0.0, "life": 0.22, "col": Color("ff9a2a"), "r": 6.0})
 				if dv.length() <= st + 6.0:
-					hurt(tgt, b["dmg"], true, 3.0 if b["kind"] == "arrow" else 0.0)
 					if b["kind"] == "fire":
 						tgt["burn_t"] = 2.0
+					hurt(tgt, b["dmg"], true, 3.0 if b["kind"] == "arrow" else 0.0)
 						puff(aim, Color("ffb347"), 6)
 						fx.append({"kind": "ring", "p": aim, "t": 0.0, "life": 0.2, "r": 22.0, "col": Color("ffd98a")})
 					elif b.has("pep"):
@@ -2933,7 +2933,8 @@ func _draw() -> void:
 		var ln: int = int(la.distance_to(lb) / 16.0)
 		for li in range(3, ln - 2):
 			var lu: float = (li + fposmod(time * 1.5, 1.0)) / float(ln)
-			draw_circle(la.lerp(lb, lu), 3.2, Color(1.0, 0.9, 0.5, 0.75))
+			draw_circle(la.lerp(lb, lu), 5.5, Color(0.17, 0.1, 0.05, 0.8))
+			draw_circle(la.lerp(lb, lu), 3.6, Color(1.0, 0.9, 0.5, 1.0))
 		var lm: Vector2 = (la + lb) * 0.5
 		var lw: float = 20.0 * K_RECIPES[lk[2]][2].length() + 18.0
 		draw_rect(Rect2(lm.x - lw * 0.5, lm.y - 14, lw, 28), Color(0.17, 0.1, 0.05, 0.85))
