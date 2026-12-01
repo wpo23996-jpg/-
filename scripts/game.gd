@@ -293,6 +293,18 @@ var blocks: Array = []
 var crate_card: String = ""
 var crate_t: float = 0.0
 var chef_spot: int = -1
+# the hero is a real unit on the floor: tap him, tap a place, he walks there and fights whatever comes close
+var hero_goal: Variant = null
+var hero_sel: bool = false
+var hero_hp: float = 320.0
+const K_HERO_HP: float = 320.0
+var hero_down: float = 0.0
+var hero_atk: float = 0.0
+var hero_cd: float = 0.0
+var hero_face: float = 1.0
+var hero_walk: float = 0.0
+var hero_moving: bool = false
+var hero_bar: Dictionary = {"hp": 320.0, "max": 320.0}
 var chef_at: int = -1
 const K_CHEF_BOOST: Dictionary = {"cat": "出手快一倍", "granny": "伤害翻倍", "kid": "射程多一半 伤害+30%"}
 var shout_t: float = 0.0
@@ -694,6 +706,10 @@ func _reset() -> void:
 	fx.clear()
 	texts.clear()
 	queue.clear()
+	hero_goal = null
+	hero_sel = false
+	hero_hp = K_HERO_HP
+	hero_down = 0.0
 	hand_setup()
 	chef_spot = -1
 	chef_at = -1
@@ -2141,6 +2157,19 @@ func tap(p: Vector2) -> void:
 			if card_use(armed, to_world(p)):
 				armed = -1
 			return
+		var hw8: Vector2 = to_world(p)
+		if hero_sel:
+			hero_sel = false
+			hero_goal = hw8
+			chef_spot = -1
+			chef_at = -1
+			sfx("up", -12.0)
+			return
+		if hero_down <= 0.0 and hw8.distance_to(chef_pos + Vector2(0, -45)) < 58.0:
+			hero_sel = true
+			sel = -1
+			sfx("up", -10.0)
+			return
 	if kitchen and state == "build" and not offers.is_empty():
 		if offer_pick >= 0 and not offer_open:
 			if Rect2(10, 58, 176, 104).has_point(p):
@@ -2498,10 +2527,58 @@ func klife(dt: float) -> void:
 	var cgoal: Vector2 = K_CANNON + Vector2(-130, -10)
 	if chef_spot >= 0:
 		cgoal = spots[chef_spot] + Vector2(-62, 6)
-	var cdv: Vector2 = cgoal - chef_pos
-	if cdv.length() > 4.0:
-		chef_pos += cdv.normalized() * minf(cdv.length(), 300.0 * dt)
+	elif hero_goal != null:
+		cgoal = hero_goal
+	hero_atk = maxf(0.0, hero_atk - dt)
+	hero_cd = maxf(0.0, hero_cd - dt)
+	if hero_down > 0.0:
+		# knocked out: back on his feet by the cannon after a rest
+		hero_down -= dt
+		if hero_down <= 0.0:
+			hero_hp = K_HERO_HP
+			chef_pos = K_CANNON + Vector2(-130, -10)
+			hero_goal = null
+		return
+	# fight: hold and hit the nearest rat within reach; held rats bite back
+	var foe9: Variant = null
+	var fd9: float = 78.0
+	for e in foes:
+		if e["dead"]:
+			continue
+		var d9: float = e["pos"].distance_to(chef_pos)
+		if d9 < 78.0 and e["k"] != "boss":
+			e["slow_t"] = maxf(e["slow_t"], 0.2)
+			e["slow_f"] = 0.98
+			hero_hp -= 5.0 * dt
+		if d9 < fd9:
+			fd9 = d9
+			foe9 = e
+	if foe9 != null:
+		hero_face = 1.0 if foe9["pos"].x >= chef_pos.x else -1.0
+		if hero_cd <= 0.0:
+			hero_cd = 0.8
+			hero_atk = 0.45
+			hurt(foe9, 26.0 + wave * 3.0, true, 4.0)
+			sfx("hit%d" % (1 + randi() % 3), -9.0, 0.05)
+	if hero_hp <= 0.0:
+		hero_down = 12.0
+		chef_spot = -1
 		chef_at = -1
+		puff(chef_pos, Color("e9dcc0"), 10)
+		texts.append({"p": chef_pos + Vector2(-40, -90), "s": "倒下了 12 秒后回来", "t": 0.0, "col": Color("ffb3a0"), "sz": 20})
+		return
+	if foe9 == null and hero_hp < K_HERO_HP:
+		hero_hp = minf(K_HERO_HP, hero_hp + 14.0 * dt)
+	var cdv: Vector2 = cgoal - chef_pos
+	hero_moving = cdv.length() > 4.0 and (foe9 == null or hero_goal != null and cdv.length() > 60.0)
+	if hero_moving:
+		var st9: float = minf(cdv.length(), 190.0 * dt)
+		chef_pos += cdv.normalized() * st9
+		hero_walk += st9
+		hero_face = 1.0 if cdv.x >= 0.0 else -1.0
+		chef_at = -1
+	elif cdv.length() > 4.0:
+		pass
 	elif chef_spot >= 0 and chef_at != chef_spot:
 		chef_at = chef_spot
 		sfx("up", -6.0)
@@ -3016,12 +3093,18 @@ func _demo(dt: float) -> void:
 			card_use(1, ld["pos"])
 		if frame == 700 and ld != null:
 			card_use(2, ld["pos"])
-	if kitchen and not sim and (frame == 430 or frame == 760):
+	if kitchen and not sim and state == "wave" and (frame == 540 or frame == 900):
+		var hl: Variant = chef_lead()
+		if hl != null:
+			hero_goal = pos_at(hl["pi"], minf(totals[hl["pi"]] - 40.0, hl["d"] + 120.0))
+			chef_spot = -1
+			chef_at = -1
+	if kitchen and not sim and (frame == 430):
 		var seen9: int = 0
 		for t9 in towers:
 			if t9["k"] != "cat":
 				seen9 += 1
-				if (frame == 430 and seen9 == 1) or (frame == 760 and seen9 == 3):
+				if frame == 430 and seen9 == 1:
 					chef_spot = t9["spot"]
 					chef_at = -1
 	if kitchen and not sim and state == "wave" and chef_cd <= 0.0 and frame > 520 and foes.size() > 6:
@@ -3676,7 +3759,40 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, 74.0 + 4.0 * sin(time * 6.0), 0, TAU, 48, Color(1.0, 0.82, 0.2, 0.9), 6.0, true)
 			draw_arc(Vector2.ZERO, 88.0 + 4.0 * sin(time * 6.0 + 1.0), 0, TAU, 48, Color(1.0, 0.9, 0.5, 0.4), 3.0, true)
 			draw_set_transform(_off, 0.0, Vector2.ONE)
-		var cfi = kimg("chefi_" + chef_id())
+		var hero = kimg("hero_chef")
+		if hero != null:
+			if hero_down <= 0.0:
+				var hh: float = 96.0
+				var hw9: Array = kwalk("herov")
+				var ha9: Array = kwalk("heroa")
+				var him = hero
+				if hero_atk > 0.0 and ha9.size() > 0:
+					him = ha9[mini(ha9.size() - 1, int((1.0 - hero_atk / 0.45) * ha9.size()))]
+				elif hero_moving and hw9.size() > 0:
+					him = hw9[int(hero_walk / (hh * 0.45) * hw9.size()) % hw9.size()]
+				elif hw9.size() > 0:
+					him = hw9[0]
+				var hw: float = hh * him.get_width() / float(him.get_height())
+				var sw9: float = sin(clampf(1.0 - hero_atk / 0.45, 0.0, 1.0) * PI) if hero_atk > 0.0 else 0.0
+				var bob8: float = absf(sin(hero_walk * 0.09)) * 5.0 if (hero_moving and hw9.size() == 0) else 0.0
+				ell(chef_pos + Vector2(0, 4), 26.0, 9.0, Color(0, 0, 0, 0.35))
+				if hero_sel:
+					draw_set_transform(_off + chef_pos + Vector2(0, 4), 0.0, Vector2(1.0, 0.45))
+					draw_arc(Vector2.ZERO, 44.0 + 3.0 * sin(time * 7.0), 0, TAU, 40, Color(0.5, 1.0, 0.5, 0.95), 5.0, true)
+					draw_set_transform(_off, 0.0, Vector2.ONE)
+				var lean9: float = 0.0 if ha9.size() > 0 else 0.3 * sw9
+				draw_set_transform(_off + chef_pos + Vector2(hero_face * 10.0 * (0.0 if ha9.size() > 0 else sw9), 6.0 - bob8), hero_face * lean9, Vector2(hero_face, 1.0))
+				draw_texture_rect(him, Rect2(-hw * 0.5, -hh, hw, hh), false)
+				draw_set_transform(_off, 0.0, Vector2.ONE)
+				if hero_hp < K_HERO_HP:
+					var hb9: Dictionary = hero_bar
+					hb9["hp"] = hero_hp
+					_hpbar(hb9, chef_pos.x, chef_pos.y - hh - 4.0, 46.0, true)
+			if hero_goal != null and hero_moving:
+				draw_set_transform(_off + hero_goal, 0.0, Vector2(1.0, 0.45))
+				draw_arc(Vector2.ZERO, 16.0, 0, TAU, 24, Color(0.5, 1.0, 0.5, 0.8), 3.0, true)
+				draw_set_transform(_off, 0.0, Vector2.ONE)
+		var cfi = null
 		if cfi != null:
 			var moving9: bool = chef_at < 0 and chef_spot >= 0
 			var bob9: float = absf(sin(time * (12.0 if moving9 else 2.5))) * (7.0 if moving9 else 2.0)
