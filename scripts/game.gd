@@ -88,7 +88,7 @@ const K_CRIG_PIVOT: Dictionary = {
 const K_CRIG_ORDER: Array = ["tail", "leg_b", "leg_f", "arm_b", "torso", "lid", "head", "pin", "arm_f"]
 # how many bites each kind of rat takes out of the cheese
 const K_BITE: Dictionary = {"grunt": 1, "goblin": 1, "runner": 1, "swarm": 1, "knight": 2, "zombie": 2, "ghoul": 2, "mage": 2, "orc": 3, "tank": 3, "golem": 4, "boss": 8}
-const K_CHEESE_BACK: float = 200.0
+var K_CHEESE_BACK: float = 200.0
 var K_CANNON: Vector2 = Vector2(1010, 930)
 # level 2: the stove. Three lanes (left edge, top edge, and a hole by the burner), 17 pans.
 const K_LANES2: Array = [
@@ -289,6 +289,7 @@ func _ready() -> void:
 		bg_tex = load("res://assets/kitchen/map%d.png" % level)
 		if level == 2:
 			K_CANNON = Vector2(804, 1016)
+			K_CHEESE_BACK = 600.0
 		kitchen = true
 		# barracks: cats that stand on the road and fight rats hand to hand
 		TOWERS["cat"] = {"name": "", "note": "", "cost": 70, "dmg": 9.0, "rate": 0.95, "range": 170.0, "imgs": [15, 16, 17], "proj": 49}
@@ -588,7 +589,7 @@ func _scatter() -> void:
 
 func _reset() -> void:
 	M = {"fire_rate": 1.0, "burn": 1.0, "rock_range": 1.0, "splash": 1.0, "slow": 0.0, "slow_t": 0.0, "shatter": 0.0, "spike_dmg": 1.0, "spike_rate": 1.0, "crit": 0.0, "gold": 1.0, "cost": 1.0, "cannon_cd": 1.0, "cannon_r": 1.0, "cannon_burn": 0.0}
-	gold = 260.0
+	gold = 330.0 if level == 2 else 260.0
 	lives = 20
 	wave = 0
 	state = "build"
@@ -1397,7 +1398,13 @@ func tap(p: Vector2) -> void:
 		if w.distance_to(it[1]) < ring_r() * 1.15:
 			fx.append({"kind": "ring", "p": it[1], "t": 0.0, "life": 0.22, "r": ring_r() * 1.5, "col": Color("fff1c9")})
 			if it[0] == "up":
-				upgrade(tower_at(sel))
+				if not it[3]:
+					sfx("leak", -14.0)
+				elif ring_pick != "up":
+					ring_pick = "up"
+				else:
+					upgrade(tower_at(sel))
+					ring_pick = ""
 			elif it[0] == "sell":
 				_on_sell()
 				return
@@ -2154,6 +2161,8 @@ func _demo(dt: float) -> void:
 				if t["lvl"] < 3 and gold >= cost_of(t["k"], t["lvl"]) + 60:
 					if kitchen and not sim and sel != t["spot"]:
 						sel = t["spot"]
+					elif kitchen and not sim and ring_pick != "up":
+						ring_pick = "up"
 					else:
 						upgrade(t)
 						sel = -1
@@ -2258,13 +2267,42 @@ func _process(dt: float) -> void:
 						bpi = pi9
 						bd9 = d9
 					d9 += 12.0
+			var pick9: Variant = null
 			for e9 in foes:
 				if not e9["dead"] and e9.get("blk") == null and K_FOES[e9["k"]][0] != "r2":
+					if pick9 == null or (frame == 450 and e9["k"] == "ghoul" and pick9["k"] != "ghoul"):
+						pick9 = e9
+			for e9 in ([pick9] if pick9 != null else []):
+				if true:
 					e9["pi"] = bpi
 					e9["d"] = maxf(0.0, bd9 - 70.0)
 					e9["hp"] = e9["max"] * 12.0
 					e9["max"] = e9["hp"]
 					break
+		if kitchen and level == 2 and frame == 400:
+			# a bomber is dropped next to a gadget with almost no health, to show the soot knock-out
+			for t7 in towers:
+				if t7["k"] == "cat" or t7.has("bt"):
+					continue
+				var tp7: Vector2 = spots[t7["spot"]]
+				var b7: Array = [0, 0.0]
+				var m7: float = 1e9
+				for pi7 in paths.size():
+					var d7: float = 0.0
+					while d7 < totals[pi7]:
+						var q7: float = pos_at(pi7, d7).distance_to(tp7)
+						if q7 < m7:
+							m7 = q7
+							b7 = [pi7, d7]
+						d7 += 12.0
+				for e7 in foes:
+					if not e7["dead"] and e7["k"] == "ghoul":
+						e7["pi"] = b7[0]
+						e7["d"] = b7[1]
+						e7["hp"] = 1.0
+						e7["blk"] = null
+						break
+				break
 		if kitchen and (frame == 560 or frame == 640 or frame == 720 or frame == 800):
 			var lead2: Variant = null
 			for e2 in foes:
@@ -2803,7 +2841,7 @@ func _draw_ring() -> void:
 		r = r_full * (0.4 + 0.6 * grow2)
 		var ok: bool = it[3] or it[0] == "sell"
 		var dim: Color = Color.WHITE if ok else Color(0.55, 0.55, 0.55)
-		var picked: bool = t == null and ring_pick == it[0]
+		var picked: bool = ring_pick == it[0] and (t == null or it[0] == "up")
 		if picked:
 			r *= 1.12 + 0.04 * sin(time * 9.0)
 			draw_circle(q, r + 8.0, Color(1.0, 0.95, 0.6, 0.55))
@@ -2818,7 +2856,7 @@ func _draw_ring() -> void:
 			var ra: float = TAU * rv / 6.0 + 0.5
 			draw_circle(q + Vector2(cos(ra), sin(ra)) * (r - r * 0.08), r * 0.06, Color("5e5a56"))
 		var label: String = str(it[2])
-		if it[0] == "up":
+		if it[0] == "up" and not picked:
 			# green up arrow
 			var ar := PackedVector2Array([q + Vector2(0, -r * 0.55), q + Vector2(r * 0.5, -r * 0.02), q + Vector2(r * 0.2, -r * 0.02), q + Vector2(r * 0.2, r * 0.5), q + Vector2(-r * 0.2, r * 0.5), q + Vector2(-r * 0.2, -r * 0.02), q + Vector2(-r * 0.5, -r * 0.02)])
 			var ar2 := PackedVector2Array()
@@ -2876,6 +2914,8 @@ func _draw_ring() -> void:
 			draw_string(font, Vector2(c.x - 260, ty9 + fs9 * 1.05), K_TOWERS[ring_pick][1] + "  再点一次确认", HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.7), Color("ffd76a"))
 	else:
 		var nm: String = "%s  %d级" % [TOWERS[t["k"]]["name"], t["lvl"]]
+		if ring_pick == "up":
+			nm = "%s  %d级 → %d级  再点一次确认" % [TOWERS[t["k"]]["name"], t["lvl"], t["lvl"] + 1]
 		var fs2: int = int(r * 0.6)
 		draw_string_outline(font, c + Vector2(-200, -rr - r - fs2 * 0.6), nm, HORIZONTAL_ALIGNMENT_CENTER, 400, fs2, 8, Color("2b1a0e"))
 		draw_string(font, c + Vector2(-200, -rr - r - fs2 * 0.6), nm, HORIZONTAL_ALIGNMENT_CENTER, 400, fs2, Color("fff6dc"))
