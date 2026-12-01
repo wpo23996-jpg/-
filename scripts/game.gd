@@ -251,6 +251,9 @@ var k_hpx: float = 1.4
 var k_upx: float = 1.25
 var ai_i: int = 0
 var build_t: float = 0.0
+# ring menu: the first tap on a tower button picks it (preview + tick), the second tap confirms
+var ring_pick: String = ""
+const K_BUILD_T: float = 0.9
 
 
 func _ready() -> void:
@@ -1077,6 +1080,8 @@ func build(spot: int, k: String) -> bool:
 		return false
 	gold -= cost_of(k, 0)
 	towers.append({"k": k, "spot": spot, "lvl": 1, "cd": 0.5, "flash": 0.0, "anim": 0.0, "born": 0.0, "pop": 0.0})
+	if kitchen and not sim:
+		towers[towers.size() - 1]["bt"] = K_BUILD_T
 	if k == "cat":
 		# rally point: the nearest stretch of road; three cats take up posts across it
 		var tref: Dictionary = towers[towers.size() - 1]
@@ -1090,18 +1095,26 @@ func build(spot: int, k: String) -> bool:
 					rally = q
 		for ci in 3:
 			var post: Vector2 = rally + [Vector2(-34, -12), Vector2(34, -6), Vector2(0, 24)][ci]
-			cats.append({"t": tref, "pos": spots[spot], "post": post, "hp": 70.0, "max": 70.0, "cd": 0.3, "tg": null, "dead": false, "resp": 0.0, "face": 1.0, "atk": 0.0, "d": 0.0, "moving": false})
+			cats.append({"t": tref, "pos": spots[spot], "post": post, "hp": 70.0, "max": 70.0, "cd": 0.3, "tg": null, "dead": tref.has("bt"), "resp": K_BUILD_T + 0.15 * ci, "face": 1.0, "atk": 0.0, "d": 0.0, "moving": false})
 	sfx("build", -6.0)
 	if kitchen:
 		texts.append({"p": spots[spot] + Vector2(-20, -90), "s": "-%d" % cost_of(k, 0), "t": 0.0, "col": Color("ffd76a"), "sz": 26})
 		for di3 in 8:
 			var da3: float = TAU * di3 / 8.0
 			fx.append({"kind": "smoke", "p": spots[spot] + Vector2(cos(da3) * 26.0, 8.0 + sin(da3) * 8.0), "v": Vector2(cos(da3) * 90.0, sin(da3) * 28.0 - 16.0), "t": 0.0, "life": randf_range(0.4, 0.6), "r": randf_range(9.0, 14.0), "col": Color(0.98, 0.95, 0.86, 0.7)})
-	fx.append({"kind": "ring", "p": spots[spot] + Vector2(0, 4), "t": -0.22, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
+	if not towers[towers.size() - 1].has("bt"):
+		_built_fx(spot)
+	return true
+
+
+func _built_fx(spot: int) -> void:
+	# the moment a gadget is finished: flash ring, burst of dust and a few stars
+	fx.append({"kind": "ring", "p": spots[spot] + Vector2(0, 4), "t": 0.0, "life": 0.4, "r": 78.0, "col": Color("f6ead0")})
 	for i in 14:
 		var a: float = randf() * TAU
-		fx.append({"kind": "dot", "p": spots[spot] + Vector2(cos(a) * 30, 6 + sin(a) * 10), "v": Vector2(cos(a) * 150, sin(a) * 50 - 30), "t": -0.22, "life": 0.5, "col": Color("e9dcc0"), "r": randf_range(4.0, 8.0)})
-	return true
+		fx.append({"kind": "dot", "p": spots[spot] + Vector2(cos(a) * 30, 6 + sin(a) * 10), "v": Vector2(cos(a) * 150, sin(a) * 50 - 30), "t": 0.0, "life": 0.5, "col": Color("e9dcc0"), "r": randf_range(4.0, 8.0)})
+	for i2 in 5:
+		fx.append({"kind": "star", "p": spots[spot] + Vector2(randf_range(-34, 34), -40 - randf() * 50), "v": Vector2(0, -50), "t": 0.0, "life": 0.6, "col": Color("ffe58a"), "r": 6.0})
 
 
 func upgrade(t: Dictionary) -> bool:
@@ -1389,8 +1402,12 @@ func tap(p: Vector2) -> void:
 				_on_sell()
 				return
 			elif it[0] != "max" and it[3]:
-				build(sel, it[0])
-				sel = -1
+				if ring_pick != it[0]:
+					ring_pick = it[0]
+					sfx("tap", -10.0)
+				else:
+					build(sel, it[0])
+					sel = -1
 			elif it[0] != "max":
 				sfx("leak", -14.0)
 			_refresh()
@@ -1879,6 +1896,20 @@ func step(dt: float) -> void:
 		t["anim"] = maxf(0.0, t["anim"] - dt)
 		t["pop"] = maxf(0.0, t["pop"] - dt)
 		t["born"] += dt
+		if t.get("bt", 0.0) > 0.0:
+			# under construction: hammering, dust, no shooting yet
+			t["bt"] -= dt
+			if randf() < dt * 14.0:
+				fx.append({"kind": "smoke", "p": spots[t["spot"]] + Vector2(randf_range(-30, 30), randf_range(-6, 10)), "v": Vector2(randf_range(-50, 50), randf_range(-45, -10)), "t": 0.0, "life": randf_range(0.35, 0.55), "r": randf_range(8.0, 13.0), "col": Color(0.98, 0.95, 0.86, 0.65)})
+			if int((t["bt"] + dt) / 0.22) != int(t["bt"] / 0.22):
+				sfx("hit%d" % (1 + randi() % 3), -13.0, 0.05)
+				chips(spots[t["spot"]] + Vector2(randf_range(-20, 20), -30), Color("c9a064"), 3, 160.0)
+			if t["bt"] <= 0.0:
+				t.erase("bt")
+				t["born"] = 0.0
+				sfx("up", -8.0)
+				_built_fx(t["spot"])
+			continue
 		if t.get("stun", 0.0) > 0.0:
 			t["stun"] -= dt
 			if randf() < dt * 5.0:
@@ -2109,6 +2140,8 @@ func _demo(dt: float) -> void:
 				var k: String = ORDER[ai_i % ORDER.size()]
 				if kitchen and not sim and gold >= cost_of(k, 0) and sel != s:
 					sel = s
+				elif kitchen and not sim and gold >= cost_of(k, 0) and ring_pick != k:
+					ring_pick = k
 				elif build(s, k):
 					ai_i += 1
 					sel = -1
@@ -2149,6 +2182,7 @@ func _process(dt: float) -> void:
 	if sel != ring_sel:
 		ring_sel = sel
 		ring_t = 0.0
+		ring_pick = ""
 	ring_t += dt
 	if kitchen and absf(gold_show - gold) > 0.5:
 		if gold > gold_show:
@@ -2247,6 +2281,8 @@ func _process(dt: float) -> void:
 					sel = si9
 					break
 			_refresh()
+		if kitchen and frame == 1155:
+			ring_pick = "spike"
 		if kitchen and frame == 1170:
 			_save("shot_ui_build.png")
 		if kitchen and frame == 1176:
@@ -2767,6 +2803,10 @@ func _draw_ring() -> void:
 		r = r_full * (0.4 + 0.6 * grow2)
 		var ok: bool = it[3] or it[0] == "sell"
 		var dim: Color = Color.WHITE if ok else Color(0.55, 0.55, 0.55)
+		var picked: bool = t == null and ring_pick == it[0]
+		if picked:
+			r *= 1.12 + 0.04 * sin(time * 9.0)
+			draw_circle(q, r + 8.0, Color(1.0, 0.95, 0.6, 0.55))
 		draw_circle(q + Vector2(0, 4), r + 3.0, Color(0, 0, 0, 0.3))
 		# riveted metal rim around a wooden plate
 		draw_circle(q, r + 3.0, Color("2b1a0e"))
@@ -2794,6 +2834,12 @@ func _draw_ring() -> void:
 			if coin != null:
 				draw_texture_rect(coin, Rect2(q.x - r * 0.55, q.y - r * 0.55, r * 1.1, r * 1.1), false)
 			label = "卖 +%d" % it[2]
+		elif picked:
+			# confirm tick
+			draw_circle(q, r - r * 0.2, Color("4fae3a"))
+			var tk := PackedVector2Array([q + Vector2(-r * 0.42, 0.0), q + Vector2(-r * 0.1, r * 0.32), q + Vector2(r * 0.46, -r * 0.34)])
+			draw_polyline(tk, Color("1d3d14"), r * 0.34, true)
+			draw_polyline(tk, Color.WHITE, r * 0.2, true)
 		else:
 			var ic = kimg("tf_rock_w0") if it[0] == "rock" else kimg(K_TOWERS[it[0]][2])
 			if ic != null:
@@ -2810,7 +2856,24 @@ func _draw_ring() -> void:
 		draw_rect(Rect2(q.x - tw3 * 0.5, ty - fs * 0.15, tw3, fs * 1.25), Color(0.17, 0.1, 0.05, 0.88))
 		draw_string(font, Vector2(q.x - tw3 * 0.5, ty + fs * 0.85), label, HORIZONTAL_ALIGNMENT_CENTER, tw3, fs, Color("ffd76a") if ok else Color("ff8f7a"))
 	if t == null:
-		pass
+		if ring_pick != "" and K_TOWERS.has(ring_pick):
+			# preview of the picked gadget: a see-through copy on the pan, its reach, its name and what it does
+			var gi = kimg("tf_rock_w0") if ring_pick == "rock" else kimg(K_TOWERS[ring_pick][2])
+			var sp9: Vector2 = spots[sel]
+			if ring_pick != "cat":
+				var rg9: float = TOWERS[ring_pick]["range"] * ES
+				draw_circle(sp9 + Vector2(0, -24), rg9, Color(1, 1, 1, 0.07))
+				draw_arc(sp9 + Vector2(0, -24), rg9, 0, TAU, 72, Color(1, 1, 1, 0.55), 2.5, true)
+			if gi != null:
+				var gh: float = K_TOWERS[ring_pick][4] * K_TW
+				var gw: float = gh * gi.get_width() / float(gi.get_height())
+				draw_texture_rect(gi, Rect2(sp9.x - gw * 0.5, sp9.y + 16.0 - gh, gw, gh), false, Color(1, 1, 1, 0.6 + 0.12 * sin(time * 6.0)))
+			var fs9: int = int(r_full * 0.6)
+			var ty9: float = c.y - rr - r_full - fs9 * 1.7
+			draw_string_outline(font, Vector2(c.x - 260, ty9), K_TOWERS[ring_pick][0], HORIZONTAL_ALIGNMENT_CENTER, 520, fs9, 8, Color("2b1a0e"))
+			draw_string(font, Vector2(c.x - 260, ty9), K_TOWERS[ring_pick][0], HORIZONTAL_ALIGNMENT_CENTER, 520, fs9, Color("fff6dc"))
+			draw_string_outline(font, Vector2(c.x - 260, ty9 + fs9 * 1.05), K_TOWERS[ring_pick][1] + "  再点一次确认", HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.7), 6, Color("2b1a0e"))
+			draw_string(font, Vector2(c.x - 260, ty9 + fs9 * 1.05), K_TOWERS[ring_pick][1] + "  再点一次确认", HORIZONTAL_ALIGNMENT_CENTER, 520, int(fs9 * 0.7), Color("ffd76a"))
 	else:
 		var nm: String = "%s  %d级" % [TOWERS[t["k"]]["name"], t["lvl"]]
 		var fs2: int = int(r * 0.6)
@@ -3225,6 +3288,19 @@ func _draw_ktower(t: Dictionary) -> void:
 	var kd: Array = K_TOWERS[t["k"]]
 	var img = kimg(kd[2])
 	if img == null:
+		return
+	if t.get("bt", 0.0) > 0.0:
+		# rises out of the pan from the bottom up, with a progress bar over it
+		var pr: float = 1.0 - t["bt"] / K_BUILD_T
+		var ci9 = kimg("tf_rock_w0") if t["k"] == "rock" else img
+		var bh: float = K_TOWERS[t["k"]][4] * K_TW
+		var bw: float = bh * ci9.get_width() / float(ci9.get_height())
+		var wob: float = sin(time * 40.0) * 1.5
+		draw_texture_rect(ci9, Rect2(sp.x - bw * 0.5 + wob, sp.y + 16.0 - bh, bw, bh), false, Color(0.12, 0.08, 0.05, 0.3))
+		draw_texture_rect_region(ci9, Rect2(sp.x - bw * 0.5 + wob, sp.y + 16.0 - bh * pr, bw, bh * pr), Rect2(0, ci9.get_height() * (1.0 - pr), ci9.get_width(), ci9.get_height() * pr))
+		var by: float = sp.y - bh - 4.0
+		draw_rect(Rect2(sp.x - 34, by - 2, 68, 12), Color("2b1a0e"))
+		draw_rect(Rect2(sp.x - 31, by + 1, 62.0 * pr, 6), Color("ffd23a"))
 		return
 	var top = kturret(t["k"])
 	if top != null:
