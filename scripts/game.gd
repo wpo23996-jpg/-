@@ -2149,6 +2149,28 @@ func _process(dt: float) -> void:
 			_show_perks()
 		if kitchen and frame == 1130:
 			_save("shot_ui_perk.png")
+		if kitchen and (frame == 330 or frame == 450) and cats.size() > 0:
+			# put a tough rat right in front of a cat squad so the reel shows a real fight
+			var cpost: Vector2 = cats[0 if frame == 330 else cats.size() - 1]["post"]
+			var bpi: int = 0
+			var bd9: float = 0.0
+			var best9: float = 1e9
+			for pi9 in paths.size():
+				var d9: float = 0.0
+				while d9 < totals[pi9]:
+					var dd9: float = pos_at(pi9, d9).distance_to(cpost)
+					if dd9 < best9:
+						best9 = dd9
+						bpi = pi9
+						bd9 = d9
+					d9 += 12.0
+			for e9 in foes:
+				if not e9["dead"] and e9.get("blk") == null and K_FOES[e9["k"]][0] != "r2":
+					e9["pi"] = bpi
+					e9["d"] = maxf(0.0, bd9 - 70.0)
+					e9["hp"] = e9["max"] * 12.0
+					e9["max"] = e9["hp"]
+					break
 		if kitchen and (frame == 560 or frame == 640 or frame == 720 or frame == 800):
 			var lead2: Variant = null
 			for e2 in foes:
