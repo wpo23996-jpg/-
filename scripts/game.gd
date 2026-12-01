@@ -265,6 +265,15 @@ const K_SHOP: Array = [
 static var save: Dictionary = {"best": {}, "own": []}
 static var save_loaded: bool = false
 var orders_ok: int = 0
+# head chefs: pick one before a level; each brings one skill on its own button
+const K_CHEFS: Array = [
+	["cat", "猫总厨", "吼一嗓子", "全场厨具 6 秒内出手快一倍", 35.0, 0],
+	["granny", "汤婆婆", "泼热汤", "烫伤最靠近奶酪的一群老鼠", 30.0, 3],
+	["kid", "学徒", "摔盘子", "吓呆领头的一群老鼠 3 秒\n另外每关开局多 50 金币", 40.0, 2],
+]
+var chef_cd: float = 0.0
+var shout_t: float = 0.0
+var btn_chef: Button
 var all_open: bool = false
 var start3: bool = false
 var btn_next: Button
@@ -646,6 +655,8 @@ func _reset() -> void:
 	lives = 20
 	orders_ok = 0
 	if kitchen and not all_open:
+		if chef_id() == "kid":
+			gold += 50.0
 		if owns("gold"):
 			gold += 30.0
 		if owns("life"):
@@ -660,6 +671,8 @@ func _reset() -> void:
 	fx.clear()
 	texts.clear()
 	queue.clear()
+	chef_cd = 0.0
+	shout_t = 0.0
 	order = {}
 	offers.clear()
 	link_keys = {}
@@ -701,6 +714,8 @@ func stat(t: Dictionary) -> Dictionary:
 	elif t["k"] == "spike":
 		dmg *= M["spike_dmg"] * (1.25 if has_cb(t, "高压胡椒") else 1.0)
 		rate *= M["spike_rate"]
+	if shout_t > 0.0:
+		rate *= 0.5
 	return {"dmg": dmg, "range": rng * ES, "rate": rate}
 
 
@@ -894,6 +909,20 @@ func _build_ui() -> void:
 	btn_cannon.add_theme_font_size_override("font_size", 24)
 	btn_cannon.button_down.connect(_on_cannon_down)
 	root.add_child(btn_cannon)
+	if kitchen:
+		btn_chef = mk_button("", "card")
+		btn_chef.position = Vector2(1154, 474)
+		btn_chef.size = Vector2(110, 110)
+		btn_chef.expand_icon = true
+		btn_chef.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn_chef.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		btn_chef.add_theme_font_size_override("font_size", 15)
+		btn_chef.add_theme_color_override("font_outline_color", Color("2b1a0e"))
+		btn_chef.add_theme_constant_override("outline_size", 6)
+		btn_chef.add_theme_color_override("font_color", Color("fff6dc"))
+		btn_chef.add_theme_color_override("font_disabled_color", Color("fff6dc"))
+		btn_chef.pressed.connect(chef_skill)
+		root.add_child(btn_chef)
 
 	build_box = HBoxContainer.new()
 	build_box.position = Vector2(212 if kitchen else 295, 590)
@@ -990,6 +1019,101 @@ func _modal_title(t: String, sub: String) -> void:
 		modal_box.add_child(b)
 
 
+func chef_id() -> String:
+	var c: String = str(save.get("chef", "cat"))
+	if demo:
+		c = "granny" if level == 2 else "cat"
+	return c
+
+
+func chef_row() -> Array:
+	for c in K_CHEFS:
+		if c[0] == chef_id():
+			return c
+	return K_CHEFS[0]
+
+
+func chef_open(c: Array) -> bool:
+	return c[5] == 0 or owns("chef_" + c[0]) or all_open
+
+
+func chef_lead() -> Variant:
+	var lead: Variant = null
+	for e in foes:
+		if not e["dead"] and (lead == null or totals[e["pi"]] - e["d"] < totals[lead["pi"]] - lead["d"]):
+			lead = e
+	return lead
+
+
+func chef_skill() -> void:
+	if state != "wave" or chef_cd > 0.0:
+		return
+	var c: Array = chef_row()
+	var lead: Variant = chef_lead()
+	if c[0] != "cat" and lead == null:
+		return
+	chef_cd = c[4]
+	banner.text = "%s: %s!" % [c[1], c[2]]
+	banner_t = 1.4
+	match c[0]:
+		"cat":
+			shout_t = 6.0
+			sfx("gong", -6.0)
+			for t in towers:
+				fx.append({"kind": "ring", "p": spots[t["spot"]] + Vector2(0, -20), "t": 0.0, "life": 0.5, "r": 70.0, "col": Color("ffd23a")})
+		"granny":
+			var at: Vector2 = lead["pos"]
+			sfx("boom", -8.0, 0.1, 0.4)
+			fx.append({"kind": "ring", "p": at, "t": 0.0, "life": 0.5, "r": 230.0, "col": Color("ffb347")})
+			for i in 26:
+				var a: float = randf() * TAU
+				var rr: float = randf() * 210.0
+				fx.append({"kind": "smoke", "p": at + Vector2(cos(a) * rr, sin(a) * rr * 0.7), "v": Vector2(randf_range(-20, 20), randf_range(-70, -30)), "t": -randf() * 0.2, "life": randf_range(0.6, 1.0), "r": randf_range(12.0, 20.0), "col": Color(1.0, 0.82, 0.5, 0.7)})
+			texts.append({"p": at + Vector2(-30, -110), "s": "烫!", "t": 0.0, "col": Color("ffb347"), "sz": 44})
+			for e in foes:
+				if not e["dead"] and e["pos"].distance_to(at) < 220.0:
+					e["burn_t"] = 4.0
+					hurt(e, 55.0 + wave * 12.0, true)
+		"kid":
+			var at2: Vector2 = lead["pos"]
+			sfx("hit1", -3.0, 0.1, 0.4)
+			chips(at2, Color("f4efe4"), 26, 420.0)
+			fx.append({"kind": "ring", "p": at2, "t": 0.0, "life": 0.4, "r": 210.0, "col": Color("ffffff")})
+			texts.append({"p": at2 + Vector2(-50, -110), "s": "哗啦!", "t": 0.0, "col": Color("ffffff"), "sz": 44})
+			for e in foes:
+				if not e["dead"] and e["k"] != "boss" and e["pos"].distance_to(at2) < 200.0:
+					e["slow_t"] = 3.0
+					e["slow_f"] = 0.95
+	_refresh()
+
+
+func _chef_pick_ui() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for c in K_CHEFS:
+		var open: bool = chef_open(c)
+		var cur: bool = c[0] == chef_id()
+		var b := mk_button("%s%s\n%s" % ["✔ " if cur else "", c[1], (c[2] + ": " + c[3]) if open else ("储藏室解锁  ★ × %d" % c[5])], "dark")
+		b.icon = kimg("chefi_" + c[0])
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.custom_minimum_size = Vector2(190, 210)
+		b.add_theme_font_size_override("font_size", 14)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.disabled = not open
+		if cur:
+			b.modulate = Color(1.0, 0.95, 0.7)
+		b.pressed.connect(func():
+			save["chef"] = c[0]
+			save_write()
+			_reset()
+			_show_intro())
+		row.add_child(b)
+	modal_box.add_child(row)
+
+
 func save_load() -> void:
 	if save_loaded:
 		return
@@ -1022,13 +1146,20 @@ func stars_free() -> int:
 	for it in K_SHOP:
 		if owns(it[0]):
 			n -= it[3]
+	for c in K_CHEFS:
+		if c[5] > 0 and owns("chef_" + c[0]):
+			n -= c[5]
 	return n
 
 
 func _show_shop() -> void:
 	_clear_modal()
 	_modal_title("储藏室", "手头有 %d 颗星" % stars_free())
-	for it in K_SHOP:
+	var goods: Array = K_SHOP.duplicate()
+	for c in K_CHEFS:
+		if c[5] > 0:
+			goods.append(["chef_" + c[0], "主厨 " + c[1], c[2] + ": " + c[3].replace("\n", " "), c[5]])
+	for it in goods:
 		var have: bool = owns(it[0])
 		var b := mk_button("%s    %s\n%s" % [it[1], "已拥有" if have else ("★ × %d" % it[3]), it[2]], "dark")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1050,7 +1181,9 @@ func _show_shop() -> void:
 
 func _show_intro() -> void:
 	_clear_modal()
-	_modal_title("后厨保卫战" if kitchen else "守线", ("点空位造塔，别让老鼠偷走奶酪。\n每守住一波，三选一拿一个强化。" if kitchen else "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。"))
+	_modal_title("后厨保卫战" if kitchen else "守线", ("今天谁掌勺?" if kitchen else "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。"))
+	if kitchen:
+		_chef_pick_ui()
 	var b := mk_button("开始", "gold")
 	b.custom_minimum_size = Vector2(0, 76)
 	b.add_theme_font_size_override("font_size", 30)
@@ -1166,6 +1299,12 @@ func _refresh() -> void:
 		lbl_wave.text = "波次 %d/10" % mini(wave, 10)
 		lbl_life.text = "生命 %d" % maxi(0, lives)
 		lbl_gold.text = "金币 %d" % int(gold)
+	if btn_chef != null:
+		var cr: Array = chef_row()
+		btn_chef.icon = kimg("chefi_" + cr[0])
+		btn_chef.text = ("%d 秒" % int(ceil(chef_cd))) if chef_cd > 0.0 else cr[2]
+		btn_chef.disabled = chef_cd > 0.0
+		btn_chef.modulate = Color(0.6, 0.6, 0.6) if chef_cd > 0.0 else Color.WHITE
 	if cannon_cd > 0.0:
 		btn_cannon.text = "主炮\n%d 秒" % int(ceil(cannon_cd))
 		btn_cannon.disabled = true
@@ -2069,10 +2208,14 @@ func kcats(dt: float) -> void:
 
 func klife(dt: float) -> void:
 	kcats(dt)
+	chef_cd = maxf(0.0, chef_cd - dt)
+	shout_t = maxf(0.0, shout_t - dt)
 	link_cd -= dt
 	if link_cd <= 0.0:
 		link_cd = 0.25
 		recipes_update()
+		if chef_cd > 0.0 or (btn_chef != null and btn_chef.disabled):
+			_refresh()
 	if level == 2 and state == "wave":
 		# level gimmick: the big burner flares up now and then and scorches every rat on the ring road around it
 		var bc: Vector2 = K_BURNER * (1920.0 / 1672.0)
@@ -2559,6 +2702,8 @@ func _demo(dt: float) -> void:
 				hl = e
 		if hl != null:
 			hero["to"] = pos_at(hl["pi"], hl["d"] + 260.0) + Vector2(70, 80)
+	if kitchen and not sim and state == "wave" and chef_cd <= 0.0 and frame > 520 and foes.size() > 6:
+		chef_skill()
 	if state == "wave" and cannon_cd <= 0.0:
 		var lead: Variant = null
 		for e in foes:
@@ -2713,6 +2858,10 @@ func _process(dt: float) -> void:
 			_refresh()
 		if kitchen and frame == 1155:
 			ring_pick = "spike"
+		if kitchen and frame == 1182 and level == 1:
+			_show_intro()
+		if kitchen and frame == 1198 and level == 1:
+			_save("shot_ui_intro.png")
 		if kitchen and frame == 1215 and level == 1:
 			save["best"] = {"1": 3}
 			_show_shop()
