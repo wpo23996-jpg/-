@@ -1173,6 +1173,14 @@ func _card(c: Control, r: Rect2, id: String, lvl: int, cd: float, lit: bool, sc:
 	var col: Color = row[6]
 	var dk: Color = Color("2b1a0e")
 	var u: float = w / 92.0
+	var art = kimg("card_" + id)
+	if art != null:
+		# real art when it exists; the drawn shapes below are only stand-ins
+		var ah: float = h - 42.0
+		var aw: float = minf(w - 16.0, ah * art.get_width() / float(art.get_height()))
+		ah = aw * art.get_height() / float(art.get_width())
+		c.draw_texture_rect(art, Rect2(o.x - aw * 0.5, o.y - ah * 0.5, aw, ah), false)
+		id = ""
 	match id:
 		"chili":
 			var pts := PackedVector2Array()
