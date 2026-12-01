@@ -272,6 +272,11 @@ const K_CHEFS: Array = [
 	["kid", "学徒", "摔盘子", "吓呆领头的一群老鼠 3 秒\n另外每关开局多 50 金币", 40.0, 2],
 ]
 var chef_cd: float = 0.0
+# the chef walks the kitchen: the gadget he stands at is "in his hands" and works much better
+var chef_pos: Vector2 = Vector2.ZERO
+var chef_spot: int = -1
+var chef_at: int = -1
+const K_CHEF_BOOST: Dictionary = {"cat": "出手快一倍", "granny": "伤害翻倍", "kid": "射程多一半 伤害+30%"}
 var shout_t: float = 0.0
 var btn_chef: Button
 var all_open: bool = false
@@ -671,6 +676,9 @@ func _reset() -> void:
 	fx.clear()
 	texts.clear()
 	queue.clear()
+	chef_spot = -1
+	chef_at = -1
+	chef_pos = K_CANNON + Vector2(-130, -10)
 	chef_cd = 0.0
 	shout_t = 0.0
 	order = {}
@@ -716,6 +724,13 @@ func stat(t: Dictionary) -> Dictionary:
 		rate *= M["spike_rate"]
 	if shout_t > 0.0:
 		rate *= 0.5
+	if kitchen and chef_at == t["spot"]:
+		match chef_id():
+			"cat": rate *= 0.5
+			"granny": dmg *= 2.0
+			"kid":
+				rng *= 1.5
+				dmg *= 1.3
 	return {"dmg": dmg, "range": rng * ES, "rate": rate}
 
 
@@ -1871,6 +1886,8 @@ func ring_items() -> Array:
 		else:
 			out.append(["max", c + Vector2(0, -rr), 0, false, 0])
 		out.append(["sell", c + Vector2(0, rr), sell_value(t), true, 1])
+		if t["k"] != "cat" and chef_spot != sel:
+			out.append(["chef", c + Vector2(-rr, 0), 0, true, 2])
 	return out
 
 
@@ -1907,6 +1924,11 @@ func tap(p: Vector2) -> void:
 			elif it[0] == "sell":
 				_on_sell()
 				return
+			elif it[0] == "chef":
+				chef_spot = sel
+				chef_at = -1
+				sel = -1
+				sfx("up", -8.0)
 			elif it[0] != "max" and it[3]:
 				if ring_pick != it[0]:
 					ring_pick = it[0]
@@ -2210,6 +2232,21 @@ func klife(dt: float) -> void:
 	kcats(dt)
 	chef_cd = maxf(0.0, chef_cd - dt)
 	shout_t = maxf(0.0, shout_t - dt)
+	if chef_spot >= 0 and tower_at(chef_spot) == null:
+		chef_spot = -1
+		chef_at = -1
+	var cgoal: Vector2 = K_CANNON + Vector2(-130, -10)
+	if chef_spot >= 0:
+		cgoal = spots[chef_spot] + Vector2(-62, 6)
+	var cdv: Vector2 = cgoal - chef_pos
+	if cdv.length() > 4.0:
+		chef_pos += cdv.normalized() * minf(cdv.length(), 300.0 * dt)
+		chef_at = -1
+	elif chef_spot >= 0 and chef_at != chef_spot:
+		chef_at = chef_spot
+		sfx("up", -6.0)
+		fx.append({"kind": "ring", "p": spots[chef_spot] + Vector2(0, -20), "t": 0.0, "life": 0.5, "r": 90.0, "col": Color("ffd23a")})
+		texts.append({"p": spots[chef_spot] + Vector2(-70, -120), "s": "掌勺: " + K_CHEF_BOOST[chef_id()], "t": 0.0, "col": Color("ffe58a"), "sz": 26})
 	link_cd -= dt
 	if link_cd <= 0.0:
 		link_cd = 0.25
@@ -2702,6 +2739,14 @@ func _demo(dt: float) -> void:
 				hl = e
 		if hl != null:
 			hero["to"] = pos_at(hl["pi"], hl["d"] + 260.0) + Vector2(70, 80)
+	if kitchen and not sim and (frame == 430 or frame == 760):
+		var seen9: int = 0
+		for t9 in towers:
+			if t9["k"] != "cat":
+				seen9 += 1
+				if (frame == 430 and seen9 == 1) or (frame == 760 and seen9 == 3):
+					chef_spot = t9["spot"]
+					chef_at = -1
 	if kitchen and not sim and state == "wave" and chef_cd <= 0.0 and frame > 520 and foes.size() > 6:
 		chef_skill()
 	if state == "wave" and cannon_cd <= 0.0:
@@ -3320,6 +3365,24 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 64, Color(1.0, 0.9, 0.5, 0.95), 6.0, true)
 		draw_arc(Vector2.ZERO, ar * 0.5, 0.0, TAU, 40, Color(1.0, 0.9, 0.5, 0.6), 3.0, true)
 		draw_set_transform(_off, 0.0, Vector2.ONE)
+	if kitchen:
+		# the chef on the floor: a round badge with his face; the gadget in his hands glows
+		if chef_at >= 0:
+			var gp: Vector2 = spots[chef_at] + Vector2(0, 2)
+			draw_set_transform(_off + gp, 0.0, Vector2(1.0, 0.45))
+			draw_arc(Vector2.ZERO, 74.0 + 4.0 * sin(time * 6.0), 0, TAU, 48, Color(1.0, 0.82, 0.2, 0.9), 6.0, true)
+			draw_arc(Vector2.ZERO, 88.0 + 4.0 * sin(time * 6.0 + 1.0), 0, TAU, 48, Color(1.0, 0.9, 0.5, 0.4), 3.0, true)
+			draw_set_transform(_off, 0.0, Vector2.ONE)
+		var cfi = kimg("chefi_" + chef_id())
+		if cfi != null:
+			var moving9: bool = chef_at < 0 and chef_spot >= 0
+			var bob9: float = absf(sin(time * (12.0 if moving9 else 2.5))) * (7.0 if moving9 else 2.0)
+			var cp9: Vector2 = chef_pos + Vector2(0, -34 - bob9)
+			ell(chef_pos + Vector2(0, 6), 26.0, 9.0, Color(0, 0, 0, 0.3))
+			draw_circle(cp9, 37.0, Color("2b1a0e"))
+			draw_circle(cp9, 33.0, Color("ffd23a") if chef_at >= 0 else Color("e9dcc0"))
+			draw_circle(cp9, 29.0, Color("7a4a25"))
+			draw_texture_rect(cfi, Rect2(cp9.x - 28, cp9.y - 28, 56, 56), false)
 	for lk in links:
 		var la: Vector2 = spots[lk[0]] + Vector2(0, 4)
 		var lb: Vector2 = spots[lk[1]] + Vector2(0, 4)
@@ -3426,6 +3489,11 @@ func _draw_ring() -> void:
 			label = "满级"
 			draw_string_outline(font, q + Vector2(-r, r * 0.25), "★", HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.1), 6, Color("2b1a0e"))
 			draw_string(font, q + Vector2(-r, r * 0.25), "★", HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.1), Color("ffd76a"))
+		elif it[0] == "chef":
+			var cf = kimg("chefi_" + chef_id())
+			if cf != null:
+				draw_texture_rect(cf, Rect2(q.x - r * 0.8, q.y - r * 0.8, r * 1.6, r * 1.6), false)
+			label = "掌勺"
 		elif it[0] == "sell":
 			if coin != null:
 				draw_texture_rect(coin, Rect2(q.x - r * 0.55, q.y - r * 0.55, r * 1.1, r * 1.1), false)
