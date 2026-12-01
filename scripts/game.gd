@@ -1071,7 +1071,7 @@ func hand_setup() -> void:
 		save["cards"] = {"chili": 1, "ice": 1}
 	hand = []
 	if all_open:
-		hand = ["chili", "ice", "butter"]
+		hand = ["garlic", "turkey", "butter"] if level == 2 else ["chili", "ice", "butter"]
 	else:
 		for id in save.get("hand", []):
 			if card_lvl(id) > 0 and hand.size() < 3:
@@ -1086,7 +1086,7 @@ func hand_setup() -> void:
 
 
 func card_rect(i: int) -> Rect2:
-	return Rect2(14 + i * 100, 598, 92, 110)
+	return Rect2(14 + i * 112, 584, 104, 124)
 
 
 func card_use(i: int, w: Vector2) -> bool:
@@ -1823,8 +1823,8 @@ func _order_draw() -> void:
 			_card(c, card_rect(i), hand[i], card_lvl(hand[i]), hand_cd[i], armed == i, 1.08 if armed == i else 1.0)
 		if armed >= 0:
 			var tip: String = card_row(hand[armed])[4] + "   再点一下卡取消"
-			c.draw_string_outline(font, Vector2(14, 590), tip, HORIZONTAL_ALIGNMENT_LEFT, 700, 16, 6, Color("2b1a0e"))
-			c.draw_string(font, Vector2(14, 590), tip, HORIZONTAL_ALIGNMENT_LEFT, 700, 16, Color("ffe58a"))
+			c.draw_string_outline(font, Vector2(14, 574), tip, HORIZONTAL_ALIGNMENT_LEFT, 700, 16, 6, Color("2b1a0e"))
+			c.draw_string(font, Vector2(14, 574), tip, HORIZONTAL_ALIGNMENT_LEFT, 700, 16, Color("ffe58a"))
 	if state == "build" and not offers.is_empty() and offer_pick >= 0 and not offer_open:
 		_ticket(c, Vector2(10, 64), sin(now * 1.3) * 0.02, 0.92, offers[offer_pick], true, 1.0)
 		c.draw_string_outline(font, Vector2(10, 180), "点小票可换单", HORIZONTAL_ALIGNMENT_LEFT, 200, 13, 5, Color("2b1a0e"))
@@ -3001,7 +3001,9 @@ func _demo(dt: float) -> void:
 			hero["to"] = pos_at(hl["pi"], hl["d"] + 260.0) + Vector2(70, 80)
 	if kitchen and not sim and state == "wave" and hand.size() >= 3:
 		var ld: Variant = chef_lead()
-		if frame == 500 and towers.size() > 0:
+		if frame == 500 and level == 2:
+			card_use(0, Vector2.ZERO)
+		elif frame == 500 and towers.size() > 0:
 			for t8 in towers:
 				if t8["k"] != "cat":
 					card_use(0, spots[t8["spot"]] + Vector2(0, -30))
@@ -3644,13 +3646,16 @@ func _draw() -> void:
 		var bp: Vector2 = bl2["p"]
 		var bs: float = 1.0 + 0.04 * sin(time * 5.0)
 		ell(bp + Vector2(0, 14), 50.0, 16.0, Color(0, 0, 0, 0.35))
-		draw_circle(bp + Vector2(0, -14), 44.0 * bs, Color("2b1a0e"))
-		draw_circle(bp + Vector2(0, -14), 39.0 * bs, Color("b5703a"))
-		draw_circle(bp + Vector2(-12, -26), 12.0, Color("d99a5a"))
-		draw_line(bp + Vector2(26, -30), bp + Vector2(54, -52), Color("2b1a0e"), 18.0, true)
-		draw_line(bp + Vector2(26, -30), bp + Vector2(52, -50), Color("f4efe4"), 10.0, true)
-		draw_rect(Rect2(bp.x - 30, bp.y - 74, 60, 8), Color("2b1a0e"))
-		draw_rect(Rect2(bp.x - 28, bp.y - 72, 56.0 * bl2["t"] / bl2["max"], 4), Color("ffd23a"))
+		var tk = kimg("card_turkey")
+		if tk != null:
+			var land: float = clampf((bl2["max"] - bl2["t"]) / 0.18, 0.0, 1.0)
+			var tw9: float = 150.0 * bs
+			var th9: float = tw9 * tk.get_height() / float(tk.get_width()) * (0.8 + 0.2 * land)
+			draw_texture_rect(tk, Rect2(bp.x - tw9 * 0.5, bp.y + 22.0 - th9 - 260.0 * (1.0 - land), tw9, th9), false)
+		else:
+			draw_circle(bp + Vector2(0, -14), 44.0 * bs, Color("b5703a"))
+		draw_rect(Rect2(bp.x - 30, bp.y - 118, 60, 8), Color("2b1a0e"))
+		draw_rect(Rect2(bp.x - 28, bp.y - 116, 56.0 * bl2["t"] / bl2["max"], 4), Color("ffd23a"))
 	if kitchen:
 		# the chef on the floor: a round badge with his face; the gadget in his hands glows
 		if chef_at >= 0:
