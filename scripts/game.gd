@@ -254,6 +254,19 @@ var offer_pick: int = -1
 var offer_t: float = 0.0
 var offer_open: bool = true
 var order_ui: Control
+# permanent progress: stars earned per level buy gadgets and small head starts in the pantry
+const K_SHOP: Array = [
+	["chain", "高压锅", "范围减速。解锁后还能搭出麻辣蒸汽、高压胡椒", 2],
+	["spike", "胡椒炮", "单体重击。解锁后还能搭出胡椒肉丸、高压胡椒", 3],
+	["gold", "备用零钱", "每关开局多 30 金币", 1],
+	["life", "大块奶酪", "奶酪多 3 口", 1],
+	["cannon", "快手装填", "主炮冷却缩短 2 秒", 2],
+]
+static var save: Dictionary = {"best": {}, "own": []}
+static var save_loaded: bool = false
+var orders_ok: int = 0
+var all_open: bool = false
+var start3: bool = false
 var btn_next: Button
 var build_box: HBoxContainer
 var build_btns: Array = []
@@ -294,6 +307,8 @@ func _ready() -> void:
 				sim_strat = a.substr(6)
 		elif a.begins_with("--level="):
 			level = a.substr(8).to_int()
+		elif a == "--start3":
+			start3 = true
 		elif a.begins_with("--l2="):
 			k_l2 = a.substr(5).to_float()
 		elif a.begins_with("--pay="):
@@ -323,6 +338,13 @@ func _ready() -> void:
 		# barracks: cats that stand on the road and fight rats hand to hand
 		TOWERS["cat"] = {"name": "", "note": "", "cost": 70, "dmg": 9.0, "rate": 0.95, "range": 170.0, "imgs": [15, 16, 17], "proj": 49}
 		ORDER = ["fire", "cat", "rock", "chain", "spike"]
+		save_load()
+		all_open = (demo or sim) and not start3
+		if not all_open:
+			ORDER = ["fire", "cat", "rock"]
+			for it in K_SHOP:
+				if TOWERS.has(it[0]) and owns(it[0]):
+					ORDER.append(it[0])
 		for k in K_TOWERS:
 			TOWERS[k]["name"] = K_TOWERS[k][0]
 			TOWERS[k]["note"] = K_TOWERS[k][1]
@@ -618,8 +640,16 @@ func _scatter() -> void:
 
 func _reset() -> void:
 	M = {"fire_rate": 1.0, "burn": 1.0, "rock_range": 1.0, "splash": 1.0, "slow": 0.0, "slow_t": 0.0, "shatter": 0.0, "spike_dmg": 1.0, "spike_rate": 1.0, "crit": 0.0, "gold": 1.0, "cost": 1.0, "cannon_cd": 1.0, "cannon_r": 1.0, "cannon_burn": 0.0}
+	if kitchen and not all_open and owns("cannon"):
+		M["cannon_cd"] = 10.0 / 12.0
 	gold = 330.0 if level == 2 else 260.0
 	lives = 20
+	orders_ok = 0
+	if kitchen and not all_open:
+		if owns("gold"):
+			gold += 30.0
+		if owns("life"):
+			lives += 3
 	wave = 0
 	state = "build"
 	towers.clear()
@@ -960,6 +990,64 @@ func _modal_title(t: String, sub: String) -> void:
 		modal_box.add_child(b)
 
 
+func save_load() -> void:
+	if save_loaded:
+		return
+	save_loaded = true
+	if FileAccess.file_exists("user://save.json"):
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+		if d is Dictionary and d.has("best") and d.has("own"):
+			save = d
+
+
+func save_write() -> void:
+	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(save))
+
+
+func owns(id: String) -> bool:
+	return save["own"].has(id)
+
+
+func stars_total() -> int:
+	var n: int = 0
+	for k in save["best"]:
+		n += int(save["best"][k])
+	return n
+
+
+func stars_free() -> int:
+	var n: int = stars_total()
+	for it in K_SHOP:
+		if owns(it[0]):
+			n -= it[3]
+	return n
+
+
+func _show_shop() -> void:
+	_clear_modal()
+	_modal_title("储藏室", "手头有 %d 颗星    每关最多 4 颗：守住奶酪 3 颗，做完 6 张订单再加 1 颗" % stars_free())
+	for it in K_SHOP:
+		var have: bool = owns(it[0])
+		var b := mk_button("%s    %s\n%s" % [it[1], "已拥有" if have else ("★ × %d" % it[3]), it[2]], "dark")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 74)
+		b.add_theme_font_size_override("font_size", 19)
+		b.disabled = have or stars_free() < it[3]
+		b.pressed.connect(func():
+			save["own"].append(it[0])
+			save_write()
+			sfx("up", -4.0)
+			_show_shop())
+		modal_box.add_child(b)
+	var back := mk_button("回去开工", "gold")
+	back.custom_minimum_size = Vector2(0, 64)
+	back.pressed.connect(func(): get_tree().reload_current_scene())
+	modal_box.add_child(back)
+	modal.visible = true
+
+
 func _show_intro() -> void:
 	_clear_modal()
 	_modal_title("后厨保卫战" if kitchen else "守线", ("点空位造塔，别让老鼠偷走奶酪。\n每守住一波，三选一拿一个强化。" if kitchen else "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。"))
@@ -968,6 +1056,11 @@ func _show_intro() -> void:
 	b.add_theme_font_size_override("font_size", 30)
 	b.pressed.connect(func(): modal.visible = false)
 	modal_box.add_child(b)
+	if kitchen:
+		var sb := mk_button("储藏室  ★ %d" % stars_free(), "dark")
+		sb.custom_minimum_size = Vector2(0, 60)
+		sb.pressed.connect(_show_shop)
+		modal_box.add_child(sb)
 	modal.visible = true
 	_pop_modal()
 
@@ -1021,13 +1114,22 @@ func pick_perk(i: int) -> void:
 func _show_end(win: bool) -> void:
 	state = "over"
 	if sim:
-		print("SIM END L" + str(level) + " l2=" + str(k_l2) + " %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
+		print("SIM END L" + str(level) + (" start3" if start3 else "") + " l2=" + str(k_l2) + " %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
 		get_tree().quit()
 		return
 	_clear_modal()
 	if win:
 		var st: int = 3 if lives >= 16 else (2 if lives >= 8 else 1)
-		_modal_title("胜利", "★".repeat(st) + "☆".repeat(3 - st) + "\n剩余生命 %d" % lives)
+		if kitchen:
+			if orders_ok >= 6:
+				st += 1
+			var old: int = int(save["best"].get(str(level), 0))
+			if st > old:
+				save["best"][str(level)] = st
+				save_write()
+			_modal_title("守住了", "★".repeat(st) + "☆".repeat(4 - st) + "\n奶酪还剩 %d 口    订单做完 %d 张%s" % [lives, orders_ok, ("\n新拿到 %d 颗星" % (st - old)) if st > old else ""])
+		else:
+			_modal_title("胜利", "★".repeat(st) + "☆".repeat(3 - st) + "\n剩余生命 %d" % lives)
 	else:
 		_modal_title("防线失守", "撑到了第 %d 波" % wave)
 	if win and level < K_LEVELS:
@@ -1046,6 +1148,11 @@ func _show_end(win: bool) -> void:
 		modal.visible = false
 		_reset())
 	modal_box.add_child(b)
+	if kitchen:
+		var sb2 := mk_button("储藏室  ★ %d" % stars_free(), "dark")
+		sb2.custom_minimum_size = Vector2(0, 60)
+		sb2.pressed.connect(_show_shop)
+		modal_box.add_child(sb2)
 	modal.visible = true
 	_pop_modal()
 
@@ -1358,6 +1465,7 @@ func _order_draw() -> void:
 
 func order_done() -> void:
 	order["done"] = true
+	orders_ok += 1
 	order["t"] = 0.0
 	gold += order["pay"]
 	sfx("up", -4.0)
@@ -2605,6 +2713,11 @@ func _process(dt: float) -> void:
 			_refresh()
 		if kitchen and frame == 1155:
 			ring_pick = "spike"
+		if kitchen and frame == 1215 and level == 1:
+			save["best"] = {"1": 3}
+			_show_shop()
+		if kitchen and frame == 1245 and level == 1:
+			_save("shot_ui_shop.png")
 		if kitchen and frame == 1170:
 			_save("shot_ui_build.png")
 		if kitchen and frame == 1176:
