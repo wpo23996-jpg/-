@@ -230,13 +230,31 @@ var frame: int = 0
 var demo_t: float = 0.0
 var perk_wait: float = 0.0
 var perk_shot: bool = false
+# automatic playtest (--sim): the demo player plays all ten waves at high speed and prints how it went
+var sim: bool = false
+var sim_strat: String = "all"
+var k_pay: float = 1.0
+var k_hpx: float = 1.0
+var k_upx: float = 1.0
 var ai_i: int = 0
+var build_t: float = 0.0
 
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--demo":
 			demo = true
+		elif a.begins_with("--sim"):
+			sim = true
+			demo = true
+			if a.begins_with("--sim="):
+				sim_strat = a.substr(6)
+		elif a.begins_with("--pay="):
+			k_pay = a.substr(6).to_float()
+		elif a.begins_with("--hpx="):
+			k_hpx = a.substr(6).to_float()
+		elif a.begins_with("--upx="):
+			k_upx = a.substr(6).to_float()
 		elif a.begins_with("--out="):
 			out_dir = a.substr(6)
 	var cxp: String = G + "hero/E3/cx.txt"
@@ -317,8 +335,11 @@ func _ready() -> void:
 		speed = 1 if kitchen else 2
 		modal.visible = false
 		state = "build"
-		wave = 3
-		gold = 520.0 if kitchen else 900.0
+		if sim:
+			speed = 6
+		else:
+			wave = 3
+			gold = 520.0 if kitchen else 900.0
 		_refresh()
 	else:
 		_show_intro()
@@ -568,7 +589,7 @@ func _reset() -> void:
 func cost_of(k: String, lvl: int) -> int:
 	var c: float = TOWERS[k]["cost"]
 	if lvl > 0:
-		c *= 0.8 * lvl
+		c *= 0.8 * lvl * (k_upx if kitchen else 1.0)
 	return int(round(c * M["cost"]))
 
 
@@ -936,6 +957,10 @@ func pick_perk(i: int) -> void:
 
 func _show_end(win: bool) -> void:
 	state = "over"
+	if sim:
+		print("SIM END %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
+		get_tree().quit()
+		return
 	_clear_modal()
 	if win:
 		var st: int = 3 if lives >= 16 else (2 if lives >= 8 else 1)
@@ -1415,11 +1440,13 @@ func start_wave() -> void:
 			queue.append([t, g[0], sc, lane if wave < 3 else (i + lane) % 2])
 			t += g[2] * (1.15 if kitchen else 1.0)
 		t += 0.8
-	if demo and kitchen:
+	if demo and kitchen and not sim:
 		# preview reel: show the newest characters early
 		for i in 3:
 			queue.append([2.0 + i * 3.0, "tank", sc * 0.5, i % 2])
 			queue.append([3.5 + i * 2.0, "ghoul", sc * 0.6, (i + 1) % 2])
+			# three tough ones so the reel shows rats and cats actually fighting
+			queue.append([0.6 + i * 1.6, ["grunt", "knight", "ghoul"][i], sc * 6.0, i % 2])
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	spawn_t = 0.0
 	banner.text = ("第 %d 波  首领来袭" % wave) if wave == 10 else ("第 %d 波" % wave)
@@ -1461,7 +1488,7 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 	if e["hp"] <= 0.0:
 		e["dead"] = true
 		e["die_t"] = 0.0
-		var pay: float = FOES[e["k"]]["pay"] * M["gold"]
+		var pay: float = FOES[e["k"]]["pay"] * M["gold"] * (k_pay if kitchen else 1.0)
 		gold += pay
 		if false:
 			texts.append({"p": e["pos"] + Vector2(0, -FOES[e["k"]]["h"] - 30), "s": "奶酪保住了!", "t": 0.0, "col": Color("b6ff8a"), "sz": 28})
@@ -1651,7 +1678,7 @@ func step(dt: float) -> void:
 		while queue.size() > 0 and queue[0][0] <= spawn_t:
 			var q: Array = queue.pop_front()
 			var f: Dictionary = FOES[q[1]]
-			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2], "max": f["hp"] * q[2], "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": paths[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-27.0, 27.0) if kitchen else randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
+			foes.append({"k": q[1], "d": 0.0, "hp": f["hp"] * q[2] * (k_hpx if kitchen else 1.0), "max": f["hp"] * q[2] * (k_hpx if kitchen else 1.0), "slow_t": 0.0, "slow_f": 0.0, "burn_t": 0.0, "hit": 0.0, "pi": q[3], "pos": paths[q[3]][0], "face": 1.0, "dead": false, "die_t": 0.0, "ph": randf() * 10.0, "lat": randf_range(-27.0, 27.0) if kitchen else randf_range(-25.0, 25.0), "spv": randf_range(0.9, 1.1), "nrm": Vector2.DOWN, "kb": 0.0, "born": 0.0})
 	var i: int = foes.size() - 1
 	while i >= 0:
 		var e: Dictionary = foes[i]
@@ -1927,6 +1954,12 @@ func step(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.5)
 	if state == "wave" and queue.is_empty() and foes.is_empty():
 		gold += 20 + wave * 4
+		if sim:
+			var mx: int = 0
+			for t9 in towers:
+				if t9["lvl"] >= 3:
+					mx += 1
+			print("SIM wave=%d lives=%d gold=%d towers=%d/%d maxed=%d" % [wave, lives, int(gold), towers.size(), spots.size(), mx])
 		if wave >= 10:
 			_show_end(true)
 		else:
@@ -1999,21 +2032,22 @@ func land(b: Dictionary) -> void:
 # ---------- demo driver (preview renders) ----------
 func _demo(dt: float) -> void:
 	demo_t += dt
+	build_t = build_t + dt if state == "build" else 0.0
 	if state == "perk":
 		perk_wait += dt
-		if perk_wait > 1.6:
+		if perk_wait > (0.05 if sim else 1.6):
 			pick_perk(0)
 		return
 	if state == "over":
 		return
-	if demo_t > (0.7 if kitchen else 0.25):
+	if demo_t > (0.05 if sim else (0.7 if kitchen else 0.25)):
 		demo_t = 0.0
 		var prio: Array = demo_prio
 		var acted: bool = false
 		for s in prio:
 			if tower_at(s) == null:
 				var k: String = ORDER[ai_i % ORDER.size()]
-				if kitchen and gold >= cost_of(k, 0) and sel != s:
+				if kitchen and not sim and gold >= cost_of(k, 0) and sel != s:
 					sel = s
 				elif build(s, k):
 					ai_i += 1
@@ -2022,10 +2056,10 @@ func _demo(dt: float) -> void:
 					sel = -1
 				acted = true
 				break
-		if towers.size() >= 5 and (not acted or not kitchen):
+		if towers.size() >= 5 and (not acted or not kitchen) and sim_strat != "fill":
 			for t in towers:
 				if t["lvl"] < 3 and gold >= cost_of(t["k"], t["lvl"]) + 60:
-					if kitchen and sel != t["spot"]:
+					if kitchen and not sim and sel != t["spot"]:
 						sel = t["spot"]
 					else:
 						upgrade(t)
@@ -2046,7 +2080,7 @@ func _demo(dt: float) -> void:
 				lead = e
 		if lead != null:
 			fire_cannon(pos_at(lead["pi"], lead["d"] + 60.0))
-	if state == "build" and (towers.size() >= mini(6 if kitchen else 10, spots.size()) or gold < 60):
+	if state == "build" and (towers.size() >= mini((99 if sim else 6) if kitchen else 10, spots.size()) or gold < 60 or (sim and build_t > 3.0)):
 		start_wave()
 
 
@@ -2106,7 +2140,7 @@ func _process(dt: float) -> void:
 		banner.modulate.a = 0.0
 	clamp_cam()
 	queue_redraw()
-	if demo:
+	if demo and not sim:
 		var mark: int = [80, 520, 900].find(frame)
 		if mark >= 0:
 			_save("shot_%d.png" % (mark + 1))
