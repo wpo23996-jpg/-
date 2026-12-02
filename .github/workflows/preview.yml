@@ -19,14 +19,23 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 ffmpeg fonts-noto-cjk unzip libxcursor1 libxinerama1 libxrandr2 libxi6 libfontconfig1 libpulse0 libasound2t64
           pip install --quiet --break-system-packages pillow || true
-      - name: Fetch and prepare art
+      - name: Cache downloaded art and sounds
+        id: dl
+        uses: actions/cache@v4
+        with:
+          path: assets/dl
+          key: dl-v1
+      - name: Fetch art and sounds
+        if: steps.dl.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 tools/fetch_td_assets.py || true
+          python3 tools/fetch_sfx.py || true
+      - name: Prepare art
+        run: |
           rm -rf preview/sheets preview/assets_listing.json
           python3 tools/prepare_assets.py || true
-          python3 tools/fetch_sfx.py || true
       - name: Download Godot 4.3
         run: |
           curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
