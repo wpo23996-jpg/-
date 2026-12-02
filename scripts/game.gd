@@ -267,6 +267,16 @@ const K_SHOP: Array = [
 static var save: Dictionary = {"best": {}, "own": []}
 static var save_loaded: bool = false
 var orders_ok: int = 0
+# weekly challenge: everyone plays the same ten waves; three recorded rivals play alongside in small windows
+static var challenge: bool = false
+var rec_name: String = ""
+var rec: Array = []
+var rec_t: float = 0.0
+var run_t: float = 0.0
+var kills: int = 0
+var ghosts: Array = []
+const K_TKEYS: Array = ["fire", "cat", "rock", "chain", "spike"]
+const K_TIERS: Array = [["名厨", Color("ffd23a")], ["主厨", Color("d8402f")], ["帮厨", Color("5fb4e8")], ["学徒", Color("b9b4ae")]]
 # head chefs: pick one before a level; each brings one skill on its own button
 const K_CHEFS: Array = [
 	["cat", "主厨 雷恩", "全员开工", "全场厨具 6 秒内出手快一倍", 35.0, 0],
@@ -354,6 +364,11 @@ func _ready() -> void:
 				sim_strat = a.substr(6)
 		elif a.begins_with("--level="):
 			level = a.substr(8).to_int()
+		elif a == "--challenge":
+			challenge = true
+		elif a.begins_with("--rec="):
+			rec_name = a.substr(6)
+			challenge = true
 		elif a == "--start3":
 			start3 = true
 		elif a.begins_with("--l2="):
@@ -386,7 +401,7 @@ func _ready() -> void:
 		TOWERS["cat"] = {"name": "", "note": "", "cost": 70, "dmg": 9.0, "rate": 0.95, "range": 170.0, "imgs": [15, 16, 17], "proj": 49}
 		ORDER = ["fire", "cat", "rock", "chain", "spike"]
 		save_load()
-		all_open = (demo or sim) and not start3
+		all_open = ((demo or sim) and not start3) or challenge
 		if not all_open:
 			ORDER = ["fire", "cat", "rock"]
 			for it in K_SHOP:
@@ -461,7 +476,7 @@ func _ready() -> void:
 		state = "build"
 		if sim:
 			speed = 6
-		else:
+		elif not challenge:
 			wave = 3
 			gold = 520.0 if kitchen else 900.0
 		_refresh()
@@ -709,6 +724,12 @@ func _reset() -> void:
 	fx.clear()
 	texts.clear()
 	queue.clear()
+	kills = 0
+	run_t = 0.0
+	rec_t = 0.0
+	rec.clear()
+	if challenge:
+		ghosts_load()
 	hero_goal = null
 	kh_sel = false
 	hero_hp = K_HERO_HP
@@ -1242,6 +1263,95 @@ func _card(c: Control, r: Rect2, id: String, lvl: int, cd: float, lit: bool, sc:
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func score_now() -> int:
+	return kills * 5 + (wave - 1) * 200 + maxi(0, lives) * 40
+
+
+func snap() -> Dictionary:
+	# one moment of a run, small enough to store a whole run: time, score, cheese, wave, gadgets, rats, hero
+	var tw: Array = []
+	for t in towers:
+		tw.append_array([t["spot"], K_TKEYS.find(t["k"]), t["lvl"]])
+	var fo: Array = []
+	for e in foes:
+		if not e["dead"] and fo.size() < 120:
+			fo.append_array([int(e["pos"].x), int(e["pos"].y)])
+	return {"t": snappedf(run_t, 0.1), "s": score_now(), "l": lives, "w": wave, "tw": tw, "f": fo, "h": [int(chef_pos.x), int(chef_pos.y), 0 if hero_down > 0.0 else 1]}
+
+
+func ghosts_load() -> void:
+	ghosts.clear()
+	var names: Array = [["锅铲侠", 0, "granny"], ["Mia_Cooks", 1, "kid"], ["老周", 2, "cat"]]
+	for i in 3:
+		var p: String = "res://assets/ghosts/L%d_g%d.json" % [level, i + 1]
+		if not FileAccess.file_exists(p):
+			continue
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(p))
+		if d is Array and d.size() > 2:
+			ghosts.append({"name": names[i][0], "tier": names[i][1], "chef": names[i][2], "run": d, "i": 0})
+
+
+func ghost_at(g: Dictionary) -> Dictionary:
+	var r: Array = g["run"]
+	while g["i"] < r.size() - 1 and r[g["i"] + 1]["t"] <= run_t:
+		g["i"] += 1
+	return r[g["i"]]
+
+
+func _ghost_draw(c: Control) -> void:
+	# three small live windows down the right edge and a running order of who is ahead
+	var rows: Array = [[score_now(), "你", -1]]
+	for gi in ghosts.size():
+		rows.append([int(ghost_at(ghosts[gi])["s"]), ghosts[gi]["name"], gi])
+	rows.sort_custom(func(a, b): return a[0] > b[0])
+	var gw: float = 178.0
+	var gh: float = 100.0
+	for gi in ghosts.size():
+		var g: Dictionary = ghosts[gi]
+		var sn: Dictionary = ghost_at(g)
+		var x: float = 1280.0 - gw - 10.0
+		var y: float = 62.0 + gi * (gh + 34.0)
+		var done: bool = g["i"] >= g["run"].size() - 1
+		c.draw_rect(Rect2(x - 4, y - 26, gw + 8, gh + 30), Color("2b1a0e"))
+		c.draw_rect(Rect2(x - 2, y - 24, gw + 4, 22), K_TIERS[g["tier"]][1].darkened(0.35))
+		var fc = kimg("chefi_" + g["chef"])
+		if fc != null:
+			c.draw_texture_rect(fc, Rect2(x, y - 24, 22, 22), false)
+		c.draw_string(font, Vector2(x + 26, y - 7), g["name"], HORIZONTAL_ALIGNMENT_LEFT, 96, 14, Color("fff6dc"))
+		c.draw_string(font, Vector2(x + gw - 62, y - 7), str(int(sn["s"])), HORIZONTAL_ALIGNMENT_RIGHT, 60, 15, Color("ffe58a"))
+		if bg_tex != null:
+			c.draw_texture_rect(bg_tex, Rect2(x, y, gw, gh), false, Color(0.8, 0.8, 0.8))
+		var kx: float = gw / MW
+		var ky: float = gh / MH
+		var tw: Array = sn["tw"]
+		for k in range(0, tw.size() - 2, 3):
+			var sp: Vector2 = spots[int(tw[k])]
+			var ti = kimg("tf_rock_w0") if K_TKEYS[int(tw[k + 1])] == "rock" else kimg(K_TOWERS[K_TKEYS[int(tw[k + 1])]][2])
+			if ti != null:
+				var th: float = 20.0 + 3.0 * int(tw[k + 2])
+				var tw2: float = th * ti.get_width() / float(ti.get_height())
+				c.draw_texture_rect(ti, Rect2(x + sp.x * kx - tw2 * 0.5, y + sp.y * ky - th + 3.0, tw2, th), false)
+		var fo: Array = sn["f"]
+		for k2 in range(0, fo.size() - 1, 2):
+			c.draw_circle(Vector2(x + fo[k2] * kx, y + fo[k2 + 1] * ky), 2.4, Color("2b1a0e"))
+			c.draw_circle(Vector2(x + fo[k2] * kx, y + fo[k2 + 1] * ky), 1.6, Color("d8402f"))
+		if sn["h"][2] == 1:
+			c.draw_circle(Vector2(x + sn["h"][0] * kx, y + sn["h"][1] * ky), 3.6, Color("2b1a0e"))
+			c.draw_circle(Vector2(x + sn["h"][0] * kx, y + sn["h"][1] * ky), 2.6, Color("7dff7d"))
+		c.draw_rect(Rect2(x, y + gh - 16, gw, 16), Color(0, 0, 0, 0.55))
+		c.draw_string(font, Vector2(x + 4, y + gh - 3), "奶酪 %d   第 %d 波%s" % [int(sn["l"]), int(sn["w"]), "  已打完" if done else ""], HORIZONTAL_ALIGNMENT_LEFT, gw - 8, 12, Color("fff6dc"))
+	# live order
+	var ox: float = 318.0
+	c.draw_rect(Rect2(ox - 6, 6, 4 * 148 + 12, 34), Color(0.17, 0.1, 0.05, 0.85))
+	for ri in rows.size():
+		var me: bool = rows[ri][2] < 0
+		var rx: float = ox + ri * 148.0
+		if me:
+			c.draw_rect(Rect2(rx - 2, 9, 144, 28), Color("ffd23a"))
+		c.draw_string(font, Vector2(rx + 4, 30), "%d. %s" % [ri + 1, rows[ri][1]], HORIZONTAL_ALIGNMENT_LEFT, 92, 15, Color("2b1a0e") if me else Color("fff6dc"))
+		c.draw_string(font, Vector2(rx + 84, 30), str(rows[ri][0]), HORIZONTAL_ALIGNMENT_RIGHT, 56, 15, Color("2b1a0e") if me else Color("ffe58a"))
+
+
 func chef_id() -> String:
 	var c: String = str(save.get("chef", "cat"))
 	if demo:
@@ -1442,6 +1552,12 @@ func _show_intro() -> void:
 	b.pressed.connect(func(): modal.visible = false)
 	modal_box.add_child(b)
 	if kitchen:
+		var cbn := mk_button("退出挑战赛" if challenge else "每周挑战赛  同场 3 位对手", "dark")
+		cbn.custom_minimum_size = Vector2(0, 60)
+		cbn.pressed.connect(func():
+			challenge = not challenge
+			get_tree().reload_current_scene())
+		modal_box.add_child(cbn)
 		var sb := mk_button("储藏室  ★ %d" % stars_free(), "dark")
 		sb.custom_minimum_size = Vector2(0, 60)
 		sb.pressed.connect(_show_shop)
@@ -1498,6 +1614,13 @@ func pick_perk(i: int) -> void:
 
 func _show_end(win: bool) -> void:
 	state = "over"
+	if rec_name != "":
+		rec.append(snap())
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ghosts"))
+		var gf := FileAccess.open("res://assets/ghosts/%s.json" % rec_name, FileAccess.WRITE)
+		if gf != null:
+			gf.store_string(JSON.stringify(rec))
+		print("SIM REC %s snaps=%d score=%d" % [rec_name, rec.size(), score_now()])
 	if sim:
 		print("SIM END L" + str(level) + (" start3" if start3 else "") + " l2=" + str(k_l2) + " %s strat=%s pay=%.2f hpx=%.2f upx=%.2f wave=%d lives=%d" % ["WIN" if win else "LOSE", sim_strat, k_pay, k_hpx, k_upx, wave, lives])
 		get_tree().quit()
@@ -1840,6 +1963,8 @@ func _ticket(c: Control, at: Vector2, rot: float, sc: float, o: Dictionary, pick
 func _order_draw() -> void:
 	var c: Control = order_ui
 	var now: float = Time.get_ticks_msec() / 1000.0
+	if challenge and (state == "wave" or state == "build") and ghosts.size() > 0:
+		_ghost_draw(c)
 	if state == "wave" or state == "build":
 		for i in hand.size():
 			_card(c, card_rect(i), hand[i], card_lvl(hand[i]), hand_cd[i], armed == i, 1.08 if armed == i else 1.0)
@@ -2354,6 +2479,7 @@ func hurt(e: Dictionary, dmg: float, show: bool = false, kb: float = 0.0) -> voi
 			decals.append({"p": e["pos"] + Vector2(randf_range(-6, 6), 4), "r": randf_range(11.0, 17.0), "t": 0.0, "life": 9.0, "blood": true, "seed": randf() * TAU})
 		var pay: float = FOES[e["k"]]["pay"] * M["gold"] * (k_pay / (1.0 if e["k"] == "boss" else K_HORDE) if kitchen else 1.0)
 		if kitchen:
+			kills += 1
 			order_kill(e)
 		gold += pay
 		if false:
@@ -2514,6 +2640,12 @@ func kcats(dt: float) -> void:
 
 func klife(dt: float) -> void:
 	kcats(dt)
+	if challenge and state == "wave":
+		run_t += dt
+		rec_t -= dt
+		if rec_name != "" and rec_t <= 0.0:
+			rec_t = 0.5
+			rec.append(snap())
 	chef_cd = maxf(0.0, chef_cd - dt)
 	shout_t = maxf(0.0, shout_t - dt)
 	garlic_t = maxf(0.0, garlic_t - dt)
@@ -3325,7 +3457,7 @@ func _process(dt: float) -> void:
 			sel = towers[0]["spot"]
 			_refresh()
 		if kitchen and frame % 150 == 0:
-			print("DEMO f=%d st=%s foes=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d" % [frame, state, foes.size(), hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok])
+			print("DEMO f=%d ghosts=%d run_t=%.1f score=%d st=%s foes=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d" % [frame, ghosts.size(), run_t, score_now(), state, foes.size(), hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok])
 		if kitchen and frame == 1200:
 			_save("shot_ui_tower.png")
 		if state == "perk" and not perk_shot and perk_wait > 0.8:

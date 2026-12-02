@@ -3,8 +3,16 @@
 set -x
 GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview
+# three rivals for the weekly challenge: the auto-player's own runs, recorded
+mkdir -p assets/ghosts
+( timeout 400 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 60000 -- --sim=all --rec=L1_g1 --pay=0.6 --hpx=1.4 --upx=1.25 2>&1 | grep -a "^SIM" > preview/rec1.txt ) &
+( timeout 400 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 60000 -- --sim=all --rec=L1_g2 --pay=0.6 --hpx=1.6 --upx=1.25 2>&1 | grep -a "^SIM" > preview/rec2.txt ) &
+( timeout 400 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 60000 -- --sim=fill --rec=L1_g3 --pay=0.6 --hpx=1.4 --upx=1.25 2>&1 | grep -a "^SIM" > preview/rec3.txt ) &
+wait
+cat preview/rec1.txt preview/rec2.txt preview/rec3.txt > preview/rec.txt; rm -f preview/rec1.txt preview/rec2.txt preview/rec3.txt
+ls -la assets/ghosts >> preview/rec.txt
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 1200 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw.avi --quit-after 1300 -- --demo --out=res://preview > preview/log_render.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw.avi --quit-after 1300 -- --demo --challenge --out=res://preview > preview/log_render.txt 2>&1
 echo "exit $?" >> preview/log_render.txt
 if [ -s preview/raw.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw.avi -c:v libx264 -preset slow -pix_fmt yuv420p -crf 19 -c:a aac -b:a 128k preview/preview.mp4
