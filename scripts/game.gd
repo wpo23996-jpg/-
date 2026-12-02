@@ -1264,7 +1264,7 @@ func _card(c: Control, r: Rect2, id: String, lvl: int, cd: float, lit: bool, sc:
 
 
 func score_now() -> int:
-	return kills * 5 + (wave - 1) * 200 + maxi(0, lives) * 40
+	return kills * 5 + maxi(0, wave - 1) * 200 + maxi(0, lives) * 40
 
 
 func snap() -> Dictionary:
@@ -3291,7 +3291,7 @@ func _demo(dt: float) -> void:
 				lead = e
 		if lead != null:
 			fire_cannon(pos_at(lead["pi"], lead["d"] + 60.0))
-	if state == "build" and (towers.size() >= mini((99 if sim else 6) if kitchen else 10, spots.size()) or gold < 60 or (sim and build_t > 3.0)):
+	if state == "build" and (towers.size() >= mini((99 if sim else 6) if kitchen else 10, spots.size()) or gold < 60 or (sim and build_t > 3.0) or (challenge and build_t > 7.0)):
 		start_wave()
 
 
