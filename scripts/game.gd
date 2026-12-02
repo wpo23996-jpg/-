@@ -256,6 +256,7 @@ var offer_pick: int = -1
 var offer_t: float = 0.0
 var offer_open: bool = true
 var order_ui: Control
+var menu: Control = null
 # permanent progress: stars earned per level buy gadgets and small head starts in the pantry
 const K_SHOP: Array = [
 	["chain", "高压锅", "范围减速。解锁后还能搭出麻辣蒸汽、高压胡椒", 2],
@@ -1078,6 +1079,11 @@ func _press_fx(b: Button, down: bool) -> void:
 
 
 func _clear_modal() -> void:
+	if menu != null:
+		menu.queue_free()
+		menu = null
+	modal_box.get_parent().visible = true
+	modal.color = Color(0.05, 0.03, 0.02, 0.62)
 	for c in modal_box.get_children():
 		modal_box.remove_child(c)
 		c.queue_free()
@@ -1541,7 +1547,139 @@ func _show_shop() -> void:
 	modal.visible = true
 
 
+func mk_flat(text: String, primary: bool, fs: int) -> Button:
+	# plain modern button: solid colour, round corners, no wood or parchment
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	var base: Color = Color("ff7a2f") if primary else Color("2a2629")
+	for st in [["normal", base], ["hover", base.lightened(0.08)], ["pressed", base.darkened(0.18)], ["disabled", base.darkened(0.4)]]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = st[1]
+		sb.set_corner_radius_all(12)
+		sb.set_border_width_all(0 if primary else 2)
+		sb.border_color = Color("4a4347")
+		sb.content_margin_left = 18
+		sb.content_margin_right = 18
+		b.add_theme_stylebox_override(st[0], sb)
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", fs)
+	for n2 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(n2, Color("1a1416") if primary else Color("f1ece6"))
+	return b
+
+
+func _show_menu() -> void:
+	# start screen: dark full-screen stage, three hero cards with full-body art, clean buttons on the right
+	_clear_modal()
+	modal_box.get_parent().visible = false
+	modal.color = Color(0.06, 0.05, 0.06, 0.93)
+	menu = Control.new()
+	menu.size = Vector2(VW, VH)
+	modal.add_child(menu)
+	var bar := ColorRect.new()
+	bar.color = Color("ff7a2f")
+	bar.position = Vector2(60, 44)
+	bar.size = Vector2(6, 58)
+	menu.add_child(bar)
+	var ttl := mk_label("后厨保卫战", 40, Color("f6f1ea"))
+	ttl.position = Vector2(80, 34)
+	menu.add_child(ttl)
+	var sub := mk_label("每周挑战赛 · 同场 3 位对手 · 计入排名" if challenge else "选一位主厨上场", 18, Color("ff9a55") if challenge else Color("a39a94"))
+	sub.position = Vector2(82, 84)
+	menu.add_child(sub)
+	for i in K_CHEFS.size():
+		var c: Array = K_CHEFS[i]
+		var open: bool = chef_open(c)
+		var cur: bool = c[0] == chef_id()
+		var card := Panel.new()
+		var cs := StyleBoxFlat.new()
+		cs.bg_color = Color("241f22") if cur else Color("1a1719")
+		cs.set_corner_radius_all(16)
+		cs.set_border_width_all(4 if cur else 2)
+		cs.border_color = Color("ff7a2f") if cur else Color("3a3438")
+		card.add_theme_stylebox_override("panel", cs)
+		card.position = Vector2(60 + i * 312, 132 - (10 if cur else 0))
+		card.size = Vector2(292, 520 + (10 if cur else 0))
+		card.clip_contents = true
+		menu.add_child(card)
+		var glow := ColorRect.new()
+		glow.color = Color(1.0, 0.48, 0.18, 0.16) if cur else Color(1, 1, 1, 0.03)
+		glow.position = Vector2(4, 4)
+		glow.size = Vector2(284, 330)
+		card.add_child(glow)
+		var art := TextureRect.new()
+		art.texture = kimg(K_HERO_ART[c[0]])
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.position = Vector2(16, 14)
+		art.size = Vector2(260, 330)
+		art.modulate = Color.WHITE if open else Color(0.25, 0.25, 0.28)
+		card.add_child(art)
+		var parts: PackedStringArray = c[1].split(" ")
+		var role := mk_label(parts[0], 15, Color("ff9a55"))
+		role.position = Vector2(20, 352)
+		card.add_child(role)
+		var nm := mk_label(parts[1] if parts.size() > 1 else c[1], 30, Color("f6f1ea"))
+		nm.position = Vector2(20, 370)
+		card.add_child(nm)
+		var sk := mk_label(("技能  " + c[2] + "\n" + c[3]) if open else ("储藏室解锁  ★ × %d" % c[5]), 15, Color("b8afa9"))
+		sk.position = Vector2(20, 416)
+		sk.size = Vector2(254, 96)
+		sk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(sk)
+		if cur:
+			var tag := mk_label("已选", 14, Color("1a1416"))
+			var tg := Panel.new()
+			var ts := StyleBoxFlat.new()
+			ts.bg_color = Color("ff7a2f")
+			ts.set_corner_radius_all(8)
+			tg.add_theme_stylebox_override("panel", ts)
+			tg.position = Vector2(222, 16)
+			tg.size = Vector2(54, 26)
+			card.add_child(tg)
+			tag.position = Vector2(12, 3)
+			tg.add_child(tag)
+		var hit := Button.new()
+		hit.flat = true
+		hit.focus_mode = Control.FOCUS_NONE
+		hit.size = card.size
+		hit.disabled = not open
+		hit.pressed.connect(func():
+			save["chef"] = c[0]
+			save_write()
+			_reset()
+			_show_menu())
+		card.add_child(hit)
+	var go := mk_flat("开 始", true, 30)
+	go.position = Vector2(1010, 132)
+	go.size = Vector2(210, 96)
+	go.pressed.connect(func(): modal.visible = false)
+	menu.add_child(go)
+	var cbn := mk_flat("回到闯关" if challenge else "每周挑战赛", false, 20)
+	cbn.position = Vector2(1010, 250)
+	cbn.size = Vector2(210, 64)
+	cbn.pressed.connect(func():
+		challenge = not challenge
+		get_tree().reload_current_scene())
+	menu.add_child(cbn)
+	var sb := mk_flat("储藏室   ★ %d" % stars_free(), false, 20)
+	sb.position = Vector2(1010, 330)
+	sb.size = Vector2(210, 64)
+	sb.pressed.connect(_show_shop)
+	menu.add_child(sb)
+	var tip := mk_label("第 %d 关" % level, 16, Color("7d756f"))
+	tip.position = Vector2(1012, 410)
+	menu.add_child(tip)
+	modal.visible = true
+	menu.modulate.a = 0.0
+	create_tween().tween_property(menu, "modulate:a", 1.0, 0.25)
+
+
 func _show_intro() -> void:
+	if kitchen:
+		_show_menu()
+		return
 	_clear_modal()
 	_modal_title("后厨保卫战" if kitchen else "守线", ("今天谁掌勺?" if kitchen else "点石台建塔，守住城门。\n每守住一波，三选一拿一个强化。"))
 	if kitchen:
