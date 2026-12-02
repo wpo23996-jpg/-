@@ -1569,7 +1569,115 @@ func mk_flat(text: String, primary: bool, fs: int) -> Button:
 	return b
 
 
+func _show_fridge() -> void:
+	# start screen drawn as an old fridge door: hero photos under magnets, sticky notes for buttons
+	_clear_modal()
+	modal_box.get_parent().visible = false
+	modal.color = Color(0, 0, 0, 1)
+	menu = Control.new()
+	menu.size = Vector2(VW, VH)
+	modal.add_child(menu)
+	var k: float = VW / 1672.0
+	var bg := TextureRect.new()
+	bg.texture = load("res://assets/kitchen/ui/fridge.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.size = Vector2(VW, VH)
+	menu.add_child(bg)
+	var ink: Color = Color("3a2413")
+	var put := func(text: String, c: Vector2, w: float, fs: int, col: Color, rot: float) -> Label:
+		var l := mk_label(text, fs, col)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size = Vector2(w * k, fs * 3.2)
+		l.position = c * k - l.size * 0.5
+		l.pivot_offset = l.size * 0.5
+		l.rotation = rot
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(l)
+		return l
+	var hit := func(r: Rect2, cb: Callable, enabled: bool) -> void:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		b.position = r.position * k
+		b.size = r.size * k
+		b.disabled = not enabled
+		b.pressed.connect(cb)
+		menu.add_child(b)
+	put.call("后厨保卫战", Vector2(455, 100), 560, 40, ink, -0.02)
+	put.call("每周挑战赛 · 同场 3 位对手" if challenge else ("第 %d 关" % level), Vector2(455, 168), 560, 17, Color("8a4a1c"), -0.02)
+	var pc: Array = [Vector2(365, 470), Vector2(735, 465), Vector2(1100, 480)]
+	var strip: Array = [Vector2(388, 690), Vector2(738, 688), Vector2(1082, 702)]
+	var rot: Array = [-0.06, 0.0, 0.07]
+	var rects: Array = [Rect2(185, 270, 365, 470), Rect2(552, 255, 368, 480), Rect2(925, 270, 355, 480)]
+	var cur_i: int = 0
+	for i in K_CHEFS.size():
+		var c: Array = K_CHEFS[i]
+		var open: bool = chef_open(c)
+		if c[0] == chef_id():
+			cur_i = i
+		put.call(c[1], strip[i], 300, 23, ink if open else Color(0.23, 0.14, 0.07, 0.45), rot[i])
+		if not open:
+			var lk: Label = put.call("★ × %d  储藏室解锁" % c[5], pc[i], 300, 22, Color("fff6dc"), rot[i])
+			lk.add_theme_color_override("font_outline_color", Color("2b1a0e"))
+			lk.add_theme_constant_override("outline_size", 8)
+		hit.call(rects[i], func():
+			save["chef"] = c[0]
+			save_write()
+			_reset()
+			_show_fridge(), open)
+	var cr: Array = K_CHEFS[cur_i]
+	put.call("%s 的本事: %s — %s" % [cr[1].split(" ")[-1], cr[2], cr[3].replace("\n", "，")], Vector2(830, 835), 780, 19, ink, -0.01)
+	put.call("开 始", Vector2(1450, 292), 320, 50, Color("3a1c08"), -0.05)
+	put.call("回到闯关" if challenge else "每周挑战赛", Vector2(1458, 545), 260, 24, ink, 0.02)
+	put.call("储藏室  ★ %d" % stars_free(), Vector2(1460, 712), 270, 24, ink, -0.02)
+	hit.call(Rect2(1270, 140, 370, 305), func(): modal.visible = false, true)
+	hit.call(Rect2(1315, 475, 285, 140), func():
+		challenge = not challenge
+		get_tree().reload_current_scene(), true)
+	hit.call(Rect2(1310, 635, 295, 150), _show_shop, true)
+	# the pick: a red marker scribble round the chosen photo, drawn in as if by hand
+	var mk := Control.new()
+	mk.size = Vector2(VW, VH)
+	mk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(mk)
+	var born: float = Time.get_ticks_msec() / 1000.0
+	var mc: Vector2 = pc[cur_i] * k
+	mk.draw.connect(func():
+		var u: float = clampf((Time.get_ticks_msec() / 1000.0 - born) / 0.35, 0.0, 1.0)
+		var red: Color = Color(0.84, 0.13, 0.1, 0.9)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7 + cur_i
+		for lp in 2:
+			var pts := PackedVector2Array()
+			var n: int = int(46 * u) + 2
+			var a0: float = -2.2 + lp * 0.5
+			for j in n:
+				var a: float = a0 + j * (TAU * 1.06) / 46.0
+				var rr: float = 1.0 + 0.03 * sin(a * 3.0 + lp) + rng.randf_range(-0.012, 0.012) + lp * 0.035
+				pts.append(mc + Vector2(cos(a) * 158.0 * rr, sin(a) * 178.0 * rr))
+			mk.draw_polyline(pts, red, 4.5, true)
+		if u >= 1.0:
+			var tip: Vector2 = mc + Vector2(96, -206)
+			mk.draw_line(tip + Vector2(74, -62), tip, red, 5.0, true)
+			mk.draw_line(tip, tip + Vector2(34, -4), red, 5.0, true)
+			mk.draw_line(tip, tip + Vector2(8, -34), red, 5.0, true)
+			mk.draw_line(mc + Vector2(-150, -200), mc + Vector2(-172, -228), red, 4.5, true)
+			mk.draw_line(mc + Vector2(-124, -212), mc + Vector2(-134, -244), red, 4.5, true)
+		else:
+			mk.queue_redraw())
+	modal.visible = true
+	menu.modulate.a = 0.0
+	create_tween().tween_property(menu, "modulate:a", 1.0, 0.25)
+
+
 func _show_menu() -> void:
+	if ResourceLoader.exists("res://assets/kitchen/ui/fridge.png"):
+		_show_fridge()
+		return
 	# start screen: dark full-screen stage, three hero cards with full-body art, clean buttons on the right
 	_clear_modal()
 	modal_box.get_parent().visible = false
