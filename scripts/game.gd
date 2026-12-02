@@ -1658,15 +1658,13 @@ func _show_fridge() -> void:
 			for j in n:
 				var a: float = a0 + j * (TAU * 1.06) / 46.0
 				var rr: float = 1.0 + 0.03 * sin(a * 3.0 + lp) + rng.randf_range(-0.012, 0.012) + lp * 0.035
-				pts.append(mc + Vector2(cos(a) * 158.0 * rr, sin(a) * 178.0 * rr))
+				pts.append(mc + Vector2(cos(a) * 132.0 * rr, -8.0 + sin(a) * 150.0 * rr))
 			mk.draw_polyline(pts, red, 4.5, true)
 		if u >= 1.0:
-			var tip: Vector2 = mc + Vector2(96, -206)
-			mk.draw_line(tip + Vector2(74, -62), tip, red, 5.0, true)
-			mk.draw_line(tip, tip + Vector2(34, -4), red, 5.0, true)
-			mk.draw_line(tip, tip + Vector2(8, -34), red, 5.0, true)
-			mk.draw_line(mc + Vector2(-150, -200), mc + Vector2(-172, -228), red, 4.5, true)
-			mk.draw_line(mc + Vector2(-124, -212), mc + Vector2(-134, -244), red, 4.5, true)
+			# a quick double underline beneath the name instead of an arrow, so nothing lands on the title
+			var un: Vector2 = strip[cur_i] * k + Vector2(0, 19)
+			mk.draw_line(un + Vector2(-78, 2), un + Vector2(80, -3), red, 4.0, true)
+			mk.draw_line(un + Vector2(-66, 9), un + Vector2(70, 5), red, 3.0, true)
 		else:
 			mk.queue_redraw())
 	modal.visible = true
