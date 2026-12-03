@@ -13,7 +13,7 @@ def mquat(M):
     elif M[1,1]>M[2,2]: s=np.sqrt(1+M[1,1]-M[0,0]-M[2,2])*2; q=[(M[0,1]+M[1,0])/s,0.25*s,(M[1,2]+M[2,1])/s,(M[0,2]-M[2,0])/s]
     else: s=np.sqrt(1+M[2,2]-M[0,0]-M[1,1])*2; q=[(M[0,2]+M[2,0])/s,(M[1,2]+M[2,1])/s,0.25*s,(M[1,0]-M[0,1])/s]
     q=np.array(q); return q/np.linalg.norm(q)
-def load_cycle(path, yaw_fix=0.0, fps=30):
+def parse(path):
     tok=open(path).read().split(); i=0; names=[]; parent=[]; offs=[]; chans=[]; stack=[]
     while tok[i]!='MOTION':
         t=tok[i]
@@ -36,6 +36,10 @@ def load_cycle(path, yaw_fix=0.0, fps=30):
         if parent[k]<0: SR[:,k]=L; SP[:,k]=T
         else: SR[:,k]=SR[:,parent[k]]@L; SP[:,k]=SP[:,parent[k]]+np.einsum('fij,fj->fi',SR[:,parent[k]],T)
     sid={n:k for k,n in enumerate(names)}
+    return SR,SP,sid,ft,nf
+
+def load_cycle(path, yaw_fix=0.0, fps=30):
+    SR,SP,sid,ft,nf=parse(path)
     hip=SP[:,sid['Hips']]; lf=SP[:,sid['LeftFoot']]; rf=SP[:,sid['RightFoot']]
     w_=min(60,nf//10); vel=np.zeros_like(hip); vel[w_:-w_]=hip[2*w_:]-hip[:-2*w_]; vel[:,1]=0; sp=np.linalg.norm(vel,axis=1); vn=vel/np.maximum(sp[:,None],1e-6)
     rel=np.einsum('fi,fi->f',lf-rf,vn); a0,a1=w_+3,nf-w_-3
@@ -60,3 +64,14 @@ def looped(a,isq,nb):
         w=(k+1)/(nb+1); idx=K-nb+k; out[idx]=a[idx]+err*w*w
     if isq: out/=np.linalg.norm(out,axis=1,keepdims=True)
     return out
+
+def load_clip(path, f0, f1, fps=30):
+    """a one-shot action between two frames, turned to face +Z at its start, hips kept over the start point horizontally"""
+    SR,SP,sid,ft,nf=parse(path); R0=SR[0]; k=sid['Hips']
+    fw=SR[f0,k]@R0[k].T@np.array([0,0,1.0]); Yc=rot('Y',-np.arctan2(fw[0],fw[2]))
+    step=max(1,int(round((1/ft)/fps))); fr=np.arange(f0,f1,step); K=len(fr)
+    def delta(name): j=sid[name]; return np.stack([Yc@SR[f,j]@R0[j].T for f in fr])
+    def restdir(a,b): return SP[0,sid[b]]-SP[0,sid[a]]
+    hip=SP[:,k]; h=np.stack([Yc@(hip[f]-hip[f0]) for f in fr]); stand=float(np.median(hip[:,1][hip[:,1]>0.8*hip[:,1].max()]))
+    h[:,1]=hip[fr,1]-stand
+    return dict(K=K,dur=(f1-f0)*ft,delta=delta,restdir=restdir,hipmove=h,hiph=stand,stride=0.0)

@@ -20,7 +20,7 @@ sk=J['skins'][0]; IBM=acc(sk['inverseBindMatrices']).reshape(-1,4,4).transpose(0
 mat=J['materials'][0]; ti=J['textures'][mat['pbrMetallicRoughness']['baseColorTexture']['index']]['source']; v=J['bufferViews'][J['images'][ti]['bufferView']]
 tex=np.asarray(Image.open(io.BytesIO(BIN[v['byteOffset']:v['byteOffset']+v['byteLength']])).convert('RGB')); th,tw=tex.shape[:2]
 C=tex[np.clip((UV[:,1]%1*th).astype(int),0,th-1),np.clip((UV[:,0]%1*tw).astype(int),0,tw-1)]
-an=J['animations'][0] if J.get('animations') else None; ch={}
+an=J['animations'][int(sys.argv[4]) if len(sys.argv)>4 else 0] if J.get('animations') else None; ch={}
 if an:
     for c in an['channels']: sm=an['samplers'][c['sampler']]; ch[(c['target']['node'],c['target']['path'])]=acc(sm['output'])
     K=len(acc(an['samplers'][0]['input']))
@@ -38,7 +38,7 @@ def pose(k):
     return out
 def ry(a): return np.array([[np.cos(a),0,np.sin(a)],[0,1,0],[-np.sin(a),0,np.cos(a)]])
 def rx(a): return np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]])
-S=420; ks=[None]+[int(K*f) for f in (0,0.125,0.25,0.375,0.5,0.625,0.75)] if an else [None]
+S=420; ks=[None]+[min(K-1,int(K*f)) for f in (0,0.15,0.3,0.45,0.6,0.8,0.99)] if an else [None]
 sh=Image.new('RGB',(S*len(ks),S*2),(150,95,55))
 for fi,k in enumerate(ks):
     V=pose(k); a,b_,c=V[IDX[:,0]],V[IDX[:,1]],V[IDX[:,2]]
@@ -47,7 +47,7 @@ for fi,k in enumerate(ks):
     ca,cb,cc=C[IDX[:,0]].astype(float),C[IDX[:,1]].astype(float),C[IDX[:,2]].astype(float)
     cols=np.concatenate([C]+[(ca*r[i][:,0:1]+cb*r[i][:,1:2]+cc*r[i][:,2:3]) for i in range(6)]).astype(np.uint8)
     for vi,(yaw,pit) in enumerate(((-0.6,0.45),(-np.pi/2,0.3))):
-        Q=(pts-[0.115,0.8,0])@(rx(pit)@ry(yaw)).T; x=((Q[:,0]*0.5+0.5)*S).astype(int); y=((-Q[:,1]*0.5+0.5)*S).astype(int); o=np.argsort(Q[:,2])
+        Q=(pts-[float(sys.argv[3]) if len(sys.argv)>3 else 0.115,0.8,0])@(rx(pit)@ry(yaw)).T; x=((Q[:,0]*0.5+0.5)*S).astype(int); y=((-Q[:,1]*0.5+0.5)*S).astype(int); o=np.argsort(Q[:,2])
         img=np.full((S,S,3),(150,95,55),np.uint8)
         for dx in (0,1,2):
             for dy in (0,1,2): img[np.clip(y+dy,0,S-1)[o],np.clip(x+dx,0,S-1)[o]]=cols[o]

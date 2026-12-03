@@ -43,30 +43,36 @@ if (fn*(P[T[:,0]]-P.mean(0))).sum()<0: T=T[:,[0,2,1]]; Nn=-Nn; print('flipped wi
 # ---------- motion
 mc=mocap.load_cycle(bvh,0.0); fw=np.mean(mc['delta']('Hips')@np.array([0,0,1.0]),0); auto=float(np.degrees(np.arctan2(fw[0],fw[2])))
 mc=mocap.load_cycle(bvh,auto+cfg.get('yaw_extra',0.0)); fw=np.mean(mc['delta']('Hips')@np.array([0,0,1.0]),0); print('heading fix deg',round(auto,1),'forward now',fw.round(2)); K=mc['K']; dur=mc['dur']
-MAP=cfg['map']   # bone -> [src joint, src child or null, target child joint or null]
-D={}
-for b,(sj,sc,tc) in MAP.items():
-    dl=mc['delta'](sj)
-    if sc: dl=dl@mocap.align(pos[tc]-pos[b],mc['restdir'](sj,sc))
-    D[b]=dl
-gain=cfg.get('gain',{})
+MAP=cfg['map']; chain=[k for k in names if k.startswith('tail')]
 def dep(k):
     d_=0
     while par[k]: k=par[k]; d_+=1
     return d_
-AW={}; LQ={}; ph=np.arange(K)/K*2*np.pi; chain=[k for k in names if k.startswith('tail')]
-for k in sorted(names,key=dep):
-    pw=AW[par[k]] if par[k] else np.tile(np.eye(3),(K,1,1))
-    if k in D: AW[k]=D[k]; L=np.einsum('kji,kjl->kil',pw,D[k]); LQ[k]=np.stack([mocap.mquat(L[i]) for i in range(K)])
-    elif k in chain:
-        n_=chain.index(k); L=np.stack([mocap.rot('Y',0.14*np.sin(ph[i]-0.7*n_))@mocap.rot('X',0.05*np.sin(2*ph[i]-0.5*n_)) for i in range(K)]); AW[k]=pw@L; LQ[k]=np.stack([mocap.mquat(L[i]) for i in range(K)])
-    else: AW[k]=pw
-for a in LQ.values():
-    for i in range(1,K):
-        if a[i]@a[i-1]<0: a[i]*=-1
-scale=pos['hips'][1]/mc['hiph']; hipT=pos['hips']+mc['hipmove']*scale; nb=max(2,K//8)
-LQ={k:mocap.looped(a,True,nb) for k,a in LQ.items()}; hipT=mocap.looped(hipT,False,nb); times=np.arange(K+1)/K*dur
-print('cycle s',round(dur,3),'stride (model units)',round(mc['stride']*scale,3))
+def build(mc, loop):
+    K=mc['K']; dur=mc['dur']; D={}
+    for b,(sj,sc,tc) in MAP.items():
+        dl=mc['delta'](sj)
+        if sc: dl=dl@mocap.align(pos[tc]-pos[b],mc['restdir'](sj,sc))
+        D[b]=dl
+    AW={}; LQ={}; ph=np.arange(K)/K*2*np.pi
+    for k in sorted(names,key=dep):
+        pw=AW[par[k]] if par[k] else np.tile(np.eye(3),(K,1,1))
+        if k in D: AW[k]=D[k]; L=np.einsum('kji,kjl->kil',pw,D[k]); LQ[k]=np.stack([mocap.mquat(L[i]) for i in range(K)])
+        elif k in chain:
+            n_=chain.index(k); L=np.stack([mocap.rot('Y',0.14*np.sin(ph[i]-0.7*n_))@mocap.rot('X',0.05*np.sin(2*ph[i]-0.5*n_)) for i in range(K)]); AW[k]=pw@L; LQ[k]=np.stack([mocap.mquat(L[i]) for i in range(K)])
+        else: AW[k]=pw
+    for a in LQ.values():
+        for i in range(1,K):
+            if a[i]@a[i-1]<0: a[i]*=-1
+    scale=pos['hips'][1]/mc['hiph']; hipT=pos['hips']+mc['hipmove']*scale; hipT[:,1]=np.maximum(hipT[:,1],cfg.get('floor',0.12))
+    if loop:
+        nb=max(2,K//8); LQ={k:mocap.looped(a,True,nb) for k,a in LQ.items()}; hipT=mocap.looped(hipT,False,nb); times=np.arange(K+1)/K*dur
+    else: times=np.arange(K)/max(K-1,1)*dur
+    return LQ,hipT,times,mc['stride']*scale
+ANIMS=[('walk',)+build(mc,True)]
+print('cycle s',round(dur,3),'stride (model units)',round(ANIMS[0][4],3))
+for c in cfg.get('clips',[]):
+    ANIMS.append((c['name'],)+build(mocap.load_clip(c['bvh'],c['f0'],c['f1']),False)); print('clip',c['name'],round(float(ANIMS[-1][3][-1]),2),'s')
 # ---------- glb
 blobs=[];views=[];acc=[]
 def add(arr,ct,ty,target=None,mm=False):
@@ -79,22 +85,25 @@ aP=add(P.astype('<f4'),5126,"VEC3",34962,True); aN=add(Nn.astype('<f4'),5126,"VE
 aJ=add(top.astype('<u2'),5123,"VEC4",34962); aW=add(w4.astype('<f4'),5126,"VEC4",34962); aI=add(T.astype('<u4').reshape(-1),5125,"SCALAR",34963)
 ibm=np.tile(np.eye(4,dtype='<f4'),(len(names),1,1))
 for k in names: ibm[idx[k],3,:3]=-pos[k]
-aM=add(ibm.reshape(-1,16),5126,"MAT4"); aT=add(times.astype('<f4'),5126,"SCALAR",None,True)
+aM=add(ibm.reshape(-1,16),5126,"MAT4")
 def local(k): return pos[k]-(pos[par[k]] if par[k] else 0)
 nodes=[{"name":"body","mesh":0,"skin":0}]
 for k in names:
     nd={"name":k,"translation":local(k).tolist()}; ch=[idx[c]+1 for c in names if par[c]==k]
     if ch: nd["children"]=ch
     nodes.append(nd)
-samp=[];chan=[]
-for k,q in LQ.items(): samp.append({"input":aT,"output":add(q.astype('<f4'),5126,"VEC4"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":idx[k]+1,"path":"rotation"}})
-samp.append({"input":aT,"output":add(hipT.astype('<f4'),5126,"VEC3"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":idx['hips']+1,"path":"translation"}})
+GA=[]
+for nm,LQ,hipT,times,_ in ANIMS:
+    aT=add(times.astype('<f4'),5126,"SCALAR",None,True); samp=[];chan=[]
+    for k,q in LQ.items(): samp.append({"input":aT,"output":add(q.astype('<f4'),5126,"VEC4"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":idx[k]+1,"path":"rotation"}})
+    samp.append({"input":aT,"output":add(hipT.astype('<f4'),5126,"VEC3"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":idx['hips']+1,"path":"translation"}})
+    GA.append({"name":nm,"samplers":samp,"channels":chan})
 img=tex.copy(); img.thumbnail((1024,1024),Image.LANCZOS); bio=io.BytesIO(); img.save(bio,'JPEG',quality=88); ib=bio.getvalue(); off=sum(len(x) for x in blobs); blobs.append(ib+b'\0'*((4-len(ib)%4)%4)); views.append({"buffer":0,"byteOffset":off,"byteLength":len(ib)})
 G={"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,idx['hips']+1]}],"nodes":nodes,
  "meshes":[{"primitives":[{"attributes":{"POSITION":aP,"NORMAL":aN,"TEXCOORD_0":aU,"JOINTS_0":aJ,"WEIGHTS_0":aW},"indices":aI,"material":0}]}],
  "materials":[{"name":"skin","pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0.0,"roughnessFactor":0.9}}],
  "textures":[{"source":0,"sampler":0}],"samplers":[{"magFilter":9729,"minFilter":9987}],"images":[{"bufferView":len(views)-1,"mimeType":"image/jpeg"}],
  "skins":[{"joints":[idx[k]+1 for k in names],"inverseBindMatrices":aM,"skeleton":idx['hips']+1}],
- "animations":[{"name":"walk","samplers":samp,"channels":chan}],"accessors":acc,"bufferViews":views,"buffers":[{"byteLength":sum(len(b) for b in blobs)}]}
+ "animations":GA,"accessors":acc,"bufferViews":views,"buffers":[{"byteLength":sum(len(b) for b in blobs)}]}
 js=json.dumps(G).encode(); js+=b' '*((4-len(js)%4)%4); bn=b''.join(blobs)
 open(out,'wb').write(b'glTF'+struct.pack('<II',2,28+len(js)+len(bn))+struct.pack('<I4s',len(js),b'JSON')+js+struct.pack('<I4s',len(bn),b'BIN\0')+bn); print('wrote',out,28+len(js)+len(bn))

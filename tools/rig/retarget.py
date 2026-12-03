@@ -129,6 +129,25 @@ def looped(a,isq):
     if isq: out/=np.linalg.norm(out,axis=1,keepdims=True)
     return out
 LQ={k:looped(v,True) for k,v in LQ.items()}; hipT=looped(hipT,False)
+EXTRA=[]
+sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__))); import mocap as _mc
+for cname,cpath,c0,c1 in (('attack','/tmp/mocap/cmu/data/002/02_05.bvh',294,399),('die','/tmp/mocap/cmu/data/090/90_16.bvh',290,520)):
+    m_=_mc.load_clip(cpath,c0,c1); K2=m_['K']; D2={}
+    for tb,(sj,sc,tc) in M.items():
+        d=m_['delta'](sj)
+        if sc is not None: d=d@align(WP[B(tc)]-WP[B(tb)],m_['restdir'](sj,sc))
+        D2[B(tb)]=d
+    LQ2={}; AW2={}
+    for i_ in order:
+        pw=AW2[par[i_]] if i_ in par else np.tile(np.eye(3),(K2,1,1))
+        if i_ in D2: Wt=D2[i_]@WR[i_]; L=np.einsum('kji,kjl->kil',pw,Wt); AW2[i_]=Wt; LQ2[i_]=np.stack([mquat(L[k]) for k in range(K2)])
+        else: AW2[i_]=pw@locR(i_)
+    for arr in LQ2.values():
+        for k in range(1,K2):
+            if arr[k]@arr[k-1]<0: arr[k]*=-1
+    sc2=WP[B(0)][1]/m_['hiph']; hw=WP[B(0)]+m_['hipmove']*sc2; hw[:,1]=np.maximum(hw[:,1],0.14)
+    hT2=locT(B(0))+np.einsum('ij,kj->ki',WR[par[B(0)]].T,hw-WP[B(0)])
+    EXTRA.append((cname,LQ2,hT2,np.arange(K2)/max(K2-1,1)*m_['dur'])); print('clip',cname,round(m_['dur'],2))
 # ---------- rebuild glb: smaller textures + animation
 views=[bytearray(BIN[v.get('byteOffset',0):v.get('byteOffset',0)+v['byteLength']]) for v in J['bufferViews']]
 # ---------- reshape: pointed rat muzzle, slimmer tail (positions only; skinning untouched)
@@ -160,6 +179,11 @@ at=addacc(times,"SCALAR",True); samp=[]; chan=[]
 for i_,q in LQ.items(): samp.append({"input":at,"output":addacc(q,"VEC4"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":i_,"path":"rotation"}})
 samp.append({"input":at,"output":addacc(hipT,"VEC3"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":B(0),"path":"translation"}})
 J['animations']=[{"name":"walk","samplers":samp,"channels":chan}]
+for cname,LQ2,hT2,tm2 in EXTRA:
+    at2=addacc(tm2,"SCALAR",True); samp=[]; chan=[]
+    for i_,q in LQ2.items(): samp.append({"input":at2,"output":addacc(q,"VEC4"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":i_,"path":"rotation"}})
+    samp.append({"input":at2,"output":addacc(hT2,"VEC3"),"interpolation":"LINEAR"}); chan.append({"sampler":len(samp)-1,"target":{"node":B(0),"path":"translation"}})
+    J['animations'].append({"name":cname,"samplers":samp,"channels":chan})
 off=0; blob=bytearray()
 for v,data_ in zip(J['bufferViews'],views):
     v['byteOffset']=off; v['byteLength']=len(data_); blob+=data_; pad=(4-len(blob)%4)%4; blob+=b'\0'*pad; off=len(blob)
