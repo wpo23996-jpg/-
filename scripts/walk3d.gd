@@ -13,7 +13,7 @@ var frame: int = 0
 var spawn_i: int = 0
 var tgt: Vector3
 var csize: float = 10.8
-var lean: float = 30.0
+var lean: float = 26.0
 
 
 func _ready() -> void:
@@ -32,7 +32,7 @@ func _ready() -> void:
 	env.background_color = Color(0.1, 0.07, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
-	env.ambient_light_energy = 0.5
+	env.ambient_light_energy = 0.36
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -41,7 +41,7 @@ func _ready() -> void:
 	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
 	sun.light_color = Color(1.0, 0.97, 0.93)
-	sun.light_energy = 0.75
+	sun.light_energy = 1.0
 	sun.shadow_opacity = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

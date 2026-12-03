@@ -6,6 +6,7 @@ d=np.load(src+'/dec.npz'); P=d['P'].copy(); C=d['C']; T=d['T']; n=len(P)
 lo=P[P[:,1]<0.1,0]; cx=(lo.min()+lo.max())/2; P[:,0]-=cx; print('cx',cx)
 # pink parts as connected pieces: tail, ears, hands, feet
 R,G,B=C[:,0],C[:,1],C[:,2]; pink=(R>170)&(G<165)&(B<175)&(R-G>50)
+C=C.copy(); C[~pink]=255*(C[~pink]/255.0)**0.72
 e=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]); e=e[pink[e[:,0]]&pink[e[:,1]]]
 ncomp,lab=connected_components(coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),shape=(n,n)),directed=False)
 lab[~pink]=-1; ids,cnts=np.unique(lab[lab>=0],return_counts=True)
@@ -20,12 +21,16 @@ far=tp[np.argmax(np.linalg.norm(tp-root_t,axis=1))]; tmid=root_t+(far-root_t)*0.
 J={ 'hips':(None,[0,0.25,0.0]), 'spine':('hips',[0,0.38,0.0]), 'head':('spine',[0,0.58,0.0]),
  'armL':('spine',[-0.17,0.54,0.0]), 'armR':('spine',[0.17,0.54,0.0]),
  'legL':('hips',[-0.085,0.23,0.0]), 'legR':('hips',[0.085,0.23,0.0]),
- 'tail1':('hips',list(root_t)), 'tail2':('tail1',list(tmid)) }
+ 'tail1':('hips',list(root_t)), 'tail2':('tail1',list(tmid)),
+ 'shinL':('legL',[-0.09,0.115,-0.01]), 'shinR':('legR',[0.09,0.115,-0.01]),
+ 'foreL':('armL',list((np.array([-0.17,0.54,0.0])+hl)/2)), 'foreR':('armR',list((np.array([0.17,0.54,0.0])+hr)/2)) }
 names=list(J); idx={k:i for i,k in enumerate(names)}; pos={k:np.array(v[1],float) for k,v in J.items()}
 seg={'hips':(pos['hips']-[0,0.05,0],pos['spine'],0.17),'spine':(pos['spine'],pos['head']-[0,0.02,0],0.19),
  'head':(pos['head']+[0,0.06,0],np.array([0,0.85,0.0]),0.33),
- 'armL':(pos['armL'],hl,0.085),'armR':(pos['armR'],hr,0.085),
- 'legL':(pos['legL']-[0,0.03,0],np.array([-0.09,0.0,-0.03]),0.105),'legR':(pos['legR']-[0,0.03,0],np.array([0.09,0.0,-0.03]),0.105)}
+ 'armL':(pos['armL'],pos['foreL'],0.085),'armR':(pos['armR'],pos['foreR'],0.085),
+ 'foreL':(pos['foreL'],hl,0.085),'foreR':(pos['foreR'],hr,0.085),
+ 'legL':(pos['legL']-[0,0.03,0],pos['shinL'],0.105),'legR':(pos['legR']-[0,0.03,0],pos['shinR'],0.105),
+ 'shinL':(pos['shinL'],np.array([-0.09,0.0,-0.03]),0.105),'shinR':(pos['shinR'],np.array([0.09,0.0,-0.03]),0.105)}
 def dseg(p,a,b):
     ab=b-a; t=np.clip(((p-a)@ab)/(ab@ab),0,1); return np.linalg.norm(p-(a+t[:,None]*ab),axis=1)
 W=np.zeros((n,len(names)))
@@ -34,7 +39,7 @@ for k,(a,b,r) in seg.items(): W[:,idx[k]]=1.0/np.maximum(dseg(P,np.array(a,float
 tl=np.linalg.norm(P[tail]-root_t,axis=1); L=tl.max(); u=tl/L
 W[tail]=0; W[tail,idx['hips']]=np.clip(1-u/0.12,0,1); W[tail,idx['tail2']]=np.clip((u-0.3)/0.4,0,1); W[tail,idx['tail1']]=1-W[tail,idx['hips']]-W[tail,idx['tail2']]
 # hands follow their arm fully, ears the head
-for h,k in ((min(hands,key=lambda r:r[2][0]),'armL'),(max(hands,key=lambda r:r[2][0]),'armR')):
+for h,k in ((min(hands,key=lambda r:r[2][0]),'foreL'),(max(hands,key=lambda r:r[2][0]),'foreR')):
     m=lab==h[0]; W[m]=0; W[m,idx[k]]=1
 m=(P[:,1]>0.63)&~tail; W[m]=0; W[m,idx['head']]=1
 W[W<0.02*W.max(1,keepdims=True)]=0
@@ -53,12 +58,13 @@ def qm(a,b):
     x1,y1,z1,w1=a.T; x2,y2,z2,w2=b.T
     return np.stack([w1*x2+x1*w2+y1*z2-z1*y2, w1*y2-x1*z2+y1*w2+z1*x2, w1*z2+x1*y2-y1*x2+z1*w2, w1*w2-x1*x2-y1*y2-z1*z2],1)
 s=np.sin(ph); c=np.cos(ph)
-rot={'legL':qx(0.62*s),'legR':qx(-0.62*s),'armL':qm(qx(-0.5*s),qz(0.0*s)),'armR':qx(0.5*s),
- 'spine':qm(qy(0.14*s),qx(0.05+0*s)),'head':qm(qy(-0.10*s),qx(0.035*np.cos(2*ph))),'hips':qm(qz(0.05*s),qy(-0.08*s)),
- 'tail1':qy(0.28*np.sin(ph-0.7)),'tail2':qy(0.34*np.sin(ph-1.5))}
+cp=np.maximum(0,c); cn=np.maximum(0,-c)
+rot={'legL':qx(0.6*s+0.08),'legR':qx(-0.6*s+0.08),'shinL':qx(-1.05*cp-0.1),'shinR':qx(-1.05*cn-0.1),
+ 'armL':qx(-0.6*s),'armR':qx(0.6*s),'foreL':qx(0.55-0.3*s),'foreR':qx(0.55+0.3*s),
+ 'spine':qm(qy(0.24*s),qx(-0.13+0.03*np.cos(2*ph))),'head':qm(qy(-0.16*s),qx(0.07+0.05*np.cos(2*ph+0.6))),'hips':qm(qz(0.08*s),qy(-0.13*s)),
+ 'tail1':qy(0.14*np.sin(ph-0.7)),'tail2':qm(qy(0.2*np.sin(ph-1.5)),qx(0.08*np.cos(2*ph)))}
 def local(k): p=J[k][0]; return pos[k]-(pos[p] if p else 0)
-trs={'hips':local('hips')+np.stack([0*s,0.018*np.cos(2*ph)-0.01,0*s],1),
- 'legL':local('legL')+np.stack([0*s,0.035*np.maximum(0,c),0*s],1),'legR':local('legR')+np.stack([0*s,0.035*np.maximum(0,-c),0*s],1)}
+trs={'hips':local('hips')+np.stack([0.012*s,0.024*np.cos(2*ph+0.4)-0.014,0*s],1)}
 blobs=[]; views=[]; acc=[]
 def add(arr,ct,ty,target=None,mm=False):
     b=arr.tobytes(); off=sum(len(x) for x in blobs); blobs.append(b+b'\0'*((4-len(b)%4)%4))
