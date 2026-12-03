@@ -81,11 +81,11 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * (0.12 + rim * 0.7);
+	EMISSION = c * (0.16 + rim * 0.35);
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT);
-	float band = smoothstep(-0.05, 0.05, nl) * 0.62 + smoothstep(0.42, 0.52, nl) * 0.38;
+	float band = smoothstep(-0.35, 0.75, nl);
 	DIFFUSE_LIGHT += vec3(0.95, 0.92, 0.86) * band * mix(0.4, 1.0, ATTENUATION);
 }
 """

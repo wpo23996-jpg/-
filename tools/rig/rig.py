@@ -18,6 +18,30 @@ hands=[r for r in info if r[0]!=tail_id and 0.12<r[2][1]<0.45 and abs(r[2][0])>0
 print('tail',tail_id,'hands',[(h[2].round(2)) for h in hands])
 hl=min(hands,key=lambda r:r[2][0])[2]; hr=max(hands,key=lambda r:r[2][0])[2]
 tp=P[tail]; root_t=tp[np.argmin(np.linalg.norm(tp-np.array([0,0.3,0.1]),axis=1))]
+# rat muzzle: pull the front of the face forward into a pointed snout
+hm=(P[:,1]>0.6)&(P[:,1]<0.82)&(P[:,2]<-0.07)&~tail
+if hm.any():
+    tip=P[hm][np.argmin(P[hm][:,2])]; mc=np.array([0.0,tip[1]])
+    dxy=np.linalg.norm(P[:,:2]-mc,axis=1); fall=np.clip(1-dxy/0.15,0,1)**1.5; depth=np.clip((-P[:,2]-0.07)/0.13,0,1)
+    w=fall*depth*hm; P[:,2]-=0.12*w; P[:,0]*=1-0.35*w; P[:,1]=P[:,1]+(mc[1]-0.015-P[:,1])*0.3*w
+    print('snout tip',tip.round(2),'moved',int((w>0.05).sum()))
+# drop the fat tail (keep its stub) and grow a thin one straight out the back
+tl0=np.linalg.norm(P-root_t,axis=1); kill=tail&(tl0>0.07)
+keepv=~kill; remap=np.cumsum(keepv)-1
+T=T[keepv[T].all(1)]; T=remap[T]; P=P[keepv]; C=C[keepv]; tail=tail[keepv]; lab=lab[keepv]; pink=pink[keepv]
+nseg,nside=14,7; base=np.array([0.0,root_t[1]-0.02,root_t[2]-0.02]); ring=[]
+for i in range(nseg+1):
+    u=i/nseg; cen=base+np.array([0.05*np.sin(u*2.4),0.10*np.sin(u*2.6)-0.16*u*u+0.02,0.5*u]); rad=0.026*(1-u)**0.8+0.004
+    for k in range(nside):
+        a=2*np.pi*k/nside; ring.append(cen+rad*np.array([np.cos(a),np.sin(a),0]))
+n0=len(P); P=np.concatenate([P,np.array(ring)]); C=np.concatenate([C,np.tile([[226,128,132]],(len(ring),1))])
+tt_=[]
+for i in range(nseg):
+    for k in range(nside):
+        a=n0+i*nside+k; b=n0+i*nside+(k+1)%nside; c2=a+nside; d2=b+nside; tt_+=[[a,c2,b],[b,c2,d2]]
+T=np.concatenate([T,np.array(tt_)]); newtail=np.zeros(len(P),bool); newtail[n0:]=True
+tail=np.concatenate([tail,np.zeros(len(ring),bool)])|newtail; lab=np.concatenate([lab,np.full(len(ring),-1)]); n=len(P)
+root_t=base.copy(); tp=P[newtail]
 far=tp[np.argmax(np.linalg.norm(tp-root_t,axis=1))]; tmid=root_t+(far-root_t)*0.45
 J={ 'hips':(None,[0,0.25,0.0]), 'spine':('hips',[0,0.38,0.0]), 'head':('spine',[0,0.58,0.0]),
  'armL':('spine',[-0.17,0.54,0.0]), 'armR':('spine',[0.17,0.54,0.0]),
@@ -34,10 +58,10 @@ seg={'hips':(pos['hips']-[0,0.05,0],pos['spine'],0.17),'spine':(pos['spine'],pos
  'shinL':(pos['shinL'],np.array([-0.09,0.0,-0.03]),0.105),'shinR':(pos['shinR'],np.array([0.09,0.0,-0.03]),0.105)}
 def dseg(p,a,b):
     ab=b-a; t=np.clip(((p-a)@ab)/(ab@ab),0,1); return np.linalg.norm(p-(a+t[:,None]*ab),axis=1)
-W=np.zeros((n,len(names)))
+W=np.zeros((len(P),len(names))); n=len(P)
 for k,(a,b,r) in seg.items(): W[:,idx[k]]=1.0/np.maximum(dseg(P,np.array(a,float),np.array(b,float))/r,0.05)**6
 # tail: blend hips -> tail1 -> tail2 along its length
-tl=np.linalg.norm(P[tail]-root_t,axis=1); L=tl.max(); u=tl/L
+tl=np.clip(P[tail][:,2]-root_t[2],0,None); L=tl.max(); u=tl/L
 W[tail]=0; W[tail,idx['hips']]=np.clip(1-u/0.12,0,1); W[tail,idx['tail2']]=np.clip((u-0.3)/0.4,0,1); W[tail,idx['tail1']]=1-W[tail,idx['hips']]-W[tail,idx['tail2']]
 # hands follow their arm fully, ears the head
 for h,k in ((min(hands,key=lambda r:r[2][0]),'foreL'),(max(hands,key=lambda r:r[2][0]),'foreR')):
@@ -50,6 +74,11 @@ print('dominant counts',{names[i]:int(c) for i,c in zip(*np.unique(top[:,0],retu
 fn=np.cross(P[T[:,1]]-P[T[:,0]],P[T[:,2]]-P[T[:,0]]); N=np.zeros_like(P)
 for i in range(3): np.add.at(N,T[:,i],fn)
 N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-9)
+ee=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]])
+for _ in range(3):
+    S=N.copy()
+    for a_,b_ in ((0,1),(1,0)): np.add.at(S,ee[:,a_],N[ee[:,b_]])
+    N=S/np.maximum(np.linalg.norm(S,axis=1,keepdims=True),1e-9)
 # animation
 K=17; tt=np.linspace(0,0.8,K); ph=tt/0.8*2*np.pi
 def qx(a): return np.stack([np.sin(a/2),0*a,0*a,np.cos(a/2)],1)
@@ -63,7 +92,7 @@ cp=np.maximum(0,c); cn=np.maximum(0,-c)
 rot={'legL':qm(qz(-0.07+0*s),qx(0.62*s+0.08)),'legR':qm(qz(0.07+0*s),qx(-0.62*s+0.08)),'shinL':qx(-1.15*cp-0.1),'shinR':qx(-1.15*cn-0.1),
  'armL':qm(qz(-0.28+0.1*s),qx(-0.75*s)),'armR':qm(qz(0.28+0.1*s),qx(0.75*s)),'foreL':qx(0.7-0.35*s),'foreR':qx(0.7+0.35*s),
  'spine':qm(qm(qy(0.3*s),qz(-0.11*s)),qx(-0.17+0.04*np.cos(2*ph))),'head':qm(qm(qy(-0.2*s),qz(0.06*s)),qx(0.1+0.06*np.cos(2*ph+0.6))),'hips':qm(qz(0.15*s),qy(-0.16*s)),
- 'tail1':qy(0.14*np.sin(ph-0.7)),'tail2':qm(qy(0.2*np.sin(ph-1.5)),qx(0.1*np.cos(2*ph)))}
+ 'tail1':qy(0.3*np.sin(ph-0.7)),'tail2':qm(qy(0.45*np.sin(ph-1.6)),qx(0.12*np.cos(2*ph)))}
 def local(k): p=J[k][0]; return pos[k]-(pos[p] if p else 0)
 trs={'hips':local('hips')+np.stack([0.03*s,0.034*np.cos(2*ph+0.4)-0.02,0*s],1)}
 blobs=[]; views=[]; acc=[]
