@@ -77,7 +77,7 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 render_mode specular_disabled;
 uniform vec3 tint = vec3(1.0);
 void fragment() {
-	vec3 c = pow(COLOR.rgb, vec3(2.2)) * tint;
+	vec3 c = COLOR.rgb * tint;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
