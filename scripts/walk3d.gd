@@ -201,6 +201,10 @@ func _process(dt: float) -> void:
 		var ph: float = r["d"] / 0.36 * TAU
 		r["root"].position = p + side * r["lat"] + Vector3(0, absf(sin(ph)) * 0.012, 0)
 		r["root"].rotation.y = r["yaw"]
+		if r["anim"] == null and r["legs"].is_empty():
+			# no skeleton yet: a stiff waddle stands in for the walk
+			r["root"].rotation.z = sin(ph * 0.5) * 0.1
+			r["root"].position.y = absf(sin(ph * 0.5)) * 0.035
 		for i in r["legs"].size():
 			r["legs"][i].rotation.x = sin(ph + (0.0 if i == 0 or i == 3 else PI)) * 0.65
 		if r["tail"] != null:
