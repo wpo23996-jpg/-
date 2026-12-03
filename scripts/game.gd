@@ -63,7 +63,7 @@ const K_TT: Dictionary = {
 const K_UNIT: float = 0.47
 const K_HORDE: float = 1.6
 # rendered art: sprite -> [height on screen, the kind height it was sized for]
-const K3_H: Dictionary = {"r1": [30.0, 68.9], "r2": [21.0, 37.0], "r3": [40.0, 70.6], "r4": [56.0, 90.7], "r5": [42.0, 72.2], "r6": [84.0, 147.8]}
+const K3_H: Dictionary = {"r1": [40.0, 68.9], "r2": [27.0, 37.0], "r3": [52.0, 70.6], "r4": [72.0, 90.7], "r5": [54.0, 72.2], "r6": [104.0, 147.8]}
 const K_TW: float = 0.8
 # jointed rat built from separate body parts (tools/rig_parts.py). Lengths are in part pixels; the whole
 # figure stands K_RIG_H tall. pivot = where each part hinges, as a fraction of its own image.
@@ -2937,13 +2937,16 @@ func klife(dt: float) -> void:
 			continue
 		var d9: float = e["pos"].distance_to(chef_pos)
 		if d9 < 78.0 and e["k"] != "boss":
-			e["slow_t"] = maxf(e["slow_t"], 0.2)
-			e["slow_f"] = 0.98
-			hero_hp -= 5.0 * dt
+			hero_hp -= 2.0 * dt
 		if d9 < fd9:
 			fd9 = d9
 			foe9 = e
 	if foe9 != null:
+		if foe9["k"] != "boss":
+			foe9["slow_t"] = maxf(foe9["slow_t"], 0.2)
+			foe9["slow_f"] = 0.98
+			foe9["held"] = time + 0.3
+			hero_hp -= 6.0 * dt
 		hero_face = 1.0 if foe9["pos"].x >= chef_pos.x else -1.0
 		if hero_cd <= 0.0:
 			hero_cd = 0.8
@@ -3130,8 +3133,8 @@ func step(dt: float) -> void:
 					if is_same(o, e) or o["dead"] or o["pi"] != e["pi"] or o.get("blk") != null or o.has("ate"):
 						continue
 					var gap: float = o["d"] - e["d"]
-					if gap > 0.0 and gap < 30.0 and absf(o["lat"] - e["lat"]) < 12.0:
-						room = minf(room, clampf((gap - 11.0) / 19.0, 0.2, 1.0))
+					if gap > 0.0 and gap < 40.0 and absf(o["lat"] - e["lat"]) < 12.0 and o.get("held", 0.0) < time:
+						room = minf(room, clampf((gap - 14.0) / 26.0, 0.35, 1.0))
 				sp *= room
 			e["d"] += sp * (1.5 if e.has("ate") else 1.0) * dt
 		dr = dir_at(e["pi"], e["d"])
@@ -4185,7 +4188,7 @@ func _draw() -> void:
 		var hero = kimg("k3_hero") if (kimg("k3_hero") != null and chef_id() == "cat") else kimg(K_HERO_ART[chef_id()])
 		if hero != null:
 			if hero_down <= 0.0:
-				var hh: float = 78.0 if hero == kimg("k3_hero") else 96.0
+				var hh: float = 94.0 if hero == kimg("k3_hero") else 96.0
 				var hw9: Array = kwalk("herov")
 				var ha9: Array = kwalk("heroa")
 				var him = hero
@@ -4749,7 +4752,7 @@ func _draw_kcat(c: Dictionary) -> void:
 			var ch: float = 100.0 * K_UNIT
 			if kimg("k3_cat") != null:
 				cv = [kimg("k3_cat")]
-				ch = 36.0
+				ch = 46.0
 			var ci2 = cv[0]
 			if c["moving"]:
 				ci2 = cv[int(c["d"] / (ch * 0.45) * cv.size()) % cv.size()]
@@ -5007,7 +5010,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 			cyc = e["d"] / (h * (0.8 if kd[0] == "r1" else 0.45)) + floor(e["ph"])
 			if k3 != null:
 				# one gallop cycle carries the rat about two and a half body heights
-				cyc = e["d"] / (K3_H[kd[0]][0] * kd[1] / K3_H[kd[0]][1] * 2.5) + e["ph"]
+				cyc = time * (1.1 if e["slow_t"] > 0.0 else 1.9) + e["ph"]
 			img = wk[int(cyc * wk.size()) % wk.size()]
 			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
 				img = wk[0]
