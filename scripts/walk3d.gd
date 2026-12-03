@@ -8,6 +8,10 @@ const KINDS: Array = [
 	["res://assets/kitchen/m/rat_walk.glb", 0.365, 1.465, 0.115, 0.55, 0.2],
 	["res://assets/kitchen/m/fat_walk.glb", 0.52, 0.535, 0.0, 0.25, 0.36],
 	["res://assets/kitchen/m/bomber_walk.glb", 0.3, 0.916, 0.0, 0.6, 0.17],
+	["res://assets/kitchen/m/shield_walk.glb", 0.40, 0.922, 0.0, 0.42, 0.24],
+	["res://assets/kitchen/m/king_walk.glb", 0.59, 0.473, 0.0, 0.22, 0.4],
+	["res://assets/kitchen/m/cat_walk.glb", 0.365, 0.627, 0.0, 0.32, 0.18],
+	["res://assets/kitchen/m/chef_walk.glb", 0.47, 0.553, 0.0, 0.32, 0.22],
 ]
 var elev: float = deg_to_rad(52.0)
 var s: float = 19.2 / 1672.0
@@ -146,7 +150,7 @@ func part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, scl: Vector3 = Vec
 	return mi
 
 
-func make_rat() -> Dictionary:
+func make_rat(kind: int = -1, d0: float = 0.0) -> Dictionary:
 	# characters lean back from the camera so their front and sides show, not just the top of the head
 	var tilt := Node3D.new()
 	add_child(tilt)
@@ -163,6 +167,8 @@ func make_rat() -> Dictionary:
 		kd = KINDS[1]
 	elif spawn_i % 5 == 4 and ResourceLoader.exists(KINDS[2][0]):
 		kd = KINDS[2]
+	if kind >= 0 and ResourceLoader.exists(KINDS[kind][0]):
+		kd = KINDS[kind]
 	if ResourceLoader.exists(kd[0]):
 		var inst: Node3D = load(kd[0]).instantiate()
 		root.add_child(inst)
@@ -188,7 +194,7 @@ func make_rat() -> Dictionary:
 				vm.set_shader_parameter("tex", m0.albedo_texture)
 				vm.set_shader_parameter("use_tex", true)
 			mi.material_override = vm
-		sz = randf_range(0.88, 1.14)
+		sz = 1.0 if kind >= 0 else randf_range(0.88, 1.14)
 		# the model faces +Z and stands off-centre; turn it to face -Z over its own feet
 		inst.rotation.y = PI
 		inst.scale = Vector3.ONE * kd[1] * sz
@@ -234,7 +240,7 @@ func make_rat() -> Dictionary:
 		tc.bottom_radius = 0.028
 		tc.height = 0.42
 		part(tail, tc, pink, Vector3(0, 0.03, 0.21), Vector3.ONE, Vector3(-PI * 0.5 + 0.15, 0, 0))
-	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": kd[4] * randf_range(0.85, 1.15), "stride": kd[2] * kd[1] * sz, "rad": kd[5] * sz, "sz": sz, "alen": alen, "lastph": 0.0}
+	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": d0, "lane": 0 if kind >= 0 else spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": kd[4] * randf_range(0.85, 1.15), "stride": kd[2] * kd[1] * sz, "rad": kd[5] * sz, "sz": sz, "alen": alen, "lastph": 0.0}
 
 
 func at(lane: int, d: float) -> Vector3:
@@ -250,9 +256,12 @@ func at(lane: int, d: float) -> Vector3:
 
 func _process(dt: float) -> void:
 	frame += 1
-	if spawn_i < 16 and frame >= 10 + spawn_i * 38:
-		rats.append(make_rat())
-		spawn_i += 1
+	if frame == 2:
+		# parade: every character at once, fastest in front, each with its own walk
+		var order: Array = [2, 0, 3, 5, 6, 1, 4]
+		for i in order.size():
+			rats.append(make_rat(order[i], 7.6 - i * 1.05))
+			spawn_i += 1
 	var lead: Variant = null
 	for r in rats:
 		# keep a body's distance: slow down behind whoever is just ahead, on this road or one merging in
@@ -284,7 +293,8 @@ func _process(dt: float) -> void:
 		r["root"].rotation.y = r["yaw"]
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
-			r["anim"].speed_scale = r["cur"] / r["stride"] * r["alen"]
+			# short legs would need a frantic cadence to cover the ground; cap it and accept a little glide
+			r["anim"].speed_scale = minf(1.6, r["cur"] / r["stride"] * r["alen"])
 			# each footfall kicks up flour and leaves a print
 			var ap: float = r["anim"].current_animation_position / r["alen"]
 			for step in [[0.15, -1.0], [0.65, 1.0]]:
@@ -301,16 +311,16 @@ func _process(dt: float) -> void:
 			r["tail"].rotation.y = sin(ph) * 0.35
 		if lead == null or r["d"] > lead["d"]:
 			lead = r
-	if frame > 120 and lead != null:
-		csize = lerpf(csize, 4.0, minf(1.0, dt * 1.2))
-		# keep the front of the pack in frame, not just the leader
+	if rats.size() > 0:
 		var mid := Vector3.ZERO
-		var cnt: float = 0.0
 		for r in rats:
-			if lead["tilt"].position.distance_to(r["tilt"].position) < 3.2:
-				mid += r["tilt"].position
-				cnt += 1.0
-		tgt = tgt.lerp(mid / maxf(cnt, 1.0), minf(1.0, dt * 1.5))
+			mid += r["tilt"].position
+		mid /= float(rats.size())
+		var spread: float = 0.0
+		for r in rats:
+			spread = maxf(spread, mid.distance_to(r["tilt"].position))
+		csize = lerpf(csize, clampf(spread * 1.25 + 1.6, 3.4, 7.5), minf(1.0, dt * 1.5))
+		tgt = tgt.lerp(mid, minf(1.0, dt * 2.0))
 	for i in range(puffs.size() - 1, -1, -1):
 		var pf: Dictionary = puffs[i]
 		pf["t"] += dt
