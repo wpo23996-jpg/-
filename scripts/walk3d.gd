@@ -246,7 +246,18 @@ func _process(dt: float) -> void:
 		spawn_i += 1
 	var lead: Variant = null
 	for r in rats:
-		r["d"] += r["spd"] * dt
+		# keep a body's distance: slow down behind whoever is just ahead, on this road or one merging in
+		var room: float = 1.0
+		if r.has("pos"):
+			for o in rats:
+				if o == r or not o.has("pos"):
+					continue
+				var gap: Vector3 = o["pos"] - r["pos"]
+				var gl: float = gap.length()
+				if gl < 0.62 and gap.dot(r["dir"]) > 0.0:
+					room = minf(room, clampf((gl - 0.3) / 0.32, 0.0, 1.0))
+		r["cur"] = lerpf(r.get("cur", r["spd"]), r["spd"] * room, minf(1.0, dt * 6.0))
+		r["d"] += r["cur"] * dt
 		var p: Vector3 = at(r["lane"], r["d"])
 		var q: Vector3 = at(r["lane"], r["d"] + 0.25)
 		var dir: Vector3 = q - p
@@ -256,12 +267,14 @@ func _process(dt: float) -> void:
 			var fd: Vector3 = (dir + Vector3(0, 0, 0.2) * absf(dir.x)).normalized()
 			r["yaw"] = lerp_angle(r["yaw"], atan2(-fd.x, -fd.z), minf(1.0, dt * 7.0))
 		var side: Vector3 = Vector3(-dir.z, 0, dir.x)
+		r["dir"] = dir
+		r["pos"] = p + side * r["lat"]
 		var ph: float = r["d"] / 0.36 * TAU
 		r["tilt"].position = p + side * r["lat"]
 		r["root"].rotation.y = r["yaw"]
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
-			r["anim"].speed_scale = r["spd"] / (M_STRIDE * M_SCALE * r["sz"]) * r["alen"]
+			r["anim"].speed_scale = r["cur"] / (M_STRIDE * M_SCALE * r["sz"]) * r["alen"]
 			# each footfall kicks up flour and leaves a print
 			var ap: float = r["anim"].current_animation_position / r["alen"]
 			for step in [[0.15, -1.0], [0.65, 1.0]]:
@@ -291,7 +304,7 @@ func _process(dt: float) -> void:
 			continue
 		pf["n"].position += pf["v"] * dt
 		pf["v"] *= 1.0 - minf(1.0, dt * 3.0)
-		pf["n"].scale = Vector3.ONE * (0.6 + u * 1.8)
+		pf["n"].scale = Vector3.ONE * (0.8 + u * 2.6)
 		pf["m"].albedo_color = Color(1.0, 0.97, 0.9, 0.75 * (1.0 - u))
 	for i in range(prints.size() - 1, -1, -1):
 		var pr: Dictionary = prints[i]
@@ -300,14 +313,14 @@ func _process(dt: float) -> void:
 			pr["n"].queue_free()
 			prints.remove_at(i)
 			continue
-		pr["m"].albedo_color = Color(0.62, 0.48, 0.36, 0.34 * (1.0 - pr["t"] / 6.0))
+		pr["m"].albedo_color = Color(0.5, 0.37, 0.27, 0.55 * (1.0 - pr["t"] / 6.0))
 	_place_cam()
 	if frame % 150 == 0:
 		print("WALK3D f=%d rats=%d lead_d=%.1f" % [frame, rats.size(), lead["d"] if lead != null else 0.0])
 
 
 func _footfall(at: Vector3, yaw: float) -> void:
-	for i in 3:
+	for i in 6:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -318,17 +331,17 @@ func _footfall(at: Vector3, yaw: float) -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.position = at + Vector3(randf_range(-0.03, 0.03), 0.02, randf_range(-0.03, 0.03))
 		add_child(n)
-		puffs.append({"n": n, "m": m, "t": 0.0, "life": randf_range(0.35, 0.6), "v": Vector3(randf_range(-0.15, 0.15), randf_range(0.12, 0.3), randf_range(-0.15, 0.15))})
+		puffs.append({"n": n, "m": m, "t": 0.0, "life": randf_range(0.5, 0.9), "v": Vector3(randf_range(-0.22, 0.22), randf_range(0.15, 0.38), randf_range(-0.22, 0.22))})
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.albedo_color = Color(0.62, 0.48, 0.36, 0.34)
+	pm.albedo_color = Color(0.5, 0.37, 0.27, 0.55)
 	var pn := MeshInstance3D.new()
 	pn.mesh = print_mesh
 	pn.material_override = pm
 	pn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pn.position = Vector3(at.x, 0.004, at.z)
 	pn.rotation = Vector3(0.0, yaw, 0.0)
-	pn.scale = Vector3(0.8, 0.04, 1.35)
+	pn.scale = Vector3(1.15, 0.04, 1.9)
 	add_child(pn)
 	prints.append({"n": pn, "m": pm, "t": 0.0})
