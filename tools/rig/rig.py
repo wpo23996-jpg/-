@@ -91,7 +91,7 @@ s=np.sin(ph); c=np.cos(ph)
 cp=np.maximum(0,c); cn=np.maximum(0,-c)
 rot={'legL':qm(qz(-0.07+0*s),qx(0.62*s+0.08)),'legR':qm(qz(0.07+0*s),qx(-0.62*s+0.08)),'shinL':qx(-1.15*cp-0.1),'shinR':qx(-1.15*cn-0.1),
  'armL':qm(qz(-0.28+0.1*s),qx(-0.75*s)),'armR':qm(qz(0.28+0.1*s),qx(0.75*s)),'foreL':qx(0.7-0.35*s),'foreR':qx(0.7+0.35*s),
- 'spine':qm(qm(qy(0.3*s),qz(-0.11*s)),qx(-0.17+0.04*np.cos(2*ph))),'head':qm(qm(qy(-0.2*s),qz(0.06*s)),qx(0.1+0.06*np.cos(2*ph+0.6))),'hips':qm(qz(0.15*s),qy(-0.16*s)),
+ 'spine':qm(qm(qy(0.3*s),qz(-0.11*s)),qx(-0.05+0.04*np.cos(2*ph))),'head':qm(qm(qy(-0.2*s),qz(0.06*s)),qx(0.26+0.06*np.cos(2*ph+0.6))),'hips':qm(qz(0.15*s),qy(-0.16*s)),
  'tail1':qy(0.3*np.sin(ph-0.7)),'tail2':qm(qy(0.45*np.sin(ph-1.6)),qx(0.12*np.cos(2*ph)))}
 def local(k): p=J[k][0]; return pos[k]-(pos[p] if p else 0)
 trs={'hips':local('hips')+np.stack([0.03*s,0.034*np.cos(2*ph+0.4)-0.02,0*s],1)}

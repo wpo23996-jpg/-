@@ -13,7 +13,7 @@ var frame: int = 0
 var spawn_i: int = 0
 var tgt: Vector3
 var csize: float = 10.8
-var lean: float = 26.0
+var lean: float = 38.0
 var puffs: Array = []
 var prints: Array = []
 var toon: Shader
@@ -83,12 +83,12 @@ void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	// the sun is behind the rats as they come toward the camera, so their fronts get a soft fill of their own
-	EMISSION = c * (0.40 + 0.22 * ndv + rim * 0.18);
+	EMISSION = c * (0.34 + 0.2 * ndv + rim * 0.12);
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float band = smoothstep(-0.35, 0.75, nl);
-	DIFFUSE_LIGHT += vec3(0.5, 0.48, 0.44) * band * mix(0.4, 1.0, ATTENUATION);
+	DIFFUSE_LIGHT += vec3(0.36, 0.345, 0.32) * band * mix(0.4, 1.0, ATTENUATION);
 }
 """
 	puff_mesh = SphereMesh.new()
@@ -240,7 +240,7 @@ func _process(dt: float) -> void:
 		if dir.length() > 0.001:
 			dir = dir.normalized()
 			# never a flat profile: sideways walkers turn their face and chest part-way to the camera
-			var fd: Vector3 = (dir + Vector3(0, 0, 0.62) * absf(dir.x)).normalized()
+			var fd: Vector3 = (dir + Vector3(0, 0, 0.8) * absf(dir.x)).normalized()
 			r["yaw"] = lerp_angle(r["yaw"], atan2(-fd.x, -fd.z), minf(1.0, dt * 7.0))
 		var side: Vector3 = Vector3(-dir.z, 0, dir.x)
 		var ph: float = r["d"] / 0.36 * TAU
