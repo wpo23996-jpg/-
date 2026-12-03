@@ -2,7 +2,9 @@ extends Node3D
 # Stage test for real 3D characters on the painted map: matching camera tilt, one sun, real shadows,
 # rats that turn with the road. The rats here are stand-ins built from primitives.
 const G = preload("res://scripts/game.gd")
-const MODEL: String = "res://assets/kitchen/m/rat.glb"
+const MODEL: String = "res://assets/kitchen/m/rat_walk.glb"
+const M_SCALE: float = 0.365
+const M_STRIDE: float = 1.465
 var elev: float = deg_to_rad(52.0)
 var s: float = 19.2 / 1672.0
 var zs: float = 1.0
@@ -76,8 +78,10 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	toon.code = """shader_type spatial;
 render_mode specular_disabled;
 uniform vec3 tint = vec3(1.0);
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform bool use_tex = false;
 void fragment() {
-	vec3 c = COLOR.rgb * tint;
+	vec3 c = (use_tex ? texture(tex, UV).rgb * 1.25 : COLOR.rgb) * tint;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
@@ -148,10 +152,11 @@ func make_rat() -> Dictionary:
 	var legs: Array = []
 	var tail: Node3D = null
 	var anim: AnimationPlayer = null
+	var sz: float = 1.0
+	var alen: float = 1.0
 	if ResourceLoader.exists(MODEL):
 		var inst: Node3D = load(MODEL).instantiate()
 		root.add_child(inst)
-		inst.scale = Vector3.ONE * 0.62
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
 			var an: String = anim.get_animation_list()[0]
@@ -169,11 +174,19 @@ func make_rat() -> Dictionary:
 		var shade: float = randf_range(0.82, 1.12)
 		vm.set_shader_parameter("tint", Vector3(shade * randf_range(0.96, 1.05), shade, shade * randf_range(0.94, 1.04)))
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			var m0 = mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
+			if m0 is BaseMaterial3D and m0.albedo_texture != null:
+				vm.set_shader_parameter("tex", m0.albedo_texture)
+				vm.set_shader_parameter("use_tex", true)
 			mi.material_override = vm
-		var sz: float = randf_range(0.86, 1.16)
-		inst.scale = Vector3.ONE * 0.62 * sz
+		sz = randf_range(0.88, 1.14)
+		# the model faces +Z and stands off-centre; turn it to face -Z over its own feet
+		inst.rotation.y = PI
+		inst.scale = Vector3.ONE * M_SCALE * sz
+		inst.position = Vector3(0.115 * M_SCALE * sz, 0.0, 0.0)
 		if anim != null:
-			anim.seek(randf() * 0.8, true)
+			alen = anim.current_animation_length
+			anim.seek(randf() * alen, true)
 		if rats.is_empty():
 			print("WALK3D model parts legs=%d tail=%s meshes=%d" % [legs.size(), str(tail != null), inst.find_children("*", "MeshInstance3D", true, false).size()])
 	else:
@@ -212,7 +225,7 @@ func make_rat() -> Dictionary:
 		tc.bottom_radius = 0.028
 		tc.height = 0.42
 		part(tail, tc, pink, Vector3(0, 0.03, 0.21), Vector3.ONE, Vector3(-PI * 0.5 + 0.15, 0, 0))
-	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": randf_range(0.44, 0.66), "sz": randf_range(0.9, 1.1), "lastph": 0.0}
+	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": randf_range(0.44, 0.66), "sz": sz, "alen": alen, "lastph": 0.0}
 
 
 func at(lane: int, d: float) -> Vector3:
@@ -248,10 +261,10 @@ func _process(dt: float) -> void:
 		r["root"].rotation.y = r["yaw"]
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
-			r["anim"].speed_scale = r["spd"] / 0.31 * 0.8
+			r["anim"].speed_scale = r["spd"] / (M_STRIDE * M_SCALE * r["sz"]) * r["alen"]
 			# each footfall kicks up flour and leaves a print
-			var ap: float = r["anim"].current_animation_position / 0.8
-			for step in [[0.25, -1.0], [0.75, 1.0]]:
+			var ap: float = r["anim"].current_animation_position / r["alen"]
+			for step in [[0.15, -1.0], [0.65, 1.0]]:
 				if (r["lastph"] < step[0] and ap >= step[0]):
 					_footfall(r["tilt"].position + side * step[1] * 0.055 + dir * 0.05, r["yaw"])
 			r["lastph"] = ap
