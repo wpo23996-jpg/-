@@ -61,7 +61,7 @@ const K_TT: Dictionary = {
 # on-screen scale of rats and towers; small units on a wide road make the map read as big
 # units are small, like an army seen from above (Kingdom Rush scale), and come in bigger numbers
 const K_UNIT: float = 0.47
-const K_HORDE: float = 1.6
+const K_HORDE: float = 1.0
 # rendered art: sprite -> [height on screen, the kind height it was sized for]
 const K3_H: Dictionary = {"r1": [40.0, 68.9], "r2": [27.0, 37.0], "r3": [52.0, 70.6], "r4": [72.0, 90.7], "r5": [54.0, 72.2], "r6": [104.0, 147.8]}
 const K_TW: float = 0.8
@@ -2669,7 +2669,7 @@ func start_wave() -> void:
 	for g in WAVES[wave - 1]:
 		for i in (int(ceil(g[1] * 1.5 * (1.0 if g[0] == "boss" else K_HORDE))) if kitchen else g[1]):
 			queue.append([t, g[0], sc * (1.0 if g[0] == "boss" or not kitchen else 1.0 / K_HORDE), lane if wave < 3 else (i + lane) % nl])
-			t += g[2] * (1.15 / K_HORDE if kitchen else 1.0)
+			t += g[2] * (1.7 / K_HORDE if kitchen else 1.0)
 		t += 0.8
 	if demo and kitchen and not sim:
 		# preview reel: show the newest characters early
@@ -3133,8 +3133,8 @@ func step(dt: float) -> void:
 					if is_same(o, e) or o["dead"] or o["pi"] != e["pi"] or o.get("blk") != null or o.has("ate"):
 						continue
 					var gap: float = o["d"] - e["d"]
-					if gap > 0.0 and gap < 40.0 and absf(o["lat"] - e["lat"]) < 12.0 and o.get("held", 0.0) < time:
-						room = minf(room, clampf((gap - 14.0) / 26.0, 0.35, 1.0))
+					if gap > 0.0 and gap < 58.0 and absf(o["lat"] - e["lat"]) < 17.0 and o.get("held", 0.0) < time:
+						room = minf(room, clampf((gap - 22.0) / 36.0, 0.3, 1.0))
 				sp *= room
 			e["d"] += sp * (1.5 if e.has("ate") else 1.0) * dt
 		dr = dir_at(e["pi"], e["d"])
