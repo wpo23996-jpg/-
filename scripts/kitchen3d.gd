@@ -1096,6 +1096,13 @@ func _restart() -> void:
 
 # ---------- self-play: builds, upgrades, uses cards and the cannon, to prove the level runs end to end
 func _demo(dt: float) -> void:
+	# show the build menu once at the start so the recording proves it opens on a base
+	if clock > 1.0 and clock < 1.2 and sel < 0:
+		_open_ring(5)
+	if clock < 3.2:
+		return
+	if clock < 3.4 and sel >= 0:
+		_close_ring()
 	demo_t += dt
 	if demo_t < 0.6:
 		return
