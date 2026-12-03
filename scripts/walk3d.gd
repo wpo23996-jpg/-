@@ -111,11 +111,28 @@ func make_rat() -> Dictionary:
 	if ResourceLoader.exists(MODEL):
 		var inst: Node3D = load(MODEL).instantiate()
 		root.add_child(inst)
+		inst.scale = Vector3.ONE * 0.85
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
 			var an: String = anim.get_animation_list()[0]
 			anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
 			anim.play(an)
+		else:
+			# no clip in the file: the named leg and tail parts are swung by code
+			for nm in ["leg_fl", "leg_fr", "leg_bl", "leg_br"]:
+				var lg = inst.find_child(nm, true, false)
+				if lg != null:
+					legs.append(lg)
+			tail = inst.find_child("tail", true, false)
+		var vm := StandardMaterial3D.new()
+		vm.vertex_color_use_as_albedo = true
+		vm.vertex_color_is_srgb = true
+		vm.roughness = 0.8
+		vm.metallic_specular = 0.25
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			mi.material_override = vm
+		if rats.is_empty():
+			print("WALK3D model parts legs=%d tail=%s meshes=%d" % [legs.size(), str(tail != null), inst.find_children("*", "MeshInstance3D", true, false).size()])
 	else:
 		var fur := Color(0.40, 0.25, 0.22)
 		var pink := Color(0.86, 0.42, 0.40)
