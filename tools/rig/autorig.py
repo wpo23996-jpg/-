@@ -41,7 +41,8 @@ for i in range(3): np.add.at(Nn,T[:,i],fn)
 pk=pi[first]; acc_=np.zeros((pi.max()+1,3)); np.add.at(acc_,pk,Nn); Nn=acc_[pk]; Nn/=np.maximum(np.linalg.norm(Nn,axis=1,keepdims=True),1e-9)
 if (fn*(P[T[:,0]]-P.mean(0))).sum()<0: T=T[:,[0,2,1]]; Nn=-Nn; print('flipped winding')
 # ---------- motion
-mc=mocap.load_cycle(bvh,cfg.get('yaw_fix',0.0)); K=mc['K']; dur=mc['dur']
+mc=mocap.load_cycle(bvh,0.0); fw=np.mean(mc['delta']('Hips')@np.array([0,0,1.0]),0); auto=float(np.degrees(np.arctan2(fw[0],fw[2])))
+mc=mocap.load_cycle(bvh,auto+cfg.get('yaw_extra',0.0)); fw=np.mean(mc['delta']('Hips')@np.array([0,0,1.0]),0); print('heading fix deg',round(auto,1),'forward now',fw.round(2)); K=mc['K']; dur=mc['dur']
 MAP=cfg['map']   # bone -> [src joint, src child or null, target child joint or null]
 D={}
 for b,(sj,sc,tc) in MAP.items():

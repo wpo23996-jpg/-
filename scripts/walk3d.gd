@@ -7,6 +7,7 @@ const MODEL: String = "res://assets/kitchen/m/rat_walk.glb"
 const KINDS: Array = [
 	["res://assets/kitchen/m/rat_walk.glb", 0.365, 1.465, 0.115, 0.55, 0.2],
 	["res://assets/kitchen/m/fat_walk.glb", 0.52, 0.535, 0.0, 0.25, 0.36],
+	["res://assets/kitchen/m/bomber_walk.glb", 0.3, 0.916, 0.0, 0.6, 0.17],
 ]
 var elev: float = deg_to_rad(52.0)
 var s: float = 19.2 / 1672.0
@@ -157,7 +158,11 @@ func make_rat() -> Dictionary:
 	var anim: AnimationPlayer = null
 	var sz: float = 1.0
 	var alen: float = 1.0
-	var kd: Array = KINDS[1] if spawn_i % 4 == 2 and ResourceLoader.exists(KINDS[1][0]) else KINDS[0]
+	var kd: Array = KINDS[0]
+	if spawn_i % 5 == 2 and ResourceLoader.exists(KINDS[1][0]):
+		kd = KINDS[1]
+	elif spawn_i % 5 == 4 and ResourceLoader.exists(KINDS[2][0]):
+		kd = KINDS[2]
 	if ResourceLoader.exists(kd[0]):
 		var inst: Node3D = load(kd[0]).instantiate()
 		root.add_child(inst)
