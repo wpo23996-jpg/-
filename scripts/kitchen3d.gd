@@ -22,6 +22,10 @@ const TOWERS: Dictionary = {
 	"pepper": ["tw_pepper.glb", 0.95, 4.0, 1.4, Color(0.2, 0.18, 0.16), true, 11.0, 0.0, 120, "胡椒炮"],
 	"house": ["tw_house.glb", 1.0, 0.0, 0.0, Color(1, 1, 1), false, 0.0, 0.0, 100, "猫厨师营"],
 }
+# overall size of characters, towers and on-screen controls against the map
+const US: float = 0.74
+const TS: float = 0.78
+const HS: float = 0.78
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
 var elev: float = deg_to_rad(52.0)
@@ -171,7 +175,7 @@ void fragment() {
 	puff_mesh.radial_segments = 8
 	puff_mesh.rings = 4
 	bar_mesh = QuadMesh.new()
-	bar_mesh.size = Vector2(0.44, 0.07)
+	bar_mesh.size = Vector2(0.34, 0.055)
 	for sp in G.K_SPOTS:
 		spots.append({"pos": Vector3(sp.x * s, 0.0, sp.y * s * zs), "tower": null})
 	# selection marker: a bright ring on the chosen base
@@ -239,7 +243,7 @@ func _make_tower(k: String, td: Array, pos: Vector3) -> Variant:
 	tilt.add_child(root)
 	var inst: Node3D = load(M + td[0]).instantiate()
 	root.add_child(inst)
-	inst.scale = Vector3.ONE * td[1] * 0.2
+	inst.scale = Vector3.ONE * td[1] * TS * 0.2
 	skin(inst)
 	return {"k": k, "tilt": tilt, "root": root, "inst": inst, "td": td, "yaw": PI * 0.75, "cd": 0.3, "kick": 0.0, "lvl": 1, "grow": 0.2, "cats": [], "spot": -1}
 
@@ -254,7 +258,7 @@ func _unit(k: String) -> Dictionary:
 	tilt.add_child(root)
 	var inst: Node3D = load(M + kd[0]).instantiate()
 	root.add_child(inst)
-	var sz: float = randf_range(0.92, 1.1) if k == "grunt" else 1.0
+	var sz: float = (randf_range(0.92, 1.1) if k == "grunt" else 1.0) * US
 	var shade: float = randf_range(0.86, 1.1) if k == "grunt" else 1.0
 	var vm: ShaderMaterial = skin(inst, Vector3(shade, shade, shade))
 	# the models face +Z; turn them to face -Z over their own feet
@@ -273,7 +277,7 @@ func _unit(k: String) -> Dictionary:
 	bar.mesh = bar_mesh
 	bar.material_override = bm
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bar.position = Vector3(0, 1.7 * kd[1] * sz + 0.16, 0)
+	bar.position = Vector3(0, 1.7 * kd[1] * sz + 0.12, 0)
 	bar.visible = false
 	tilt.add_child(bar)
 	var u: Dictionary = {"k": k, "tilt": tilt, "root": root, "inst": inst, "anim": anim, "lens": lens, "an": "", "mat": vm, "bar": bar, "barm": bm,
@@ -698,7 +702,7 @@ func _process(dt: float) -> void:
 		var td: Array = t["td"]
 		t["kick"] = maxf(0.0, t["kick"] - dt * 5.0)
 		t["grow"] = minf(1.0, t["grow"] + dt * 1.6)
-		var sc: float = td[1] * (1.0 + 0.09 * (t["lvl"] - 1)) * (0.2 + 0.8 * ease(t["grow"], 0.4))
+		var sc: float = td[1] * TS * (1.0 + 0.09 * (t["lvl"] - 1)) * (0.2 + 0.8 * ease(t["grow"], 0.4))
 		t["inst"].scale = Vector3(1.0 + t["kick"] * 0.06, 1.0 - t["kick"] * 0.08, 1.0 + t["kick"] * 0.06) * sc
 		var best: Variant = null
 		if td[2] > 0.0 and t["grow"] >= 1.0:
@@ -786,7 +790,7 @@ func _shoot(t: Dictionary, target: Dictionary, dmg: float) -> void:
 	n.material_override = m
 	n.scale = Vector3.ONE * (3.4 if t["k"] == "pop" else (2.4 if td[3] > 1.0 else 1.3))
 	add_child(n)
-	var from: Vector3 = t["tilt"].position + Vector3(0, 0.75 * td[1], 0)
+	var from: Vector3 = t["tilt"].position + Vector3(0, 0.75 * td[1] * TS, 0)
 	var to: Vector3 = target["pos"] + Vector3(0, 0.2, 0)
 	var lob: bool = t["k"] == "meat" or t["k"] == "pop"
 	var keep: Variant = null
@@ -945,7 +949,12 @@ func _build_hud() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	vw = get_viewport().get_visible_rect().size.x
+	var full: Control = ui
+	var tr: Control = _corner(Vector2(vw, 0.0))
+	var bl: Control = _corner(Vector2(0.0, 720.0))
+	var br: Control = _corner(Vector2(vw, 720.0))
 	# status plank: cheese left, gold, wave
+	ui = tr
 	var bx: float = vw - 394.0
 	_img(ui, "bar", Rect2(bx, 6, 380, 127))
 	var slots: Array = [["ic_cheese", "life"], ["ic_coin", "coin"], ["ic_skull", "wave"]]
@@ -954,23 +963,35 @@ func _build_hud() -> void:
 		_img(ui, slots[i][0], Rect2(cx - 28, 18, 56, 56))
 		hud[slots[i][1]] = _num(ui, "", Rect2(cx - 50, 72, 100, 36), 23)
 	# ingredient cards: tap a card, then tap the road
+	ui = bl
 	for i in CARDS.size():
 		var x: float = 12.0 + i * 102.0
 		_btn(ui, CARDS[i][1], Rect2(x, 572, 96, 142), _on_card.bind(i))
 		_img(ui, CARDS[i][2], Rect2(x + 20, 600, 56, 56))
 		hud["card%d" % i] = _num(ui, "", Rect2(x + 8, 660, 80, 34), 22, Color(0.35, 0.2, 0.1))
 	# chef skill and the hand-fired cannon
+	ui = br
 	_btn(ui, "skill", Rect2(vw - 140, 575, 126, 130), use_skill)
 	hud["skill"] = _num(ui, "", Rect2(vw - 140, 620, 126, 40), 30)
 	_btn(ui, "btn_yellow", Rect2(vw - 320, 640, 170, 68), fire_cannon)
 	hud["cannon"] = _num(ui, "主炮", Rect2(vw - 320, 640, 170, 64), 26, Color(0.35, 0.2, 0.05))
-	hud["next"] = _num(ui, "", Rect2(vw * 0.5 - 200, 8, 400, 44), 26)
-	hud["toast"] = _num(ui, "", Rect2(vw * 0.5 - 300, 150, 600, 70), 46)
+	ui = full
+	hud["next"] = _num(ui, "", Rect2(vw * 0.5 - 200, 8, 400, 40), 22)
+	hud["toast"] = _num(ui, "", Rect2(vw * 0.5 - 300, 150, 600, 60), 38)
 	hud["toast"].modulate = Color(1, 1, 1, 0)
-	hud["hint"] = _num(ui, "", Rect2(vw * 0.5 - 300, 600, 600, 40), 24)
+	hud["hint"] = _num(ui, "", Rect2(vw * 0.5 - 300, 640, 600, 36), 20)
 	ring = Control.new()
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(ring)
+
+
+func _corner(at: Vector2) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.scale = Vector2(HS, HS)
+	c.position = at * (1.0 - HS)
+	ui.add_child(c)
+	return c
 
 
 func _toast(txt: String) -> void:
@@ -1027,8 +1048,8 @@ func _open_ring(i: int) -> void:
 	mark.visible = true
 	mark.position = spots[i]["pos"] + Vector3(0, 0.03, 0)
 	var c: Vector2 = to_screen(spots[i]["pos"] + Vector3(0, 0.3, 0))
-	c.x = clampf(c.x, 170.0, vw - 170.0)
-	c.y = clampf(c.y, 190.0, 540.0)
+	c.x = clampf(c.x, 150.0, vw - 150.0)
+	c.y = clampf(c.y, 150.0, 570.0)
 	var t: Variant = spots[i]["tower"]
 	var items: Array = []
 	if t == null:
@@ -1042,11 +1063,11 @@ func _open_ring(i: int) -> void:
 		var ang: float = PI if j == 0 else 0.0
 		if items.size() > 2:
 			ang = -PI * 0.5 + TAU * j / float(items.size())
-		var p: Vector2 = c + Vector2(cos(ang), sin(ang)) * 130.0
-		var b: TextureButton = _btn(ring, "ring_btn", Rect2(p.x - 52, p.y - 52, 104, 104), items[j][3])
+		var p: Vector2 = c + Vector2(cos(ang), sin(ang)) * 104.0
+		var b: TextureButton = _btn(ring, "ring_btn", Rect2(p.x - 42, p.y - 42, 84, 84), items[j][3])
 		b.modulate = Color(1, 1, 1) if items[j][2] else Color(0.55, 0.55, 0.55)
-		_num(b, items[j][0], Rect2(-18, 22, 140, 30), 17)
-		_num(b, items[j][1], Rect2(2, 52, 100, 30), 20, Color(1.0, 0.85, 0.3))
+		_num(b, items[j][0], Rect2(-28, 14, 140, 26), 15)
+		_num(b, items[j][1], Rect2(-8, 40, 100, 26), 17, Color(1.0, 0.85, 0.3))
 
 
 func _on_build(i: int, k: String) -> void:
