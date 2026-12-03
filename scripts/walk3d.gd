@@ -31,7 +31,7 @@ func _ready() -> void:
 	env.background_color = Color(0.1, 0.07, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.6
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -40,7 +40,7 @@ func _ready() -> void:
 	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
 	sun.light_color = Color(1.0, 0.97, 0.93)
-	sun.light_energy = 0.72
+	sun.light_energy = 0.85
 	sun.shadow_opacity = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -111,7 +111,7 @@ func make_rat() -> Dictionary:
 	if ResourceLoader.exists(MODEL):
 		var inst: Node3D = load(MODEL).instantiate()
 		root.add_child(inst)
-		inst.scale = Vector3.ONE * 0.5
+		inst.scale = Vector3.ONE * 0.62
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
 			var an: String = anim.get_animation_list()[0]
@@ -203,7 +203,7 @@ func _process(dt: float) -> void:
 		r["root"].rotation.y = r["yaw"]
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
-			r["anim"].speed_scale = r["spd"] / 0.25 * 0.8
+			r["anim"].speed_scale = r["spd"] / 0.31 * 0.8
 		if r["anim"] == null and r["legs"].is_empty():
 			# no skeleton yet: a stiff waddle stands in for the walk
 			r["root"].rotation.z = sin(ph * 0.5) * 0.1
@@ -215,7 +215,7 @@ func _process(dt: float) -> void:
 		if lead == null or r["d"] > lead["d"]:
 			lead = r
 	if frame > 120 and lead != null:
-		csize = lerpf(csize, 4.6, minf(1.0, dt * 1.2))
+		csize = lerpf(csize, 2.9, minf(1.0, dt * 1.2))
 		tgt = tgt.lerp(lead["root"].position, minf(1.0, dt * 1.5))
 	_place_cam()
 	if frame % 150 == 0:
