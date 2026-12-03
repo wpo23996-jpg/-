@@ -13,6 +13,7 @@ var frame: int = 0
 var spawn_i: int = 0
 var tgt: Vector3
 var csize: float = 10.8
+var gmat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -64,6 +65,8 @@ func _ready() -> void:
 	gm.roughness = 1.0
 	gm.metallic_specular = 0.0
 	ground.material_override = gm
+	gmat = gm
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ground.layers = 1
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
@@ -171,6 +174,8 @@ func at(lane: int, d: float) -> Vector3:
 
 func _process(dt: float) -> void:
 	frame += 1
+	if frame == 45:
+		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	if spawn_i < 16 and frame >= 10 + spawn_i * 38:
 		rats.append(make_rat())
 		spawn_i += 1
