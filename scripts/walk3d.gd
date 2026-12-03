@@ -13,6 +13,7 @@ var frame: int = 0
 var spawn_i: int = 0
 var tgt: Vector3
 var csize: float = 10.8
+var lean: float = 30.0
 
 
 func _ready() -> void:
@@ -31,7 +32,7 @@ func _ready() -> void:
 	env.background_color = Color(0.1, 0.07, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.5
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -40,7 +41,7 @@ func _ready() -> void:
 	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
 	sun.light_color = Color(1.0, 0.97, 0.93)
-	sun.light_energy = 0.85
+	sun.light_energy = 0.75
 	sun.shadow_opacity = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -103,8 +104,12 @@ func part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, scl: Vector3 = Vec
 
 
 func make_rat() -> Dictionary:
+	# characters lean back from the camera so their front and sides show, not just the top of the head
+	var tilt := Node3D.new()
+	add_child(tilt)
+	tilt.rotation.x = -deg_to_rad(lean)
 	var root := Node3D.new()
-	add_child(root)
+	tilt.add_child(root)
 	var legs: Array = []
 	var tail: Node3D = null
 	var anim: AnimationPlayer = null
@@ -169,7 +174,7 @@ func make_rat() -> Dictionary:
 		tc.bottom_radius = 0.028
 		tc.height = 0.42
 		part(tail, tc, pink, Vector3(0, 0.03, 0.21), Vector3.ONE, Vector3(-PI * 0.5 + 0.15, 0, 0))
-	return {"root": root, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.16, 0.16), "yaw": 0.0, "spd": randf_range(0.5, 0.6)}
+	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.16, 0.16), "yaw": 0.0, "spd": randf_range(0.5, 0.6)}
 
 
 func at(lane: int, d: float) -> Vector3:
@@ -199,7 +204,7 @@ func _process(dt: float) -> void:
 			r["yaw"] = lerp_angle(r["yaw"], atan2(-dir.x, -dir.z), minf(1.0, dt * 7.0))
 		var side: Vector3 = Vector3(-dir.z, 0, dir.x)
 		var ph: float = r["d"] / 0.36 * TAU
-		r["root"].position = p + side * r["lat"] + Vector3(0, 0.0 if r["anim"] != null else absf(sin(ph)) * 0.012, 0)
+		r["tilt"].position = p + side * r["lat"]
 		r["root"].rotation.y = r["yaw"]
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
@@ -215,8 +220,8 @@ func _process(dt: float) -> void:
 		if lead == null or r["d"] > lead["d"]:
 			lead = r
 	if frame > 120 and lead != null:
-		csize = lerpf(csize, 2.9, minf(1.0, dt * 1.2))
-		tgt = tgt.lerp(lead["root"].position, minf(1.0, dt * 1.5))
+		csize = lerpf(csize, 3.6, minf(1.0, dt * 1.2))
+		tgt = tgt.lerp(lead["tilt"].position, minf(1.0, dt * 1.5))
 	_place_cam()
 	if frame % 150 == 0:
 		print("WALK3D f=%d rats=%d lead_d=%.1f" % [frame, rats.size(), lead["d"] if lead != null else 0.0])
