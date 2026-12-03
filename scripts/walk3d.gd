@@ -18,7 +18,7 @@ var puffs: Array = []
 var prints: Array = []
 var toon: Shader
 var puff_mesh: SphereMesh
-var print_mesh: QuadMesh
+var print_mesh: SphereMesh
 
 
 func _ready() -> void:
@@ -81,12 +81,12 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * rim * 0.9;
+	EMISSION = c * (0.12 + rim * 0.7);
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float band = smoothstep(-0.05, 0.05, nl) * 0.62 + smoothstep(0.42, 0.52, nl) * 0.38;
-	DIFFUSE_LIGHT += vec3(0.36) * band * mix(0.35, 1.0, ATTENUATION);
+	DIFFUSE_LIGHT += vec3(0.95, 0.92, 0.86) * band * mix(0.4, 1.0, ATTENUATION);
 }
 """
 	puff_mesh = SphereMesh.new()
@@ -94,8 +94,11 @@ void light() {
 	puff_mesh.height = 0.06
 	puff_mesh.radial_segments = 8
 	puff_mesh.rings = 4
-	print_mesh = QuadMesh.new()
-	print_mesh.size = Vector2(0.05, 0.085)
+	print_mesh = SphereMesh.new()
+	print_mesh.radius = 0.03
+	print_mesh.height = 0.06
+	print_mesh.radial_segments = 10
+	print_mesh.rings = 4
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = csize
@@ -280,7 +283,7 @@ func _process(dt: float) -> void:
 			pr["n"].queue_free()
 			prints.remove_at(i)
 			continue
-		pr["m"].albedo_color = Color(0.5, 0.36, 0.24, 0.3 * (1.0 - pr["t"] / 6.0))
+		pr["m"].albedo_color = Color(0.62, 0.48, 0.36, 0.34 * (1.0 - pr["t"] / 6.0))
 	_place_cam()
 	if frame % 150 == 0:
 		print("WALK3D f=%d rats=%d lead_d=%.1f" % [frame, rats.size(), lead["d"] if lead != null else 0.0])
@@ -302,12 +305,13 @@ func _footfall(at: Vector3, yaw: float) -> void:
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.albedo_color = Color(0.5, 0.36, 0.24, 0.3)
+	pm.albedo_color = Color(0.62, 0.48, 0.36, 0.34)
 	var pn := MeshInstance3D.new()
 	pn.mesh = print_mesh
 	pn.material_override = pm
 	pn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pn.position = Vector3(at.x, 0.004, at.z)
-	pn.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+	pn.rotation = Vector3(0.0, yaw, 0.0)
+	pn.scale = Vector3(0.8, 0.04, 1.35)
 	add_child(pn)
 	prints.append({"n": pn, "m": pm, "t": 0.0})
