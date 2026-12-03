@@ -81,12 +81,14 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * (0.16 + rim * 0.35);
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	// the sun is behind the rats as they come toward the camera, so their fronts get a soft fill of their own
+	EMISSION = c * (0.40 + 0.22 * ndv + rim * 0.18);
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float band = smoothstep(-0.35, 0.75, nl);
-	DIFFUSE_LIGHT += vec3(0.95, 0.92, 0.86) * band * mix(0.4, 1.0, ATTENUATION);
+	DIFFUSE_LIGHT += vec3(0.5, 0.48, 0.44) * band * mix(0.4, 1.0, ATTENUATION);
 }
 """
 	puff_mesh = SphereMesh.new()
