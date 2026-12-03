@@ -55,8 +55,8 @@ func _ready() -> void:
 	sh.code = """shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
-void fragment() { vec3 c = texture(tex, UV).rgb; ALBEDO = c; EMISSION = c * 0.58; ROUGHNESS = 1.0; }
-void light() { DIFFUSE_LIGHT += vec3(0.42) * ATTENUATION; }
+void fragment() { vec3 c = texture(tex, UV).rgb; ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0; }
+void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 """
 	var gm := ShaderMaterial.new()
 	gm.shader = sh
