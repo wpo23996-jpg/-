@@ -3,8 +3,11 @@ extends Node3D
 # rats that turn with the road. The rats here are stand-ins built from primitives.
 const G = preload("res://scripts/game.gd")
 const MODEL: String = "res://assets/kitchen/m/rat_walk.glb"
-const M_SCALE: float = 0.365
-const M_STRIDE: float = 1.465
+# model file, scale to world, ground covered by one walk cycle (model units), x offset of the feet, pace
+const KINDS: Array = [
+	["res://assets/kitchen/m/rat_walk.glb", 0.365, 1.465, 0.115, 0.55],
+	["res://assets/kitchen/m/fat_walk.glb", 0.52, 1.276, 0.0, 0.36],
+]
 var elev: float = deg_to_rad(52.0)
 var s: float = 19.2 / 1672.0
 var zs: float = 1.0
@@ -154,8 +157,9 @@ func make_rat() -> Dictionary:
 	var anim: AnimationPlayer = null
 	var sz: float = 1.0
 	var alen: float = 1.0
-	if ResourceLoader.exists(MODEL):
-		var inst: Node3D = load(MODEL).instantiate()
+	var kd: Array = KINDS[1] if spawn_i % 4 == 2 and ResourceLoader.exists(KINDS[1][0]) else KINDS[0]
+	if ResourceLoader.exists(kd[0]):
+		var inst: Node3D = load(kd[0]).instantiate()
 		root.add_child(inst)
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
@@ -182,8 +186,8 @@ func make_rat() -> Dictionary:
 		sz = randf_range(0.88, 1.14)
 		# the model faces +Z and stands off-centre; turn it to face -Z over its own feet
 		inst.rotation.y = PI
-		inst.scale = Vector3.ONE * M_SCALE * sz
-		inst.position = Vector3(0.115 * M_SCALE * sz, 0.0, 0.0)
+		inst.scale = Vector3.ONE * kd[1] * sz
+		inst.position = Vector3(kd[3] * kd[1] * sz, 0.0, 0.0)
 		if anim != null:
 			alen = anim.current_animation_length
 			anim.seek(randf() * alen, true)
@@ -225,7 +229,7 @@ func make_rat() -> Dictionary:
 		tc.bottom_radius = 0.028
 		tc.height = 0.42
 		part(tail, tc, pink, Vector3(0, 0.03, 0.21), Vector3.ONE, Vector3(-PI * 0.5 + 0.15, 0, 0))
-	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": randf_range(0.44, 0.66), "sz": sz, "alen": alen, "lastph": 0.0}
+	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": kd[4] * randf_range(0.85, 1.15), "stride": kd[2] * kd[1] * sz, "sz": sz, "alen": alen, "lastph": 0.0}
 
 
 func at(lane: int, d: float) -> Vector3:
@@ -274,7 +278,7 @@ func _process(dt: float) -> void:
 		r["root"].rotation.y = r["yaw"]
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
-			r["anim"].speed_scale = r["cur"] / (M_STRIDE * M_SCALE * r["sz"]) * r["alen"]
+			r["anim"].speed_scale = r["cur"] / r["stride"] * r["alen"]
 			# each footfall kicks up flour and leaves a print
 			var ap: float = r["anim"].current_animation_position / r["alen"]
 			for step in [[0.15, -1.0], [0.65, 1.0]]:
