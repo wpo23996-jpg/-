@@ -7,6 +7,7 @@ lo=P[P[:,1]<0.1,0]; cx=(lo.min()+lo.max())/2; P[:,0]-=cx; print('cx',cx)
 # pink parts as connected pieces: tail, ears, hands, feet
 R,G,B=C[:,0],C[:,1],C[:,2]; pink=(R>170)&(G<165)&(B<175)&(R-G>50)
 C=C.copy(); C[~pink]=255*(C[~pink]/255.0)**0.72
+mx=C.max(1,keepdims=True); C[~pink]=np.clip(mx+(C-mx)*1.22,0,255)[~pink]
 e=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]); e=e[pink[e[:,0]]&pink[e[:,1]]]
 ncomp,lab=connected_components(coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),shape=(n,n)),directed=False)
 lab[~pink]=-1; ids,cnts=np.unique(lab[lab>=0],return_counts=True)
@@ -59,12 +60,12 @@ def qm(a,b):
     return np.stack([w1*x2+x1*w2+y1*z2-z1*y2, w1*y2-x1*z2+y1*w2+z1*x2, w1*z2+x1*y2-y1*x2+z1*w2, w1*w2-x1*x2-y1*y2-z1*z2],1)
 s=np.sin(ph); c=np.cos(ph)
 cp=np.maximum(0,c); cn=np.maximum(0,-c)
-rot={'legL':qx(0.6*s+0.08),'legR':qx(-0.6*s+0.08),'shinL':qx(-1.05*cp-0.1),'shinR':qx(-1.05*cn-0.1),
- 'armL':qx(-0.6*s),'armR':qx(0.6*s),'foreL':qx(0.55-0.3*s),'foreR':qx(0.55+0.3*s),
- 'spine':qm(qy(0.24*s),qx(-0.13+0.03*np.cos(2*ph))),'head':qm(qy(-0.16*s),qx(0.07+0.05*np.cos(2*ph+0.6))),'hips':qm(qz(0.08*s),qy(-0.13*s)),
- 'tail1':qy(0.14*np.sin(ph-0.7)),'tail2':qm(qy(0.2*np.sin(ph-1.5)),qx(0.08*np.cos(2*ph)))}
+rot={'legL':qm(qz(-0.07+0*s),qx(0.62*s+0.08)),'legR':qm(qz(0.07+0*s),qx(-0.62*s+0.08)),'shinL':qx(-1.15*cp-0.1),'shinR':qx(-1.15*cn-0.1),
+ 'armL':qm(qz(-0.28+0.1*s),qx(-0.75*s)),'armR':qm(qz(0.28+0.1*s),qx(0.75*s)),'foreL':qx(0.7-0.35*s),'foreR':qx(0.7+0.35*s),
+ 'spine':qm(qm(qy(0.3*s),qz(-0.11*s)),qx(-0.17+0.04*np.cos(2*ph))),'head':qm(qm(qy(-0.2*s),qz(0.06*s)),qx(0.1+0.06*np.cos(2*ph+0.6))),'hips':qm(qz(0.15*s),qy(-0.16*s)),
+ 'tail1':qy(0.14*np.sin(ph-0.7)),'tail2':qm(qy(0.2*np.sin(ph-1.5)),qx(0.1*np.cos(2*ph)))}
 def local(k): p=J[k][0]; return pos[k]-(pos[p] if p else 0)
-trs={'hips':local('hips')+np.stack([0.012*s,0.024*np.cos(2*ph+0.4)-0.014,0*s],1)}
+trs={'hips':local('hips')+np.stack([0.03*s,0.034*np.cos(2*ph+0.4)-0.02,0*s],1)}
 blobs=[]; views=[]; acc=[]
 def add(arr,ct,ty,target=None,mm=False):
     b=arr.tobytes(); off=sum(len(x) for x in blobs); blobs.append(b+b'\0'*((4-len(b)%4)%4))

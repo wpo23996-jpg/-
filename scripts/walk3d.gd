@@ -14,6 +14,11 @@ var spawn_i: int = 0
 var tgt: Vector3
 var csize: float = 10.8
 var lean: float = 26.0
+var puffs: Array = []
+var prints: Array = []
+var toon: Shader
+var puff_mesh: SphereMesh
+var print_mesh: QuadMesh
 
 
 func _ready() -> void:
@@ -66,6 +71,31 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
 	add_child(ground)
+	# cartoon shading for characters: clean light and shadow bands plus a rim of light
+	toon = Shader.new()
+	toon.code = """shader_type spatial;
+render_mode specular_disabled;
+uniform vec3 tint = vec3(1.0);
+void fragment() {
+	vec3 c = pow(COLOR.rgb, vec3(2.2)) * tint;
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = c * rim * 0.9;
+}
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+	float band = smoothstep(-0.05, 0.05, nl) * 0.62 + smoothstep(0.42, 0.52, nl) * 0.38;
+	DIFFUSE_LIGHT += vec3(0.36) * band * mix(0.35, 1.0, ATTENUATION);
+}
+"""
+	puff_mesh = SphereMesh.new()
+	puff_mesh.radius = 0.03
+	puff_mesh.height = 0.06
+	puff_mesh.radial_segments = 8
+	puff_mesh.rings = 4
+	print_mesh = QuadMesh.new()
+	print_mesh.size = Vector2(0.05, 0.085)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = csize
@@ -129,13 +159,16 @@ func make_rat() -> Dictionary:
 				if lg != null:
 					legs.append(lg)
 			tail = inst.find_child("tail", true, false)
-		var vm := StandardMaterial3D.new()
-		vm.vertex_color_use_as_albedo = true
-		vm.vertex_color_is_srgb = true
-		vm.roughness = 0.8
-		vm.metallic_specular = 0.25
+		var vm := ShaderMaterial.new()
+		vm.shader = toon
+		var shade: float = randf_range(0.82, 1.12)
+		vm.set_shader_parameter("tint", Vector3(shade * randf_range(0.96, 1.05), shade, shade * randf_range(0.94, 1.04)))
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
 			mi.material_override = vm
+		var sz: float = randf_range(0.86, 1.16)
+		inst.scale = Vector3.ONE * 0.62 * sz
+		if anim != null:
+			anim.seek(randf() * 0.8, true)
 		if rats.is_empty():
 			print("WALK3D model parts legs=%d tail=%s meshes=%d" % [legs.size(), str(tail != null), inst.find_children("*", "MeshInstance3D", true, false).size()])
 	else:
@@ -174,7 +207,7 @@ func make_rat() -> Dictionary:
 		tc.bottom_radius = 0.028
 		tc.height = 0.42
 		part(tail, tc, pink, Vector3(0, 0.03, 0.21), Vector3.ONE, Vector3(-PI * 0.5 + 0.15, 0, 0))
-	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.16, 0.16), "yaw": 0.0, "spd": randf_range(0.5, 0.6)}
+	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": randf_range(0.44, 0.66), "sz": randf_range(0.9, 1.1), "lastph": 0.0}
 
 
 func at(lane: int, d: float) -> Vector3:
@@ -209,6 +242,12 @@ func _process(dt: float) -> void:
 		if r["anim"] != null:
 			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
 			r["anim"].speed_scale = r["spd"] / 0.31 * 0.8
+			# each footfall kicks up flour and leaves a print
+			var ap: float = r["anim"].current_animation_position / 0.8
+			for step in [[0.25, -1.0], [0.75, 1.0]]:
+				if (r["lastph"] < step[0] and ap >= step[0]):
+					_footfall(r["tilt"].position + side * step[1] * 0.055 + dir * 0.05, r["yaw"])
+			r["lastph"] = ap
 		if r["anim"] == null and r["legs"].is_empty():
 			# no skeleton yet: a stiff waddle stands in for the walk
 			r["root"].rotation.z = sin(ph * 0.5) * 0.1
@@ -222,6 +261,53 @@ func _process(dt: float) -> void:
 	if frame > 120 and lead != null:
 		csize = lerpf(csize, 3.6, minf(1.0, dt * 1.2))
 		tgt = tgt.lerp(lead["tilt"].position, minf(1.0, dt * 1.5))
+	for i in range(puffs.size() - 1, -1, -1):
+		var pf: Dictionary = puffs[i]
+		pf["t"] += dt
+		var u: float = pf["t"] / pf["life"]
+		if u >= 1.0:
+			pf["n"].queue_free()
+			puffs.remove_at(i)
+			continue
+		pf["n"].position += pf["v"] * dt
+		pf["v"] *= 1.0 - minf(1.0, dt * 3.0)
+		pf["n"].scale = Vector3.ONE * (0.6 + u * 1.8)
+		pf["m"].albedo_color = Color(1.0, 0.97, 0.9, 0.75 * (1.0 - u))
+	for i in range(prints.size() - 1, -1, -1):
+		var pr: Dictionary = prints[i]
+		pr["t"] += dt
+		if pr["t"] >= 6.0:
+			pr["n"].queue_free()
+			prints.remove_at(i)
+			continue
+		pr["m"].albedo_color = Color(0.5, 0.36, 0.24, 0.3 * (1.0 - pr["t"] / 6.0))
 	_place_cam()
 	if frame % 150 == 0:
 		print("WALK3D f=%d rats=%d lead_d=%.1f" % [frame, rats.size(), lead["d"] if lead != null else 0.0])
+
+
+func _footfall(at: Vector3, yaw: float) -> void:
+	for i in 3:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.97, 0.9, 0.75)
+		var n := MeshInstance3D.new()
+		n.mesh = puff_mesh
+		n.material_override = m
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.position = at + Vector3(randf_range(-0.03, 0.03), 0.02, randf_range(-0.03, 0.03))
+		add_child(n)
+		puffs.append({"n": n, "m": m, "t": 0.0, "life": randf_range(0.35, 0.6), "v": Vector3(randf_range(-0.15, 0.15), randf_range(0.12, 0.3), randf_range(-0.15, 0.15))})
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(0.5, 0.36, 0.24, 0.3)
+	var pn := MeshInstance3D.new()
+	pn.mesh = print_mesh
+	pn.material_override = pm
+	pn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pn.position = Vector3(at.x, 0.004, at.z)
+	pn.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+	add_child(pn)
+	prints.append({"n": pn, "m": pm, "t": 0.0})
