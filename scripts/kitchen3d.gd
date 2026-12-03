@@ -40,7 +40,7 @@ var prints: Array = []
 var cam: Camera3D
 var frame: int = 0
 var clock: float = 0.0
-var csize: float = 9.4
+var csize: float = 9.9
 var tgt: Vector3
 var toon: Shader
 var bar_sh: Shader
@@ -49,7 +49,7 @@ var bar_mesh: QuadMesh
 var kills: int = 0
 # level state
 var state: String = "build"
-var gold: int = 240
+var gold: int = 210
 var cheese: int = 20
 var wave: int = 0
 var wave_wait: float = 6.0
@@ -198,7 +198,7 @@ void fragment() {
 	cam.size = csize
 	cam.far = 200.0
 	add_child(cam)
-	tgt = Vector3(9.6, 0.0, 5.4 * zs)
+	tgt = Vector3(9.6, 0.0, 5.15 * zs)
 	cam.position = tgt + Vector3(0.0, sin(elev), cos(elev)) * 25.0
 	cam.look_at(tgt, Vector3.UP)
 	cam.make_current()
@@ -408,9 +408,9 @@ func start_wave() -> void:
 	state = "wave"
 	queue = []
 	spawn_clock = 0.0
-	var n: int = 6 + wave * 2
+	var n: int = 7 + int(wave * 2.5)
 	var t: float = 0.5
-	var hpx: float = 1.0 + 0.14 * (wave - 1)
+	var hpx: float = 1.0 + 0.22 * (wave - 1)
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
@@ -948,24 +948,25 @@ func _build_hud() -> void:
 	layer.add_child(ui)
 	vw = get_viewport().get_visible_rect().size.x
 	# status plank: cheese left, gold, wave
-	_img(ui, "bar", Rect2(14, 8, 400, 134))
+	var bx: float = vw - 394.0
+	_img(ui, "bar", Rect2(bx, 6, 380, 127))
 	var slots: Array = [["ic_cheese", "life"], ["ic_coin", "coin"], ["ic_skull", "wave"]]
 	for i in slots.size():
-		var cx: float = 14.0 + 400.0 * (0.262 + i * 0.238)
-		_img(ui, slots[i][0], Rect2(cx - 30, 22, 60, 60))
-		hud[slots[i][1]] = _num(ui, "", Rect2(cx - 50, 78, 100, 36), 24)
+		var cx: float = bx + 380.0 * (0.262 + i * 0.238)
+		_img(ui, slots[i][0], Rect2(cx - 28, 18, 56, 56))
+		hud[slots[i][1]] = _num(ui, "", Rect2(cx - 50, 72, 100, 36), 23)
 	# ingredient cards: tap a card, then tap the road
 	for i in CARDS.size():
-		var x: float = 16.0 + i * 122.0
-		_btn(ui, CARDS[i][1], Rect2(x, 545, 112, 166), _on_card.bind(i))
-		_img(ui, CARDS[i][2], Rect2(x + 22, 580, 68, 68))
-		hud["card%d" % i] = _num(ui, "", Rect2(x + 16, 652, 80, 36), 24, Color(0.35, 0.2, 0.1))
+		var x: float = 12.0 + i * 102.0
+		_btn(ui, CARDS[i][1], Rect2(x, 572, 96, 142), _on_card.bind(i))
+		_img(ui, CARDS[i][2], Rect2(x + 20, 600, 56, 56))
+		hud["card%d" % i] = _num(ui, "", Rect2(x + 8, 660, 80, 34), 22, Color(0.35, 0.2, 0.1))
 	# chef skill and the hand-fired cannon
 	_btn(ui, "skill", Rect2(vw - 140, 575, 126, 130), use_skill)
 	hud["skill"] = _num(ui, "", Rect2(vw - 140, 620, 126, 40), 30)
 	_btn(ui, "btn_yellow", Rect2(vw - 320, 640, 170, 68), fire_cannon)
 	hud["cannon"] = _num(ui, "主炮", Rect2(vw - 320, 640, 170, 64), 26, Color(0.35, 0.2, 0.05))
-	hud["next"] = _num(ui, "", Rect2(vw * 0.5 - 200, 14, 400, 44), 26)
+	hud["next"] = _num(ui, "", Rect2(vw * 0.5 - 200, 8, 400, 44), 26)
 	hud["toast"] = _num(ui, "", Rect2(vw * 0.5 - 300, 150, 600, 70), 46)
 	hud["toast"].modulate = Color(1, 1, 1, 0)
 	hud["hint"] = _num(ui, "", Rect2(vw * 0.5 - 300, 600, 600, 40), 24)
