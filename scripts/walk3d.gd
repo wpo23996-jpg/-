@@ -240,7 +240,7 @@ func _process(dt: float) -> void:
 		if dir.length() > 0.001:
 			dir = dir.normalized()
 			# never a flat profile: sideways walkers turn their face and chest part-way to the camera
-			var fd: Vector3 = (dir + Vector3(0, 0, 0.8) * absf(dir.x)).normalized()
+			var fd: Vector3 = (dir + Vector3(0, 0, 0.2) * absf(dir.x)).normalized()
 			r["yaw"] = lerp_angle(r["yaw"], atan2(-fd.x, -fd.z), minf(1.0, dt * 7.0))
 		var side: Vector3 = Vector3(-dir.z, 0, dir.x)
 		var ph: float = r["d"] / 0.36 * TAU
