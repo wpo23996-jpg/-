@@ -5010,7 +5010,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 			cyc = e["d"] / (h * (0.8 if kd[0] == "r1" else 0.45)) + floor(e["ph"])
 			if k3 != null:
 				# one gallop cycle carries the rat about two and a half body heights
-				cyc = time * (1.1 if e["slow_t"] > 0.0 else 1.9) + e["ph"]
+				# small-step walk: one cycle of the drawn frames covers about half a body length, so feet stay put on the floor
+				cyc = e["d"] / (K3_H[kd[0]][0] * kd[1] / K3_H[kd[0]][1] * 0.9) + e["ph"]
 			img = wk[int(cyc * wk.size()) % wk.size()]
 			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
 				img = wk[0]
