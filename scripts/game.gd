@@ -28,11 +28,11 @@ const K_LANES: Array = [
 const K_SPOTS: Array = [Vector2(318, 185), Vector2(568, 140), Vector2(856, 165), Vector2(1202, 235), Vector2(232, 345), Vector2(706, 335), Vector2(1120, 430), Vector2(1404, 447), Vector2(165, 558), Vector2(470, 525), Vector2(862, 535), Vector2(1364, 637), Vector2(572, 740), Vector2(887, 755), Vector2(1134, 738)]
 # kitchen reskin: tower -> [name, note, sprite, facing of the art (1 right, -1 left, 0 never flip), height]
 const K_TOWERS: Dictionary = {
-	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 0, 122.0, Vector2(0.87, 0.10)],
-	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 124.0, Vector2(0.13, 0.10)],
-	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 122.0, Vector2(0.5, 0.04)],
-	"spike": ["胡椒炮", "单体重击", "tw_spike", 0, 112.0, Vector2(0.93, 0.22)],
-	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tw_cat", 0, 118.0, Vector2(0.5, 0.5)],
+	"fire": ["辣椒喷枪", "射速快 灼烧", "tw_fire", 1, 176.5, Vector2(0.95, 0.40)],
+	"rock": ["肉丸投石机", "范围爆炸", "tw_rock", 1, 200.3, Vector2(0.20, 0.12)],
+	"chain": ["高压锅", "蒸汽范围减速", "tw_chain", 0, 195.1, Vector2(0.5, 0.12)],
+	"spike": ["胡椒炮", "单体重击", "tw_spike", 1, 230.4, Vector2(0.93, 0.42)],
+	"cat": ["猫厨师营", "三只猫上路堵住老鼠", "tw_cat", 0, 238.0, Vector2(0.5, 0.5)],
 }
 # foe -> [sprite, height, tint]
 const K_FOES: Dictionary = {
@@ -62,6 +62,8 @@ const K_TT: Dictionary = {
 # units are small, like an army seen from above (Kingdom Rush scale), and come in bigger numbers
 const K_UNIT: float = 0.47
 const K_HORDE: float = 1.6
+# rendered art: sprite -> [height on screen, the kind height it was sized for]
+const K3_H: Dictionary = {"r1": [30.0, 68.9], "r2": [21.0, 37.0], "r3": [40.0, 70.6], "r4": [56.0, 90.7], "r5": [42.0, 72.2], "r6": [84.0, 147.8]}
 const K_TW: float = 0.8
 # jointed rat built from separate body parts (tools/rig_parts.py). Lengths are in part pixels; the whole
 # figure stands K_RIG_H tall. pivot = where each part hinges, as a fraction of its own image.
@@ -4180,10 +4182,10 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, 74.0 + 4.0 * sin(time * 6.0), 0, TAU, 48, Color(1.0, 0.82, 0.2, 0.9), 6.0, true)
 			draw_arc(Vector2.ZERO, 88.0 + 4.0 * sin(time * 6.0 + 1.0), 0, TAU, 48, Color(1.0, 0.9, 0.5, 0.4), 3.0, true)
 			draw_set_transform(_off, 0.0, Vector2.ONE)
-		var hero = kimg(K_HERO_ART[chef_id()])
+		var hero = kimg("k3_hero") if (kimg("k3_hero") != null and chef_id() == "cat") else kimg(K_HERO_ART[chef_id()])
 		if hero != null:
 			if hero_down <= 0.0:
-				var hh: float = 96.0
+				var hh: float = 78.0 if hero == kimg("k3_hero") else 96.0
 				var hw9: Array = kwalk("herov")
 				var ha9: Array = kwalk("heroa")
 				var him = hero
@@ -4371,7 +4373,7 @@ func _draw_ring() -> void:
 			if gi != null:
 				var gh: float = K_TOWERS[ring_pick][4] * K_TW
 				var gw: float = gh * gi.get_width() / float(gi.get_height())
-				draw_texture_rect(gi, Rect2(sp9.x - gw * 0.5, sp9.y + 16.0 - gh, gw, gh), false, Color(1, 1, 1, 0.6 + 0.12 * sin(time * 6.0)))
+				draw_texture_rect(gi, Rect2(sp9.x - gw * 0.5, sp9.y + 50.0 - gh, gw, gh), false, Color(1, 1, 1, 0.6 + 0.12 * sin(time * 6.0)))
 			var pair9: String = ""
 			for t9 in towers:
 				var ri9: int = recipe_of(ring_pick, t9["k"])
@@ -4745,11 +4747,14 @@ func _draw_kcat(c: Dictionary) -> void:
 		if cv.size() > 0:
 			# drawn walk frames; standing frame at the post, a short lunge with a lean when striking
 			var ch: float = 100.0 * K_UNIT
+			if kimg("k3_cat") != null:
+				cv = [kimg("k3_cat")]
+				ch = 36.0
 			var ci2 = cv[0]
 			if c["moving"]:
 				ci2 = cv[int(c["d"] / (ch * 0.45) * cv.size()) % cv.size()]
 			var ap: float = sin(clampf(1.0 - c["atk"] / 0.75, 0.0, 1.0) * PI) if c["atk"] > 0.0 else 0.0
-			var ca2: Array = kwalk("cata")
+			var ca2: Array = [] if kimg("k3_cat") != null else kwalk("cata")
 			if ca2.size() > 0 and c["atk"] > 0.0:
 				ci2 = ca2[mini(ca2.size() - 1, int((1.0 - c["atk"] / 0.75) * ca2.size()))]
 				ch = ch * ci2.get_height() / float(cv[0].get_height())
@@ -4809,8 +4814,8 @@ func _draw_ktower(t: Dictionary) -> void:
 		var bh: float = K_TOWERS[t["k"]][4] * K_TW
 		var bw: float = bh * ci9.get_width() / float(ci9.get_height())
 		var wob: float = sin(time * 40.0) * 1.5
-		draw_texture_rect(ci9, Rect2(sp.x - bw * 0.5 + wob, sp.y + 16.0 - bh, bw, bh), false, Color(0.12, 0.08, 0.05, 0.3))
-		draw_texture_rect_region(ci9, Rect2(sp.x - bw * 0.5 + wob, sp.y + 16.0 - bh * pr, bw, bh * pr), Rect2(0, ci9.get_height() * (1.0 - pr), ci9.get_width(), ci9.get_height() * pr))
+		draw_texture_rect(ci9, Rect2(sp.x - bw * 0.5 + wob, sp.y + 50.0 - bh, bw, bh), false, Color(0.12, 0.08, 0.05, 0.3))
+		draw_texture_rect_region(ci9, Rect2(sp.x - bw * 0.5 + wob, sp.y + 50.0 - bh * pr, bw, bh * pr), Rect2(0, ci9.get_height() * (1.0 - pr), ci9.get_width(), ci9.get_height() * pr))
 		var by: float = sp.y - bh - 4.0
 		draw_rect(Rect2(sp.x - 34, by - 2, 68, 12), Color("2b1a0e"))
 		draw_rect(Rect2(sp.x - 31, by + 1, 62.0 * pr, 6), Color("ffd23a"))
@@ -4859,11 +4864,11 @@ func _draw_ktower(t: Dictionary) -> void:
 		th *= 1.15
 	var tw2: float = th * img.get_width() / float(img.get_height())
 	ell(sp + Vector2(5, 12), tw2 * 0.46, 14, Color(0, 0, 0, 0.28))
-	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 16.0 + drop), 0.0, Vector2(sx * dirx, sy))
+	draw_set_transform(_off + sp + Vector2(-kick * t.get("side", 1.0), 50.0 + drop), 0.0, Vector2(sx * dirx, sy))
 	draw_texture_rect(img, Rect2(-tw2 * 0.5, -th, tw2, th), false, sm)
 	draw_set_transform(_off, 0.0, Vector2.ONE)
 	for l in t["lvl"]:
-		var c := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 30)
+		var c := sp + Vector2(-12 * (t["lvl"] - 1) * 0.5 + 12 * l, 58)
 		draw_circle(c, 6.0, Color("2b1a0e"))
 		draw_circle(c, 4.0, Color("ffd76a"))
 
@@ -4881,9 +4886,10 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var wk: Array = kwalk(kd[0])
 	var vw2: String = e.get("view", "s")
 	# hand-animated walk frames (cut from a generated clip) replace the parts rig when present
-	var vid: bool = kwalk(kd[0] + "v").size() > 0
+	var k3 = kimg("k3_" + kd[0])
+	var vid: bool = k3 != null or kwalk(kd[0] + "v").size() > 0
 	if vid:
-		wk = kwalk(kd[0] + "v")
+		wk = [k3] if k3 != null else kwalk(kd[0] + "v")
 		vw2 = "s"
 	var rig2: bool = kd[0] == "r1" and not vid and kimg("rig2_head") != null
 	var rig3: bool = kd[0] == "r3" and not vid and kimg("rig3_head") != null
@@ -4950,6 +4956,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 		h *= 1.06
 		if vid:
 			h = kd[1] * K_UNIT * (1.38 if kd[0] == "r1" else 1.32)
+			if k3 != null:
+				h = K3_H[kd[0]][0] * kd[1] / K3_H[kd[0]][1]
 		w = h * img.get_width() / float(img.get_height())
 	if e["dead"]:
 		if vid and kd[0] == "r5":
@@ -4999,7 +5007,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
 				img = wk[0]
 			# drawn attack frames, when this rat has them
-			var ak: Array = kwalk(kd[0] + "a")
+			var ak: Array = [] if k3 != null else kwalk(kd[0] + "a")
 			if ak.size() > 0 and e.get("atk_t", 0.0) > 0.0:
 				img = ak[mini(ak.size() - 1, int((1.0 - e["atk_t"] / 0.6) * ak.size()))]
 				h = h * img.get_height() / float(wk[0].get_height())
@@ -5008,8 +5016,11 @@ func _draw_kfoe(e: Dictionary) -> void:
 			tilt = 0.0
 			sx = 1.0
 			sy = 1.0
+			if k3 != null and e.get("blk") == null and not e.has("eat"):
+				hop = absf(sin(cyc * TAU)) * h * 0.07
+				tilt = sin(cyc * TAU) * 0.05
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
-	if vid and kwalk(kd[0] + "a").size() > 0:
+	if vid and k3 == null and kwalk(kd[0] + "a").size() > 0:
 		lg = 0.0
 	if rig2:
 		var rs3: float = kd[1] * K_UNIT * 1.35 / K_R2_H * grow
