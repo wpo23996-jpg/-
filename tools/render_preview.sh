@@ -3,6 +3,15 @@
 set -x
 GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview
+# real-3D stage test
+xvfb-run -a -s "-screen 0 1920x1080x24" timeout 600 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 750 res://walk3d.tscn > preview/log_3d.txt 2>&1
+if [ -s preview/raw4.avi ]; then
+  ffmpeg -loglevel error -y -i preview/raw4.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 20 -an preview/walk3d.mp4
+fi
+rm -f preview/raw4.avi
+tail -c 6000 preview/log_3d.txt > preview/log.tmp && mv preview/log.tmp preview/log_3d.txt
+if [ -f tools/only3d ]; then ls -la preview; exit 0; fi
 # three rivals for the weekly challenge: the auto-player's own runs, recorded
 mkdir -p assets/ghosts
 ( timeout 400 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 60000 -- --sim=all --rec=L1_g1 --pay=0.6 --hpx=1.4 --upx=1.25 2>&1 | grep -a "^SIM" > preview/rec1.txt ) &
