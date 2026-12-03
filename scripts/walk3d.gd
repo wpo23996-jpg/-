@@ -31,7 +31,7 @@ func _ready() -> void:
 	env.background_color = Color(0.1, 0.07, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.42
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -40,7 +40,7 @@ func _ready() -> void:
 	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
 	sun.light_color = Color(1.0, 0.97, 0.93)
-	sun.light_energy = 0.9
+	sun.light_energy = 0.72
 	sun.shadow_opacity = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -111,7 +111,7 @@ func make_rat() -> Dictionary:
 	if ResourceLoader.exists(MODEL):
 		var inst: Node3D = load(MODEL).instantiate()
 		root.add_child(inst)
-		inst.scale = Vector3.ONE * 0.85
+		inst.scale = Vector3.ONE * 1.35
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
 			var an: String = anim.get_animation_list()[0]
