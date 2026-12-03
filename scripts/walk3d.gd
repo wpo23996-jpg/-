@@ -13,7 +13,6 @@ var frame: int = 0
 var spawn_i: int = 0
 var tgt: Vector3
 var csize: float = 10.8
-var gmat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -32,42 +31,37 @@ func _ready() -> void:
 	env.background_color = Color(0.1, 0.07, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
-	env.ambient_light_energy = 0.30
+	env.ambient_light_energy = 0.55
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
-	sun.position = Vector3(-5, 10, -6)
+	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
 	sun.light_color = Color(1.0, 0.97, 0.93)
-	sun.light_energy = 0.27
-	sun.light_cull_mask = 3
+	sun.light_energy = 0.9
 	sun.shadow_opacity = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 50.0
 	sun.shadow_blur = 1.5
-	# characters get extra light of their own so they read against the bright table
-	for fd in [Vector3(-5, 10, -6), Vector3(2, 6, 9)]:
-		var fill := DirectionalLight3D.new()
-		add_child(fill)
-		fill.position = fd
-		fill.look_at(Vector3.ZERO, Vector3.UP)
-		fill.light_energy = 0.75 if fd.z < 0.0 else 0.35
-		fill.light_cull_mask = 2
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(19.2, 10.8 * zs)
 	ground.mesh = pm
-	var gm := StandardMaterial3D.new()
-	gm.albedo_texture = load("res://assets/kitchen/map1.png")
-	gm.roughness = 1.0
-	gm.metallic_specular = 0.0
+	# the painted map keeps its own colours; the sun only adds the characters' shadows on top
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+void fragment() { vec3 c = texture(tex, UV).rgb; ALBEDO = c; EMISSION = c * 0.58; ROUGHNESS = 1.0; }
+void light() { DIFFUSE_LIGHT += vec3(0.42) * ATTENUATION; }
+"""
+	var gm := ShaderMaterial.new()
+	gm.shader = sh
+	gm.set_shader_parameter("tex", load("res://assets/kitchen/map1.png"))
 	ground.material_override = gm
-	gmat = gm
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ground.layers = 1
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
 	add_child(ground)
@@ -174,8 +168,6 @@ func at(lane: int, d: float) -> Vector3:
 
 func _process(dt: float) -> void:
 	frame += 1
-	if frame == 45:
-		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	if spawn_i < 16 and frame >= 10 + spawn_i * 38:
 		rats.append(make_rat())
 		spawn_i += 1
