@@ -3706,7 +3706,7 @@ func _process(dt: float) -> void:
 			sel = towers[0]["spot"]
 			_refresh()
 		if kitchen and frame % 150 == 0:
-			print("DEMO f=%d ghosts=%d run_t=%.1f score=%d st=%s foes=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d" % [frame, ghosts.size(), run_t, score_now(), state, foes.size(), hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok])
+			print("DEMO f=%d ghosts=%d run_t=%.1f score=%d st=%s foes=%d hero_hits=%d falls=%d hp=%d pos=%s order=%s %s/%s done=%s orders_ok=%d views=%s" % [frame, ghosts.size(), run_t, score_now(), state, foes.size(), hero_hits, hero_falls, int(hero_hp), str(chef_pos.round()), str(order.get("k", "-")), str(order.get("got", 0)), str(order.get("n", 0)), str(order.get("done", false)), orders_ok, str([foes.filter(func(x): return x.get("view", "s") == "s").size(), foes.filter(func(x): return x.get("view", "s") == "f").size(), foes.filter(func(x): return x.get("view", "s") == "b").size()])])
 		if kitchen and frame == 1200:
 			_save("shot_ui_tower.png")
 		if state == "perk" and not perk_shot and perk_wait > 0.8:
@@ -4895,6 +4895,11 @@ func _draw_kfoe(e: Dictionary) -> void:
 		wk = [k3] if k3 != null else kwalk(kd[0] + "v")
 		if k3 != null and kwalk("k3_" + kd[0]).size() > 0:
 			wk = kwalk("k3_" + kd[0])
+			# walking toward or away from the camera uses its own drawn cycle; fighting rats stay side on
+			var dv3: Array = kwalk("k3_" + kd[0] + vw2) if vw2 != "s" else []
+			if dv3.size() > 0 and not e["dead"] and e.get("blk") == null and not e.has("eat"):
+				wk = dv3
+				dirx = 1.0
 		vw2 = "s"
 	var rig2: bool = kd[0] == "r1" and not vid and kimg("rig2_head") != null
 	var rig3: bool = kd[0] == "r3" and not vid and kimg("rig3_head") != null
