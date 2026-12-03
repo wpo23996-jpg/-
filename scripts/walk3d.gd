@@ -111,7 +111,7 @@ func make_rat() -> Dictionary:
 	if ResourceLoader.exists(MODEL):
 		var inst: Node3D = load(MODEL).instantiate()
 		root.add_child(inst)
-		inst.scale = Vector3.ONE * 1.35
+		inst.scale = Vector3.ONE * 0.7
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
 			var an: String = anim.get_animation_list()[0]
