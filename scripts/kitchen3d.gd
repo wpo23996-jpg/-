@@ -23,8 +23,8 @@ const TOWERS: Dictionary = {
 	"house": ["tw_house.glb", 1.0, 0.0, 0.0, Color(1, 1, 1), false, 0.0, 0.0, 100, "猫厨师营"],
 }
 # overall size of characters, towers and on-screen controls against the map
-const US: float = 0.74
-const TS: float = 0.78
+const US: float = 0.8
+const TS: float = 0.96
 const HS: float = 0.78
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
