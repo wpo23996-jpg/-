@@ -25,6 +25,16 @@ var tgt: Vector3
 var csize: float = 10.8
 var lean: float = 38.0
 var puffs: Array = []
+var towers: Array = []
+var shots: Array = []
+# tower model, world scale, range, seconds between shots, shot colour, turns to aim
+const TOWERS: Array = [
+	["res://assets/kitchen/m/tw_chili.glb", 0.95, 2.6, 0.5, Color(1.0, 0.55, 0.15), true],
+	["res://assets/kitchen/m/tw_meat.glb", 0.95, 3.4, 1.8, Color(0.55, 0.25, 0.15), true],
+	["res://assets/kitchen/m/tw_cook.glb", 0.9, 2.2, 1.4, Color(0.95, 0.97, 1.0), false],
+	["res://assets/kitchen/m/tw_pepper.glb", 0.95, 3.8, 1.5, Color(0.2, 0.18, 0.16), true],
+	["res://assets/kitchen/m/tw_house.glb", 1.0, 0.0, 0.0, Color(1, 1, 1), false],
+]
 var prints: Array = []
 var toon: Shader
 var puff_mesh: SphereMesh
@@ -113,6 +123,17 @@ void light() {
 	print_mesh.height = 0.06
 	print_mesh.radial_segments = 10
 	print_mesh.rings = 4
+	# towers on the first build spots, each kind once or twice
+	var plan: Array = [0, 1, 4, 3, 2, 0, 3, 1, 2]
+	for i in plan.size():
+		var td: Array = TOWERS[plan[i]]
+		if not ResourceLoader.exists(td[0]):
+			continue
+		var sp: Vector2 = G.K_SPOTS[i]
+		towers.append(_make_tower(td, Vector3(sp.x * s, 0.0, sp.y * s * zs)))
+	if ResourceLoader.exists("res://assets/kitchen/m/tw_pop.glb"):
+		var kc := Vector2(1160.0, 985.0) / 1920.0 * 1672.0
+		towers.append(_make_tower(["res://assets/kitchen/m/tw_pop.glb", 1.0, 0.0, 0.0, Color(1, 1, 1), false], Vector3(kc.x * s, 0.0, kc.y * s * zs)))
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = csize
@@ -148,6 +169,33 @@ func part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, scl: Vector3 = Vec
 	mi.layers = 2
 	parent.add_child(mi)
 	return mi
+
+
+func skin(inst: Node3D, shade: float = 1.0) -> ShaderMaterial:
+	var vm := ShaderMaterial.new()
+	vm.shader = toon
+	vm.set_shader_parameter("tint", Vector3(shade, shade, shade))
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m0 = mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
+		if m0 is BaseMaterial3D and m0.albedo_texture != null:
+			vm.set_shader_parameter("tex", m0.albedo_texture)
+			vm.set_shader_parameter("use_tex", true)
+		mi.material_override = vm
+	return vm
+
+
+func _make_tower(td: Array, at: Vector3) -> Dictionary:
+	var tilt := Node3D.new()
+	add_child(tilt)
+	tilt.position = at
+	tilt.rotation.x = -deg_to_rad(lean * 0.6)
+	var root := Node3D.new()
+	tilt.add_child(root)
+	var inst: Node3D = load(td[0]).instantiate()
+	root.add_child(inst)
+	inst.scale = Vector3.ONE * td[1]
+	skin(inst)
+	return {"tilt": tilt, "root": root, "inst": inst, "td": td, "yaw": PI * 0.75, "cd": randf() * 1.0, "kick": 0.0}
 
 
 func make_rat(kind: int = -1, d0: float = 0.0) -> Dictionary:
@@ -321,6 +369,38 @@ func _process(dt: float) -> void:
 			spread = maxf(spread, mid.distance_to(r["tilt"].position))
 		csize = lerpf(csize, clampf(spread * 1.25 + 1.6, 3.4, 7.5), minf(1.0, dt * 1.5))
 		tgt = tgt.lerp(mid, minf(1.0, dt * 2.0))
+	# towers turn to the nearest rat in range and fire
+	for t in towers:
+		var td: Array = t["td"]
+		t["kick"] = maxf(0.0, t["kick"] - dt * 5.0)
+		t["inst"].scale = Vector3(1.0 + t["kick"] * 0.06, 1.0 - t["kick"] * 0.08, 1.0 + t["kick"] * 0.06) * td[1]
+		var best: Variant = null
+		if td[2] > 0.0:
+			for r in rats:
+				var dd: float = t["tilt"].position.distance_to(r["tilt"].position)
+				if dd < td[2] and (best == null or dd < t["tilt"].position.distance_to(best["tilt"].position)):
+					best = r
+		if best != null:
+			var to: Vector3 = best["tilt"].position - t["tilt"].position
+			if td[5]:
+				t["yaw"] = lerp_angle(t["yaw"], atan2(-to.x, -to.z), minf(1.0, dt * 6.0))
+			t["cd"] -= dt
+			if t["cd"] <= 0.0:
+				t["cd"] = td[3]
+				t["kick"] = 1.0
+				_shoot(t, best)
+		t["root"].rotation.y = t["yaw"]
+	for i in range(shots.size() - 1, -1, -1):
+		var sh: Dictionary = shots[i]
+		sh["t"] += dt / sh["life"]
+		if sh["t"] >= 1.0:
+			_footfall(sh["to"], 0.0)
+			sh["n"].queue_free()
+			shots.remove_at(i)
+			continue
+		var pp: Vector3 = sh["from"].lerp(sh["to"], sh["t"])
+		pp.y += sin(sh["t"] * PI) * sh["arc"]
+		sh["n"].position = pp
 	for i in range(puffs.size() - 1, -1, -1):
 		var pf: Dictionary = puffs[i]
 		pf["t"] += dt
@@ -372,3 +452,18 @@ func _footfall(at: Vector3, yaw: float) -> void:
 	pn.scale = Vector3(1.15, 0.04, 1.9)
 	add_child(pn)
 	prints.append({"n": pn, "m": pm, "t": 0.0})
+
+
+func _shoot(t: Dictionary, target: Dictionary) -> void:
+	var td: Array = t["td"]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = td[4]
+	var n := MeshInstance3D.new()
+	n.mesh = puff_mesh
+	n.material_override = m
+	n.scale = Vector3.ONE * (2.4 if td[3] > 1.0 else 1.3)
+	add_child(n)
+	var from: Vector3 = t["tilt"].position + Vector3(0, 0.75 * td[1], 0)
+	var to: Vector3 = target["tilt"].position + Vector3(0, 0.2, 0)
+	shots.append({"n": n, "from": from, "to": to, "t": 0.0, "life": clampf(from.distance_to(to) / 6.0, 0.12, 0.6), "arc": 0.9 if td[0].ends_with("tw_meat.glb") else 0.05})
