@@ -6,22 +6,22 @@ const G = preload("res://scripts/game.gd")
 const M: String = "res://assets/kitchen/m/"
 # model, world scale, ground per walk cycle (model units), x offset of the feet, pace, body radius, health, hit strength
 const KINDS: Dictionary = {
-	"grunt": ["rat_walk.glb", 0.365, 1.465, 0.115, 0.55, 0.2, 9.0, 1.0],
-	"shield": ["shield_walk.glb", 0.40, 0.922, 0.0, 0.42, 0.24, 20.0, 1.5],
-	"fat": ["fat_walk.glb", 0.52, 0.535, 0.0, 0.25, 0.36, 34.0, 3.0],
-	"bomber": ["bomber_walk.glb", 0.3, 0.916, 0.0, 0.62, 0.17, 6.0, 1.0],
-	"king": ["king_walk.glb", 0.62, 0.473, 0.0, 0.2, 0.42, 150.0, 6.0],
+	"grunt": ["rat_walk.glb", 0.365, 1.465, 0.115, 0.55, 0.2, 14.0, 1.0],
+	"shield": ["shield_walk.glb", 0.40, 0.922, 0.0, 0.42, 0.24, 30.0, 1.5],
+	"fat": ["fat_walk.glb", 0.52, 0.535, 0.0, 0.25, 0.36, 55.0, 3.0],
+	"bomber": ["bomber_walk.glb", 0.3, 0.916, 0.0, 0.62, 0.17, 9.0, 1.0],
+	"king": ["king_walk.glb", 0.62, 0.473, 0.0, 0.2, 0.42, 260.0, 6.0],
 	"cat": ["cat_walk.glb", 0.365, 0.627, 0.0, 0.5, 0.18, 40.0, 2.0],
 	"chef": ["chef_walk.glb", 0.47, 0.553, 0.0, 0.55, 0.22, 120.0, 4.0],
 }
 # model, scale, range, seconds between shots, shot colour, turns to aim, damage, splash radius
 const TOWERS: Dictionary = {
-	"chili": ["tw_chili.glb", 0.95, 2.6, 0.32, Color(1.0, 0.55, 0.15), true, 1.0, 0.0],
-	"meat": ["tw_meat.glb", 0.95, 3.6, 1.9, Color(0.55, 0.25, 0.15), true, 5.0, 0.7],
-	"cook": ["tw_cook.glb", 0.9, 2.1, 1.6, Color(0.95, 0.97, 1.0), false, 1.0, 2.1],
-	"pepper": ["tw_pepper.glb", 0.95, 4.0, 1.5, Color(0.2, 0.18, 0.16), true, 7.0, 0.0],
+	"chili": ["tw_chili.glb", 0.95, 2.6, 0.32, Color(1.0, 0.55, 0.15), true, 0.45, 0.0],
+	"meat": ["tw_meat.glb", 0.95, 3.6, 1.9, Color(0.55, 0.25, 0.15), true, 3.0, 0.7],
+	"cook": ["tw_cook.glb", 0.9, 2.1, 1.6, Color(0.95, 0.97, 1.0), false, 0.5, 2.1],
+	"pepper": ["tw_pepper.glb", 0.95, 4.0, 1.5, Color(0.2, 0.18, 0.16), true, 4.0, 0.0],
 	"house": ["tw_house.glb", 1.0, 0.0, 0.0, Color(1, 1, 1), false, 0.0, 0.0],
-	"pop": ["tw_pop.glb", 1.0, 30.0, 5.5, Color(1.0, 0.95, 0.7), true, 9.0, 1.1],
+	"pop": ["tw_pop.glb", 1.0, 30.0, 5.5, Color(1.0, 0.95, 0.7), true, 5.0, 1.1],
 }
 var elev: float = deg_to_rad(52.0)
 var s: float = 19.2 / 1672.0
@@ -47,6 +47,7 @@ var bar_sh: Shader
 var puff_mesh: SphereMesh
 var bar_mesh: QuadMesh
 var kills: int = 0
+var hud: Dictionary = {}
 
 
 func _ready() -> void:
@@ -134,16 +135,18 @@ void fragment() {
 	bar_mesh = QuadMesh.new()
 	bar_mesh.size = Vector2(0.44, 0.07)
 	# towers on the build spots
-	var plan: Array = ["chili", "meat", "house", "pepper", "cook", "chili", "pepper", "meat", "cook", "meat", "chili"]
+	var plan: Array = ["", "meat", "house", "pepper", "cook", "chili", "", "meat", "", "chili", "pepper", "", "cook"]
 	for i in plan.size():
 		var sp: Vector2 = G.K_SPOTS[i]
+		if plan[i] == "":
+			continue
 		_add_tower(plan[i], Vector3(sp.x * s, 0.0, sp.y * s * zs))
 	var kc := Vector2(1160.0, 985.0) / 1920.0 * 1672.0
 	_add_tower("pop", Vector3(kc.x * s, 0.0, kc.y * s * zs))
 	# three cats hold the road by their guardhouse, the chef stands further down
 	for i in 3:
-		_add_ally("cat", at(1, 3.4 + i * 0.5) + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.1, 0.1)))
-	_add_ally("chef", at(0, 13.5))
+		_add_ally("cat", at(1, 4.6 + i * 0.5) + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.1, 0.1)))
+	_add_ally("chef", at(0, 11.0))
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = csize
@@ -152,6 +155,7 @@ void fragment() {
 	tgt = Vector3(9.6, 0.0, 5.4 * zs)
 	_place_cam()
 	cam.make_current()
+	_build_hud()
 	print("STAGE3D ready lanes=%d towers=%d allies=%d" % [lanes.size(), towers.size(), allies.size()])
 
 
@@ -521,11 +525,14 @@ func _process(dt: float) -> void:
 				cnt += wgt
 		if cnt > 0.0:
 			mid /= cnt
-			mid.x = clampf(mid.x, 5.2, 14.0)
-			mid.z = clampf(mid.z, 3.0 * zs, 7.8 * zs)
+			mid.x = clampf(mid.x, 5.9, 13.3)
+			mid.z = clampf(mid.z, 3.3 * zs, 7.5 * zs)
 			tgt = tgt.lerp(mid, minf(1.0, dt * 0.5))
 		csize = lerpf(csize, 6.4, minf(1.0, dt * 0.35))
 	_place_cam()
+	if hud.has("coin"):
+		hud["coin"].text = str(120 + kills * 6)
+		hud["wave"].text = "%d/10" % mini(10, 1 + int(clock / 9.0))
 	if frame % 150 == 0:
 		var fighting: int = 0
 		for a in allies:
@@ -583,3 +590,70 @@ func _footfall(pos: Vector3, yaw: float, count: int) -> void:
 	pn.scale = Vector3(1.15, 0.04, 1.9)
 	add_child(pn)
 	prints.append({"n": pn, "m": pm, "t": 0.0})
+
+
+# ---------- interface drawn from the new art
+func _tex(n: String) -> Texture2D:
+	var path: String = "res://assets/kitchen/ui3/%s.png" % n
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+func _img(parent: Control, n: String, rect: Rect2) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = _tex(n)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.position = rect.position
+	t.size = rect.size
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+
+func _num(parent: Control, txt: String, rect: Rect2, size: int, col: Color = Color(1.0, 0.95, 0.8)) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.position = rect.position
+	l.size = rect.size
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.04))
+	l.add_theme_constant_override("outline_size", 8)
+	parent.add_child(l)
+	return l
+
+
+func _build_hud() -> void:
+	if _tex("bar") == null:
+		return
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	# status plank: cheese left, gold, wave
+	_img(root, "bar", Rect2(14, 8, 400, 134))
+	var slots: Array = [["ic_cheese", "20", "life"], ["ic_coin", "120", "coin"], ["ic_skull", "1/10", "wave"]]
+	for i in slots.size():
+		var cx: float = 14.0 + 400.0 * (0.262 + i * 0.238)
+		_img(root, slots[i][0], Rect2(cx - 30, 22, 60, 60))
+		hud[slots[i][2]] = _num(root, slots[i][1], Rect2(cx - 50, 78, 100, 36), 24)
+	# order ticket on the left
+	_img(root, "ticket", Rect2(18, 150, 150, 270))
+	_img(root, "ic_ice", Rect2(58, 215, 70, 70))
+	_num(root, "0/5", Rect2(43, 290, 100, 40), 28, Color(0.35, 0.2, 0.1))
+	_img(root, "ic_coin", Rect2(52, 340, 36, 36))
+	_num(root, "+22", Rect2(84, 338, 70, 40), 24, Color(0.35, 0.2, 0.1))
+	# ingredient cards
+	var cards: Array = [["card_bronze", "ic_chili", "9"], ["card_silver", "ic_ice", "16"], ["card_gold", "ic_butter", "22"]]
+	for i in cards.size():
+		var x: float = 16.0 + i * 122.0
+		_img(root, cards[i][0], Rect2(x, 545, 112, 166))
+		_img(root, cards[i][1], Rect2(x + 22, 580, 68, 68))
+		_num(root, cards[i][2], Rect2(x + 16, 652, 80, 36), 24, Color(0.35, 0.2, 0.1))
+	# chef skill and main cannon buttons
+	_img(root, "skill", Rect2(1140, 575, 126, 130))
+	_img(root, "btn_yellow", Rect2(960, 640, 170, 68))
