@@ -410,7 +410,7 @@ func start_wave() -> void:
 	spawn_clock = 0.0
 	var n: int = 7 + int(wave * 2.5)
 	var t: float = 0.5
-	var hpx: float = 1.0 + 0.22 * (wave - 1)
+	var hpx: float = 1.0 + 0.3 * (wave - 1)
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
@@ -832,18 +832,16 @@ func _footfall(pos: Vector3, yaw: float, count: int) -> void:
 
 # ---------- touch
 func ground_at(screen: Vector2) -> Vector3:
-	var vp: Viewport = get_viewport()
-	var px: Vector2 = screen * Vector2(vp.size) / vp.get_visible_rect().size
-	var o: Vector3 = cam.project_ray_origin(px)
-	var d: Vector3 = cam.project_ray_normal(px)
+	# the camera works in the same stretched coordinates as touches and the interface
+	var o: Vector3 = cam.project_ray_origin(screen)
+	var d: Vector3 = cam.project_ray_normal(screen)
 	if absf(d.y) < 0.0001:
 		return Vector3.ZERO
 	return o + d * (-o.y / d.y)
 
 
 func to_screen(world: Vector3) -> Vector2:
-	var vp: Viewport = get_viewport()
-	return cam.unproject_position(world) * vp.get_visible_rect().size / Vector2(vp.size)
+	return cam.unproject_position(world)
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -1099,6 +1097,8 @@ func _demo(dt: float) -> void:
 	# show the build menu once at the start so the recording proves it opens on a base
 	if clock > 1.0 and clock < 1.2 and sel < 0:
 		_open_ring(5)
+		var back: Vector3 = ground_at(to_screen(spots[5]["pos"]))
+		print("GAME3D tapcheck spot=%s back=%s err=%.3f" % [str(spots[5]["pos"]), str(back), back.distance_to(spots[5]["pos"])])
 	if clock < 3.2:
 		return
 	if clock < 3.4 and sel >= 0:
