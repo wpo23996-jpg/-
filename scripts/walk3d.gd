@@ -3,10 +3,10 @@ extends Node3D
 # rats that turn with the road. The rats here are stand-ins built from primitives.
 const G = preload("res://scripts/game.gd")
 const MODEL: String = "res://assets/kitchen/m/rat_walk.glb"
-# model file, scale to world, ground covered by one walk cycle (model units), x offset of the feet, pace
+# model file, scale to world, ground covered by one walk cycle (model units), x offset of the feet, pace, body radius
 const KINDS: Array = [
-	["res://assets/kitchen/m/rat_walk.glb", 0.365, 1.465, 0.115, 0.55],
-	["res://assets/kitchen/m/fat_walk.glb", 0.52, 1.276, 0.0, 0.36],
+	["res://assets/kitchen/m/rat_walk.glb", 0.365, 1.465, 0.115, 0.55, 0.2],
+	["res://assets/kitchen/m/fat_walk.glb", 0.52, 0.535, 0.0, 0.25, 0.36],
 ]
 var elev: float = deg_to_rad(52.0)
 var s: float = 19.2 / 1672.0
@@ -229,7 +229,7 @@ func make_rat() -> Dictionary:
 		tc.bottom_radius = 0.028
 		tc.height = 0.42
 		part(tail, tc, pink, Vector3(0, 0.03, 0.21), Vector3.ONE, Vector3(-PI * 0.5 + 0.15, 0, 0))
-	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": kd[4] * randf_range(0.85, 1.15), "stride": kd[2] * kd[1] * sz, "sz": sz, "alen": alen, "lastph": 0.0}
+	return {"root": root, "tilt": tilt, "legs": legs, "tail": tail, "anim": anim, "d": 0.0, "lane": spawn_i % lanes.size(), "lat": randf_range(-0.2, 0.2), "yaw": 0.0, "spd": kd[4] * randf_range(0.85, 1.15), "stride": kd[2] * kd[1] * sz, "rad": kd[5] * sz, "sz": sz, "alen": alen, "lastph": 0.0}
 
 
 func at(lane: int, d: float) -> Vector3:
@@ -258,8 +258,9 @@ func _process(dt: float) -> void:
 					continue
 				var gap: Vector3 = o["pos"] - r["pos"]
 				var gl: float = gap.length()
-				if gl < 0.62 and gap.dot(r["dir"]) > 0.0:
-					room = minf(room, clampf((gl - 0.3) / 0.32, 0.0, 1.0))
+				var need: float = r["rad"] + o["rad"]
+				if gl < need * 1.6 and gap.dot(r["dir"]) > 0.0:
+					room = minf(room, clampf((gl - need * 0.85) / (need * 0.75), 0.0, 1.0))
 		r["cur"] = lerpf(r.get("cur", r["spd"]), r["spd"] * room, minf(1.0, dt * 6.0))
 		r["d"] += r["cur"] * dt
 		var p: Vector3 = at(r["lane"], r["d"])
@@ -296,8 +297,15 @@ func _process(dt: float) -> void:
 		if lead == null or r["d"] > lead["d"]:
 			lead = r
 	if frame > 120 and lead != null:
-		csize = lerpf(csize, 3.6, minf(1.0, dt * 1.2))
-		tgt = tgt.lerp(lead["tilt"].position, minf(1.0, dt * 1.5))
+		csize = lerpf(csize, 4.0, minf(1.0, dt * 1.2))
+		# keep the front of the pack in frame, not just the leader
+		var mid := Vector3.ZERO
+		var cnt: float = 0.0
+		for r in rats:
+			if lead["tilt"].position.distance_to(r["tilt"].position) < 3.2:
+				mid += r["tilt"].position
+				cnt += 1.0
+		tgt = tgt.lerp(mid / maxf(cnt, 1.0), minf(1.0, dt * 1.5))
 	for i in range(puffs.size() - 1, -1, -1):
 		var pf: Dictionary = puffs[i]
 		pf["t"] += dt
