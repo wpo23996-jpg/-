@@ -18,6 +18,15 @@ if [ -s preview/raw.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw.avi -c:v libx264 -preset slow -pix_fmt yuv420p -crf 19 -c:a aac -b:a 128k preview/preview.mp4
 fi
 rm -f preview/raw.avi
+# walk check: grunts only, close camera
+mkdir -p preview/wk
+xvfb-run -a -s "-screen 0 1920x1080x24" timeout 600 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw3.avi --quit-after 900 -- --demo --walktest --out=res://preview/wk > preview/log_walk.txt 2>&1
+if [ -s preview/raw3.avi ]; then
+  ffmpeg -loglevel error -y -i preview/raw3.avi -c:v libx264 -preset slow -pix_fmt yuv420p -crf 19 -an preview/walk.mp4
+fi
+rm -f preview/raw3.avi; rm -rf preview/wk
+tail -c 6000 preview/log_walk.txt > preview/log.tmp && mv preview/log.tmp preview/log_walk.txt
 # level 2 reel
 mkdir -p preview/l2
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 900 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \

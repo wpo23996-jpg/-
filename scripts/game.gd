@@ -337,6 +337,7 @@ var modal: ColorRect
 var modal_box: VBoxContainer
 
 var demo: bool = false
+var walktest: bool = false
 var out_dir: String = "res://preview"
 var frame: int = 0
 var demo_t: float = 0.0
@@ -367,6 +368,8 @@ func _ready() -> void:
 				sim_strat = a.substr(6)
 		elif a.begins_with("--level="):
 			level = a.substr(8).to_int()
+		elif a == "--walktest":
+			walktest = true
 		elif a == "--challenge":
 			challenge = true
 		elif a.begins_with("--rec="):
@@ -2678,6 +2681,10 @@ func start_wave() -> void:
 			queue.append([3.5 + i * 2.0, "ghoul", sc * 0.6, (i + 1) % 2])
 			# three tough ones so the reel shows rats and cats actually fighting
 			queue.append([0.6 + i * 1.6, ["grunt", "knight", "ghoul"][i], sc * 6.0, i % 2])
+	if walktest:
+		queue = []
+		for i in 18:
+			queue.append([0.3 + i * 1.3, "grunt", 60.0, i % 2])
 	queue.sort_custom(func(a, b): return a[0] < b[0])
 	if kitchen:
 		order_new()
@@ -3437,6 +3444,13 @@ func land(b: Dictionary) -> void:
 # ---------- demo driver (preview renders) ----------
 func _demo(dt: float) -> void:
 	demo_t += dt
+	if walktest:
+		# walk check reel: no towers, no chef, just grunts on the road
+		gold = 0
+		hero_down = 99.0
+		if state == "build" and frame > 30:
+			start_wave()
+		return
 	build_t = build_t + dt if state == "build" else 0.0
 	if kitchen and not sim and state == "build" and build_t > 1.2 and offer_pick < 0 and not offers.is_empty():
 		offer_pick = 0
@@ -3597,6 +3611,14 @@ func _process(dt: float) -> void:
 			zoom = lerpf(zoom, 0.78 if kitchen else 0.82, minf(1.0, dt * 1.2))
 			if kitchen and frame > 640:
 				focus = cheese_pos() + Vector2(-240, -150)
+			if walktest:
+				# stay close on the leading rat so the footwork can be judged
+				zoom = lerpf(zoom, 1.25, minf(1.0, dt * 2.5))
+				var ld9: Variant = null
+				for e in foes:
+					if not e["dead"] and (ld9 == null or e["d"] > ld9["d"]):
+						ld9 = e
+				focus = ld9["pos"] if ld9 != null else Vector2(300, 300)
 			cam = cam.lerp(focus - Vector2(VW, VH) * 0.5 / zoom, minf(1.0, dt * 1.6))
 	flash_t = maxf(0.0, flash_t - dt * 2.4)
 	flash_rect.color.a = flash_t * 0.32
