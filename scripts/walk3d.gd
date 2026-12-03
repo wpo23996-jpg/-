@@ -111,7 +111,7 @@ func make_rat() -> Dictionary:
 	if ResourceLoader.exists(MODEL):
 		var inst: Node3D = load(MODEL).instantiate()
 		root.add_child(inst)
-		inst.scale = Vector3.ONE * 0.7
+		inst.scale = Vector3.ONE * 0.5
 		anim = inst.find_child("AnimationPlayer", true, false)
 		if anim != null and anim.get_animation_list().size() > 0:
 			var an: String = anim.get_animation_list()[0]
@@ -199,8 +199,11 @@ func _process(dt: float) -> void:
 			r["yaw"] = lerp_angle(r["yaw"], atan2(-dir.x, -dir.z), minf(1.0, dt * 7.0))
 		var side: Vector3 = Vector3(-dir.z, 0, dir.x)
 		var ph: float = r["d"] / 0.36 * TAU
-		r["root"].position = p + side * r["lat"] + Vector3(0, absf(sin(ph)) * 0.012, 0)
+		r["root"].position = p + side * r["lat"] + Vector3(0, 0.0 if r["anim"] != null else absf(sin(ph)) * 0.012, 0)
 		r["root"].rotation.y = r["yaw"]
+		if r["anim"] != null:
+			# one drawn cycle is two steps; play it at the pace the feet actually cover ground
+			r["anim"].speed_scale = r["spd"] / 0.25 * 0.8
 		if r["anim"] == null and r["legs"].is_empty():
 			# no skeleton yet: a stiff waddle stands in for the walk
 			r["root"].rotation.z = sin(ph * 0.5) * 0.1
