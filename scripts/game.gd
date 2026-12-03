@@ -4890,6 +4890,8 @@ func _draw_kfoe(e: Dictionary) -> void:
 	var vid: bool = k3 != null or kwalk(kd[0] + "v").size() > 0
 	if vid:
 		wk = [k3] if k3 != null else kwalk(kd[0] + "v")
+		if k3 != null and kwalk("k3_" + kd[0]).size() > 0:
+			wk = kwalk("k3_" + kd[0])
 		vw2 = "s"
 	var rig2: bool = kd[0] == "r1" and not vid and kimg("rig2_head") != null
 	var rig3: bool = kd[0] == "r3" and not vid and kimg("rig3_head") != null
@@ -4957,7 +4959,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 		if vid:
 			h = kd[1] * K_UNIT * (1.38 if kd[0] == "r1" else 1.32)
 			if k3 != null:
-				h = K3_H[kd[0]][0] * kd[1] / K3_H[kd[0]][1]
+				h = K3_H[kd[0]][0] * kd[1] / K3_H[kd[0]][1] * wk[0].get_height() / float(k3.get_height())
 		w = h * img.get_width() / float(img.get_height())
 	if e["dead"]:
 		if vid and kd[0] == "r5":
@@ -5003,6 +5005,9 @@ func _draw_kfoe(e: Dictionary) -> void:
 		if vid:
 			# the drawn frames carry all the motion; one loop per 0.8 body heights keeps the feet from sliding
 			cyc = e["d"] / (h * (0.8 if kd[0] == "r1" else 0.45)) + floor(e["ph"])
+			if k3 != null:
+				# one gallop cycle carries the rat about two and a half body heights
+				cyc = e["d"] / (K3_H[kd[0]][0] * kd[1] / K3_H[kd[0]][1] * 2.5) + e["ph"]
 			img = wk[int(cyc * wk.size()) % wk.size()]
 			if e.get("blk") != null or (e.has("eat") and not e.has("ate")):
 				img = wk[0]
@@ -5016,7 +5021,7 @@ func _draw_kfoe(e: Dictionary) -> void:
 			tilt = 0.0
 			sx = 1.0
 			sy = 1.0
-			if k3 != null and e.get("blk") == null and not e.has("eat"):
+			if k3 != null and wk.size() == 1 and e.get("blk") == null and not e.has("eat"):
 				hop = absf(sin(cyc * TAU)) * h * 0.07
 				tilt = sin(cyc * TAU) * 0.05
 	var lg: float = sin(clampf(e.get("lunge", 0.0) / 0.2, 0.0, 1.0) * PI) * 9.0 * dirx
