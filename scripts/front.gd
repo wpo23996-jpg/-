@@ -190,7 +190,7 @@ func _menu() -> void:
 	_lbl(page, "后厨保卫战", Rect2(vw * 0.5 - 400, 128, 800, 80), 58, Color(1.0, 0.86, 0.35), 14)
 	var rows: Array = [
 		["btn_yellow", "闯  关", "一关一个房间，守住奶酪", _levels],
-		["btn_green", "挑战赛", "和三位对手同场比分  最好 %d 分" % int(Save.take("challenge")), _go.bind("challenge", 2)],
+		["btn_yellow", "挑战赛", "和三位对手同场比分  最好 %d 分" % int(Save.take("challenge")), _go.bind("challenge", 2)],
 		["btn_yellow", "无尽模式", "看你能撑到第几波  最好第 %d 波" % int(Save.take("endless")), _go.bind("endless", 1)],
 	]
 	for i in rows.size():
@@ -250,7 +250,7 @@ func _levels() -> void:
 		tw.tween_interval(0.07 * i)
 		tw.tween_property(card, "scale", Vector2(1, 1), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(card, "modulate:a", 1.0, 0.2)
-	_btn(page, "btn_green", Rect2(vw * 0.5 - 110, 580, 220, 80), "返  回", 30, _menu)
+	_btn(page, "btn_yellow", Rect2(vw * 0.5 - 110, 580, 220, 80), "返  回", 30, _menu)
 
 
 func _go(mode: String, level: int) -> void:

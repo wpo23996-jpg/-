@@ -55,7 +55,7 @@ const LEVELS: Array = [
 static var cur_level: int = 1
 # "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
 static var mode: String = "story"
-const ORDERS: Array = [["这一波一口奶酪都不丢", "nolose", 40], ["这一波里造或升级 1 座炮台", "build", 25], ["这一波里用 2 张食材卡", "cards", 30]]
+const ORDERS: Array = [["这一波一口奶酪都不丢", "nolose", 20], ["这一波里造或升级 1 座炮台", "build", 12], ["这一波里用 2 张食材卡", "cards", 15]]
 var last_wave: int = 10
 var order: Array = []
 var w_lost: int = 0
@@ -643,9 +643,10 @@ func start_wave() -> void:
 	state = "wave"
 	queue = []
 	spawn_clock = 0.0
-	var n: int = 8 + wave * 3
+	# never more than a phone can draw: past that size the rats get tougher instead of more numerous
+	var n: int = mini(8 + wave * 3, 38)
 	var t: float = 0.5
-	var hpx: float = (1.0 + 0.36 * (wave - 1)) * float(lv["hp"]) * hard
+	var hpx: float = (1.0 + 0.36 * (wave - 1)) * float(lv["hp"]) * hard * (pow(1.11, float(wave - 10)) if wave > 10 else 1.0) * (1.15 if mode == "challenge" else 1.0)
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
@@ -925,7 +926,7 @@ func _process(dt: float) -> void:
 			state = "build"
 			wave_wait = 5.0
 			gold += 20 + wave * 4
-		elif queue.is_empty() and wave < last_wave and spawn_clock > wave_end + 12.0:
+		elif queue.is_empty() and wave < last_wave and spawn_clock > wave_end + 12.0 and foes.size() < 45:
 			# the next wave does not wait for stragglers
 			gold += 20 + wave * 4
 			start_wave()
@@ -1361,17 +1362,17 @@ func _build_hud() -> void:
 	_btn(ui, "btn_yellow", Rect2(vw - 320, 640, 170, 68), fire_cannon)
 	hud["cannon"] = _num(ui, "主炮", Rect2(vw - 320, 640, 170, 64), 26, Color(0.35, 0.2, 0.05))
 	ui = full
-	_btn(ui, "btn_green", Rect2(12, 10, 104, 46), _on_speed)
+	_btn(ui, "btn_yellow", Rect2(12, 10, 104, 46), _on_speed)
 	hud["speed"] = _num(ui, "x1", Rect2(12, 10, 104, 42), 22)
 	_btn(ui, "btn_yellow", Rect2(122, 10, 96, 46), _to_menu)
 	_num(ui, "菜单", Rect2(122, 10, 96, 42), 20, Color(0.35, 0.2, 0.05))
 	hud["next"] = _num(ui, "", Rect2(226, 12, 220, 40), 22)
 	# the order ticket for this wave
-	hud["ticket"] = _img(ui, "ticket", Rect2(8, 150, 250, 150))
-	hud["order"] = _num(ui, "", Rect2(30, 176, 206, 62), 17, Color(0.3, 0.17, 0.06))
+	hud["ticket"] = _img(ui, "ticket", Rect2(6, 140, 170, 300))
+	hud["order"] = _num(ui, "", Rect2(30, 215, 122, 110), 16, Color(0.3, 0.17, 0.06))
 	hud["order"].autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	hud["order"].remove_theme_constant_override("outline_size")
-	hud["order2"] = _num(ui, "", Rect2(30, 240, 206, 30), 18, Color(0.6, 0.25, 0.05))
+	hud["order2"] = _num(ui, "", Rect2(26, 335, 130, 30), 16, Color(0.6, 0.25, 0.05))
 	hud["order2"].remove_theme_constant_override("outline_size")
 	var tb := ColorRect.new()
 	tb.color = Color(0.1, 0.05, 0.02, 0.72)
@@ -1550,7 +1551,7 @@ func _end_screen(won: bool) -> void:
 		_img(ui, "ic_star" if i < stars else "ic_star_off", Rect2(vw * 0.5 - 135 + i * 95, 290, 80, 80))
 	_num(ui, line, Rect2(vw * 0.5 - 200, 390, 400, 50), 28, Color(0.35, 0.2, 0.1))
 	var onward: bool = mode == "story" and won and level < LEVELS.size()
-	_btn(ui, "btn_green", Rect2(vw * 0.5 - 205, 480, 200, 82), _next_level if onward else _restart)
+	_btn(ui, "btn_yellow", Rect2(vw * 0.5 - 205, 480, 200, 82), _next_level if onward else _restart)
 	_num(ui, "下一关" if onward else "再来一局", Rect2(vw * 0.5 - 205, 480, 200, 76), 26, Color(0.1, 0.25, 0.05))
 	_btn(ui, "btn_yellow", Rect2(vw * 0.5 + 5, 480, 200, 82), _to_menu)
 	_num(ui, "回菜单", Rect2(vw * 0.5 + 5, 480, 200, 76), 26, Color(0.35, 0.2, 0.05))
