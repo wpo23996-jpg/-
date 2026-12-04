@@ -77,6 +77,7 @@ var spawn_clock: float = 0.0
 var wave_end: float = 0.0
 # each later level is tougher than the one before: more health per rat and less starting gold
 var level: int = 1
+var hard: float = 1.0
 var sel: int = -1
 var armed: String = ""
 var chef: Variant = null
@@ -109,6 +110,8 @@ func _ready() -> void:
 	road_w = lv["road"]
 	gold = 210 - 10 * (level - 1)
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--hard="):
+			hard = a.substr(7).to_float()
 		if a == "--demo":
 			demo = true
 		elif a.begins_with("--fast="):
@@ -499,7 +502,7 @@ func start_wave() -> void:
 	spawn_clock = 0.0
 	var n: int = 8 + wave * 3
 	var t: float = 0.5
-	var hpx: float = (1.0 + 0.36 * (wave - 1)) * (1.0 + 0.2 * (level - 1))
+	var hpx: float = (1.0 + 0.36 * (wave - 1)) * (1.0 + 0.2 * (level - 1)) * hard
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
