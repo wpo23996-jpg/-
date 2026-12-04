@@ -5,6 +5,7 @@ GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview
 # the 3D game: a headless self-played run of the whole level for the result, then a recorded stretch to look at
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d.txt ) &
+( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=1 --dress 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_dress.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_dress.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=2 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_2.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_2.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=3 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_3.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_3.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=4 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_4.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_4.txt ) &
@@ -14,13 +15,13 @@ mkdir -p preview
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=1 --mode=versus 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_versus.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_versus.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=2 --mode=solo 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_solo.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_solo.txt ) &
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 700 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=2 --level=3 --mode=raid > preview/log_3d.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=3 --level=1 > preview/log_3d.txt 2>&1
 if [ -s preview/raw4.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw4.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/walk3d.mp4
 fi
 rm -f preview/raw4.avi
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 700 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw5.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=2 --level=1 --mode=versus > preview/log_3d5.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw5.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=3 --level=1 --dress > preview/log_3d5.txt 2>&1
 if [ -s preview/raw5.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw5.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/level5.mp4
 fi

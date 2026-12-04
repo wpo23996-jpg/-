@@ -53,6 +53,13 @@ const LEVELS: Array = [
 		"demo": [Vector2(730, 275), Vector2(940, 275), Vector2(385, 232), Vector2(1300, 235), Vector2(300, 480), Vector2(1380, 480), Vector2(565, 460), Vector2(1110, 460)]},
 ]
 static var cur_level: int = 1
+# art-upgrade prototype (Art Bible section 6 and the environment-dressing audit). Off by default:
+# with dress == false the scene is built exactly as on the stable branch. It changes looks only,
+# never lanes, blocks, road width or the cannon position.
+static var dress: bool = false
+const INK_COL: Color = Color("2A1810")
+var blob_mesh: PlaneMesh
+var blob_sh: Shader
 # "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
 static var mode: String = "story"
 const ORDERS: Array = [["这一波一口奶酪都不丢", "nolose", 20], ["这一波里造或升级 1 座炮台", "build", 12], ["这一波里用 2 张食材卡", "cards", 15]]
@@ -178,6 +185,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--hard="):
 			hard = a.substr(7).to_float()
+		if a == "--dress":
+			dress = true
 		if a == "--demo":
 			demo = true
 		elif a.begins_with("--fast="):
@@ -195,7 +204,7 @@ func _ready() -> void:
 		lane_tot.append(tot)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.6, 0.45)
+	env.background_color = Color("1E1418") if dress else Color(0.55, 0.6, 0.45)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
 	env.ambient_light_energy = 0.36
@@ -206,7 +215,7 @@ func _ready() -> void:
 	add_child(sun)
 	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
-	sun.light_color = Color(1.0, 0.97, 0.93)
+	sun.light_color = Color(1.0, 0.93, 0.82) if dress else Color(1.0, 0.97, 0.93)
 	sun.light_energy = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -234,6 +243,8 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
 	add_child(ground)
 	front = Vector3(0.0, sin(elev), cos(elev)) * 3.2
+	if dress:
+		_dress_board()
 	var gl := Shader.new()
 	gl.code = """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
@@ -284,28 +295,37 @@ render_mode specular_disabled;
 uniform vec3 tint = vec3(1.0);
 uniform float flash = 0.0;
 uniform vec3 room = vec3(1.0);
+uniform float sat = 0.72;
+uniform float hl = 0.0;
+uniform float cool = 0.0;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 void fragment() {
 	vec3 c = texture(tex, UV).rgb * 1.12 * tint;
 	// pull the colours toward the muted, inked look of the painted rooms
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
-	c = mix(vec3(lum), c, 0.72) * room;
+	c = mix(vec3(lum), c, sat) * room;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = c * (0.36 + 0.14 * step(0.45, ndv)) + vec3(flash);
+	// one hard highlight toward the upper left, the same light direction as the interface art
+	float spot = step(0.86, dot(normalize(NORMAL), normalize(vec3(-0.5, 0.62, 0.6))));
+	EMISSION = c * (0.36 + 0.14 * step(0.45, ndv)) + c * hl * spot + vec3(flash);
 }
 void light() {
 	float band = smoothstep(0.08, 0.2, dot(NORMAL, LIGHT));
 	DIFFUSE_LIGHT += vec3(0.36, 0.345, 0.32) * band * mix(0.4, 1.0, ATTENUATION);
+	// the shaded side leans cool purple-brown instead of going grey
+	DIFFUSE_LIGHT += vec3(0.05, 0.035, 0.11) * cool * (1.0 - band);
 }
 """
 	ink = Shader.new()
 	ink.code = """shader_type spatial;
 render_mode unshaded, cull_front;
 uniform float width = 0.02;
+uniform vec3 col : source_color = vec3(0.17, 0.11, 0.08);
+uniform float own = 0.0;
 void vertex() { VERTEX += NORMAL * width; }
-void fragment() { ALBEDO = vec3(0.17, 0.11, 0.08); }
+void fragment() { ALBEDO = mix(vec3(0.17, 0.11, 0.08), col, own); }
 """
 	bar_sh = Shader.new()
 	bar_sh.code = """shader_type spatial;
@@ -356,7 +376,8 @@ void fragment() {
 		chef["spd"] *= 1.9
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = csize
+	# with the counter edge on, the camera steps back just far enough to show the whole edge
+	cam.size = csize + 1.5 if dress else csize
 	cam.far = 200.0
 	add_child(cam)
 	tgt = Vector3(9.6, 0.0, 5.4 * zs)
@@ -377,16 +398,116 @@ func drop(arr: Array, item: Variant) -> void:
 
 
 # ---------- models
+func _blob(tilt: Node3D, size: float, lean_deg: float) -> void:
+	# a soft dark oval on the floor so a figure stands on the room instead of floating over it
+	if blob_mesh == null:
+		blob_mesh = PlaneMesh.new()
+		blob_mesh.size = Vector2(1.0, 1.0)
+		blob_sh = Shader.new()
+		blob_sh.code = """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+void fragment() {
+	float d = clamp(1.0 - length(UV - 0.5) * 2.0, 0.0, 1.0);
+	ALBEDO = vec3(0.07, 0.035, 0.03);
+	ALPHA = smoothstep(0.0, 0.55, d) * 0.42;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = blob_sh
+	var n := MeshInstance3D.new()
+	n.mesh = blob_mesh
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.scale = Vector3(size, 1.0, size * 0.8)
+	n.rotation.x = deg_to_rad(lean_deg)
+	n.position = Vector3(0.0, 0.025, 0.0)
+	tilt.add_child(n)
+
+
+func _slab(pos: Vector3, size: Vector3, col: Color, shadow: bool) -> void:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col
+	var b := BoxMesh.new()
+	b.size = size
+	var n := MeshInstance3D.new()
+	n.mesh = b
+	n.material_override = m
+	n.position = pos
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+func _dress_board() -> void:
+	# the painted room sits inside a thick wooden counter edge: a raised lip all round, a lighter bevel
+	# on its inner side, an ink line where it meets the painting, and a deep front face toward the camera
+	var w: float = 19.2
+	var d: float = 10.8 * zs
+	var lip: float = 0.62
+	var top: float = 0.24
+	var wood := Color("C4803F")
+	var bevel := Color("E7AE6A")
+	var face := Color("7C4A26")
+	var c := Vector3(w * 0.5, 0.0, d * 0.5)
+	# [centre x, centre z, size x, size z]
+	var sides: Array = [
+		[c.x, -lip * 0.5, w + lip * 2.0, lip],
+		[c.x, d + lip * 0.5, w + lip * 2.0, lip],
+		[-lip * 0.5, c.z, lip, d],
+		[w + lip * 0.5, c.z, lip, d],
+	]
+	for sd in sides:
+		_slab(Vector3(sd[0], top * 0.5, sd[1]), Vector3(sd[2], top, sd[3]), wood, true)
+	var bw: float = 0.1
+	var inner: Array = [
+		[c.x, -bw * 0.5, w + bw * 2.0, bw],
+		[c.x, d + bw * 0.5, w + bw * 2.0, bw],
+		[-bw * 0.5, c.z, bw, d],
+		[w + bw * 0.5, c.z, bw, d],
+	]
+	for sd in inner:
+		_slab(Vector3(sd[0], top * 0.5 + 0.004, sd[1]), Vector3(sd[2], top, sd[3]), bevel, false)
+	var iw: float = 0.045
+	var line: Array = [
+		[c.x, iw * 0.5, w, iw],
+		[c.x, d - iw * 0.5, w, iw],
+		[iw * 0.5, c.z, iw, d],
+		[w - iw * 0.5, c.z, iw, d],
+	]
+	for sd in line:
+		_slab(Vector3(sd[0], 0.006, sd[1]), Vector3(sd[2], 0.012, sd[3]), INK_COL, false)
+	# the counter front, seen below the near edge, and the ink line along the outer rim
+	_slab(Vector3(c.x, -0.9, d + lip + 0.02), Vector3(w + lip * 2.0, 1.8 + top * 2.0, 0.04), face, false)
+	var ow: float = 0.06
+	var outer: Array = [
+		[c.x, -lip - ow * 0.5, w + lip * 2.0 + ow * 2.0, ow],
+		[c.x, d + lip + ow * 0.5, w + lip * 2.0 + ow * 2.0, ow],
+		[-lip - ow * 0.5, c.z, ow, d + lip * 2.0],
+		[w + lip + ow * 0.5, c.z, ow, d + lip * 2.0],
+	]
+	for sd in outer:
+		_slab(Vector3(sd[0], top * 0.5 + 0.008, sd[1]), Vector3(sd[2], top, sd[3]), INK_COL, false)
+
+
 func skin(inst: Node3D, shade: Vector3 = Vector3.ONE, world_scale: float = 0.4) -> ShaderMaterial:
 	var vm := ShaderMaterial.new()
 	vm.shader = toon
 	vm.set_shader_parameter("tint", shade)
 	var rc: Color = lv.get("tint", Color(1, 1, 1))
+	if dress:
+		# brighter than the map, calmer than the interface: fuller colour, only half of the room tint
+		rc = rc.lerp(Color(1, 1, 1), 0.5)
+		vm.set_shader_parameter("sat", 0.9)
+		vm.set_shader_parameter("hl", 0.22)
+		vm.set_shader_parameter("cool", 1.0)
 	vm.set_shader_parameter("room", Vector3(rc.r, rc.g, rc.b))
 	# a dark ink line around every figure, like the outlines in the painting
 	var om := ShaderMaterial.new()
 	om.shader = ink
-	om.set_shader_parameter("width", 0.016 / maxf(world_scale, 0.05))
+	om.set_shader_parameter("width", (0.02 if dress else 0.016) / maxf(world_scale, 0.05))
+	if dress:
+		om.set_shader_parameter("col", INK_COL)
+		om.set_shader_parameter("own", 1.0)
 	vm.next_pass = om
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m0 = mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
@@ -409,6 +530,8 @@ func _make_tower(k: String, td: Array, pos: Vector3) -> Variant:
 	root.add_child(inst)
 	inst.scale = Vector3.ONE * td[1] * TS * 0.2
 	skin(inst, Vector3.ONE, td[1] * TS)
+	if dress:
+		_blob(tilt, td[1] * TS * 1.05, lean * 0.55)
 	return {"k": k, "tilt": tilt, "root": root, "inst": inst, "td": td, "yaw": PI * 0.75, "cd": 0.3, "kick": 0.0, "lvl": 1, "grow": 0.2, "cats": [], "spot": -1}
 
 
@@ -444,6 +567,8 @@ func _unit(k: String) -> Dictionary:
 	bar.position = Vector3(0, 1.7 * kd[1] * sz + 0.12, 0)
 	bar.visible = false
 	tilt.add_child(bar)
+	if dress:
+		_blob(tilt, kd[5] * sz * 3.0, lean)
 	var u: Dictionary = {"k": k, "tilt": tilt, "root": root, "inst": inst, "anim": anim, "lens": lens, "an": "", "mat": vm, "bar": bar, "barm": bm,
 		"hp": kd[6], "max": kd[6], "rad": kd[5] * sz, "spd": kd[4], "cur": kd[4], "stride": kd[2] * kd[1] * sz, "yaw": 0.0, "pos": Vector3.ZERO, "dir": Vector3(0, 0, 1),
 		"state": "walk", "t": 0.0, "lastph": 0.0, "hit": 0.0, "slow": 0.0, "burn": 0.0, "frozen": 0.0, "swing": false, "foe": null, "held": null}
