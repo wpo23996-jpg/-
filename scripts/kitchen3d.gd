@@ -653,7 +653,8 @@ func _solo(dt: float) -> void:
 # ---------- rats bought one at a time: by the player in a raid, by both sides in a versus match
 func incoming(kind: String) -> void:
 	# bought rats toughen as the match goes on, so no kitchen can hold out for ever
-	var hpx: float = float(lv["hp"]) * (0.45 if kind == "king" else 0.8) * (1.0 + clock / (150.0 if mode == "raid" else 75.0))
+	var grow: float = pow(1.7, clock / 60.0) * 1.3 if mode == "raid" else pow(1.6, clock / 60.0)
+	var hpx: float = float(lv["hp"]) * (0.6 if kind == "king" else 0.8) * grow
 	_add_foe(kind, randi() % lanes.size(), hpx)
 
 
@@ -676,8 +677,8 @@ func _duel(dt: float) -> void:
 	if inc_t >= 1.0:
 		inc_t -= 1.0
 		# a raided kitchen earns slowly and gets nothing for kills, or the rats could never get through
-		gold += 3 if mode == "raid" else 5
-		coins += 8
+		gold += 2 if mode == "raid" else 5
+		coins += 10
 	if mode == "raid":
 		time_left -= dt
 		if time_left <= 0.0:
