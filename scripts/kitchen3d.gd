@@ -26,14 +26,15 @@ const TOWERS: Dictionary = {
 const US: float = 0.8
 const TS: float = 0.96
 const HS: float = 0.78
+# rat health per level ("hp") is set from self-play runs, because a shorter road is harder at the same health
 # every level: its painting (1672 x 941), the roads rats follow, furniture nobody can build on,
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
-	{"map": "map_k2.png", "road": 0.86, "cannon": Vector2(1385, 530),
+	{"map": "map_k2.png", "hp": 1.55, "road": 0.86, "cannon": Vector2(1385, 530),
 		"lanes": [[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)]],
 		"blocks": [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)],
 		"demo": [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]},
-	{"map": "map_k3.png", "road": 0.8, "cannon": Vector2(1330, 400),
+	{"map": "map_k3.png", "hp": 1.3, "road": 0.8, "cannon": Vector2(1330, 400),
 		"lanes": [[Vector2(110, 290), Vector2(126, 312), Vector2(150, 340), Vector2(178, 365), Vector2(210, 385), Vector2(245, 394), Vector2(280, 395), Vector2(311, 386), Vector2(340, 370), Vector2(366, 346), Vector2(390, 320), Vector2(414, 298), Vector2(440, 280), Vector2(469, 268), Vector2(500, 262), Vector2(535, 263), Vector2(570, 270), Vector2(600, 282), Vector2(625, 300), Vector2(655, 350), Vector2(656, 380), Vector2(650, 410), Vector2(620, 460), Vector2(602, 485), Vector2(585, 510), Vector2(570, 560), Vector2(590, 610), Vector2(640, 640), Vector2(670, 644), Vector2(700, 640), Vector2(725, 624), Vector2(745, 600), Vector2(759, 572), Vector2(770, 540), Vector2(780, 506), Vector2(790, 470), Vector2(799, 434), Vector2(810, 400), Vector2(823, 370), Vector2(840, 345), Vector2(890, 315), Vector2(924, 308), Vector2(960, 305), Vector2(996, 308), Vector2(1030, 315), Vector2(1080, 345), Vector2(1100, 368), Vector2(1115, 395), Vector2(1125, 450), Vector2(1121, 480), Vector2(1115, 510), Vector2(1110, 560), Vector2(1130, 600), Vector2(1180, 620), Vector2(1209, 616), Vector2(1240, 605), Vector2(1271, 590), Vector2(1300, 570), Vector2(1326, 545), Vector2(1350, 520), Vector2(1374, 498), Vector2(1400, 480), Vector2(1429, 470), Vector2(1460, 465), Vector2(1491, 465), Vector2(1520, 470), Vector2(1570, 490)]],
 		"blocks": [Rect2(0, 0, 1672, 235), Rect2(0, 0, 230, 250), Rect2(0, 340, 80, 420), Rect2(40, 590, 260, 270), Rect2(330, 355, 250, 190), Rect2(855, 355, 200, 180), Rect2(915, 570, 200, 220), Rect2(1500, 215, 172, 400), Rect2(1600, 600, 72, 341)],
 		"demo": [Vector2(420, 640), Vector2(690, 500), Vector2(1220, 480), Vector2(1200, 700), Vector2(250, 500), Vector2(640, 740), Vector2(740, 330), Vector2(840, 650)]},
@@ -502,7 +503,7 @@ func start_wave() -> void:
 	spawn_clock = 0.0
 	var n: int = 8 + wave * 3
 	var t: float = 0.5
-	var hpx: float = (1.0 + 0.36 * (wave - 1)) * (1.0 + 0.2 * (level - 1)) * hard
+	var hpx: float = (1.0 + 0.36 * (wave - 1)) * float(lv["hp"]) * hard
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
