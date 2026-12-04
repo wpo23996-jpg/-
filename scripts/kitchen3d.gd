@@ -26,18 +26,17 @@ const TOWERS: Dictionary = {
 const US: float = 0.8
 const TS: float = 0.96
 const HS: float = 0.78
-const ROAD_W: float = 1.0
-# level 1 map, in pixels of the 1536 x 864 painting: the two roads, the scenery nobody can build on, self-play build points
+const ROAD_W: float = 0.86
+# level 1 map, in pixels of the 1672 x 941 painting: the road from the mouse hole to the pantry, furniture nobody can build on, self-play build points
 const MAP_LANES: Array = [
-	[Vector2(-60, 512), Vector2(-38, 512), Vector2(-6, 512), Vector2(29, 512), Vector2(60, 510), Vector2(93, 505), Vector2(123, 499), Vector2(150, 490), Vector2(187, 473), Vector2(220, 450), Vector2(241, 429), Vector2(261, 405), Vector2(280, 380), Vector2(297, 353), Vector2(313, 325), Vector2(330, 300), Vector2(358, 269), Vector2(390, 245), Vector2(429, 230), Vector2(470, 225), Vector2(507, 232), Vector2(540, 250), Vector2(568, 277), Vector2(590, 310), Vector2(602, 335), Vector2(611, 363), Vector2(620, 390), Vector2(629, 431), Vector2(640, 470), Vector2(658, 508), Vector2(680, 540), Vector2(709, 565), Vector2(740, 580), Vector2(771, 583), Vector2(800, 575), Vector2(828, 557), Vector2(850, 530), Vector2(862, 493), Vector2(870, 450), Vector2(873, 420), Vector2(876, 390), Vector2(880, 360), Vector2(887, 331), Vector2(897, 303), Vector2(910, 280), Vector2(938, 255), Vector2(970, 240), Vector2(1005, 237), Vector2(1040, 245), Vector2(1072, 263), Vector2(1100, 290), Vector2(1115, 314), Vector2(1128, 342), Vector2(1140, 370), Vector2(1150, 397), Vector2(1160, 424), Vector2(1170, 450), Vector2(1188, 487), Vector2(1210, 520), Vector2(1239, 549), Vector2(1270, 570), Vector2(1300, 578), Vector2(1330, 575), Vector2(1360, 558), Vector2(1385, 530), Vector2(1400, 492), Vector2(1410, 450), Vector2(1419, 409), Vector2(1430, 370), Vector2(1447, 337), Vector2(1470, 310), Vector2(1502, 294), Vector2(1536, 285), Vector2(1572, 281), Vector2(1600, 280)],
-	[Vector2(925, 690), Vector2(880, 700), Vector2(854, 703), Vector2(822, 705), Vector2(790, 705), Vector2(757, 703), Vector2(722, 698), Vector2(690, 690), Vector2(661, 677), Vector2(634, 659), Vector2(610, 640), Vector2(589, 618), Vector2(569, 593), Vector2(550, 570), Vector2(530, 548), Vector2(511, 527), Vector2(490, 510), Vector2(456, 494), Vector2(420, 490), Vector2(384, 500), Vector2(350, 520), Vector2(329, 537), Vector2(310, 558), Vector2(290, 580), Vector2(271, 604), Vector2(251, 629), Vector2(230, 650), Vector2(202, 667), Vector2(171, 681), Vector2(150, 690)],
+	[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)],
 ]
-const MAP_BLOCKS: Array = [Rect2(0, 0, 310, 250), Rect2(305, 0, 205, 170), Rect2(535, 0, 425, 225), Rect2(975, 0, 445, 310), Rect2(1380, 0, 156, 220), Rect2(0, 240, 150, 210), Rect2(640, 255, 170, 135), Rect2(930, 320, 170, 160), Rect2(1470, 390, 66, 210), Rect2(0, 610, 235, 254), Rect2(305, 665, 170, 199), Rect2(475, 755, 290, 109), Rect2(795, 740, 205, 124), Rect2(1030, 615, 280, 249), Rect2(1380, 640, 156, 224)]
-const MAP_DEMO: Array = [Vector2(440, 330), Vector2(430, 420), Vector2(745, 470), Vector2(1290, 450), Vector2(1290, 360), Vector2(190, 335), Vector2(900, 610), Vector2(1100, 560)]
+const MAP_BLOCKS: Array = [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(795, 750, 295, 125), Rect2(1160, 725, 90, 65)]
+const MAP_DEMO: Array = [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
 var elev: float = deg_to_rad(52.0)
-var s: float = 19.2 / 1536.0
+var s: float = 19.2 / 1672.0
 var zs: float = 1.0
 var lean: float = 38.0
 var lanes: Array = []
@@ -109,7 +108,7 @@ func _ready() -> void:
 		lane_tot.append(tot)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.45, 0.62, 0.36)
+	env.background_color = Color(0.55, 0.6, 0.45)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
 	env.ambient_light_energy = 0.36
@@ -136,7 +135,7 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 """
 	var gm := ShaderMaterial.new()
 	gm.shader = gs
-	gm.set_shader_parameter("tex", load("res://assets/kitchen/map_k1.png"))
+	gm.set_shader_parameter("tex", load("res://assets/kitchen/map_k2.png"))
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(19.2, 10.8 * zs)
@@ -201,7 +200,7 @@ void fragment() {
 	mark.visible = false
 	add_child(mark)
 	# the hand-fired popcorn cannon by the cheese, and the chef on the road
-	var kc := Vector2(980.0, 560.0)
+	var kc := Vector2(1385.0, 530.0)
 	cannon = _make_tower("pop", ["tw_pop.glb", 1.0, 30.0, 0.0, Color(1.0, 0.95, 0.7), true, 14.0, 1.2, 0, "主炮"], Vector3(kc.x * s, 0.0, kc.y * s * zs))
 	if cannon != null:
 		cannon["grow"] = 1.0
