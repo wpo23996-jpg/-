@@ -10,15 +10,17 @@ mkdir -p preview
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=4 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_4.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_4.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=5 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_5.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_5.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=1 --mode=endless 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_endless.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_endless.txt ) &
-( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=2 --mode=challenge 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_challenge.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_challenge.txt ) &
+( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=3 --mode=raid 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_raid.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_raid.txt ) &
+( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=1 --mode=versus 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_versus.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_versus.txt ) &
+( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=2 --mode=solo 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim_solo.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim_solo.txt ) &
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 700 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=3 --level=1 > preview/log_3d.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=2 --level=3 --mode=raid > preview/log_3d.txt 2>&1
 if [ -s preview/raw4.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw4.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/walk3d.mp4
 fi
 rm -f preview/raw4.avi
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 700 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw5.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=3 --level=2 --mode=challenge > preview/log_3d5.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw5.avi --quit-after 900 res://kitchen3d.tscn -- --demo --fast=2 --level=1 --mode=versus > preview/log_3d5.txt 2>&1
 if [ -s preview/raw5.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw5.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/level5.mp4
 fi

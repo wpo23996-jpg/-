@@ -16,6 +16,7 @@ var stage: String = "splash"
 var can_tap: bool = false
 var tap_label: Label
 var specks: Array = []
+var cards: Array = []
 var auto: bool = false
 
 
@@ -149,6 +150,7 @@ func _title(x: float, y: float, size: int) -> Control:
 
 
 func _clear() -> void:
+	cards = []
 	for c in page.get_children():
 		c.queue_free()
 
@@ -181,6 +183,11 @@ func _process(dt: float) -> void:
 		n.position.x += sin(t * 0.9 + sp[2]) * 10.0 * dt
 		if n.position.y < -10.0:
 			n.position = Vector2(randf() * vw, 730.0)
+	if stage == "menu":
+		# the cards breathe a little so the page never sits still
+		for c in cards:
+			if is_instance_valid(c[0]):
+				c[0].scale = Vector2.ONE * (1.0 + 0.012 * sin(t * 2.2 + c[1] * 0.9))
 	if stage == "splash":
 		if t > 2.4:
 			can_tap = true
@@ -211,29 +218,45 @@ func _menu() -> void:
 	t = 0.0
 	var tv := create_tween().set_parallel(true)
 	tv.tween_property(veil, "color:a", 0.0, 0.5)
-	tv.tween_property(band, "modulate:a", 1.0, 0.5)
-	_title(20, 24, 76)
+	tv.tween_property(band, "modulate:a", 0.0, 0.5)
+	_title(vw * 0.5 - 310, 30, 84)
+	# one wooden card per way to play; a painted picture replaces the icon when assets/kitchen/ui3/mode_<key>.png exists
 	var rows: Array = [
-		["ic_star", "闯  关", "一关一个房间，守住奶酪", _levels],
-		["ic_trophy", "挑战赛", "和三位对手同场比分  最好 %d 分" % int(Save.take("challenge")), _go.bind("challenge", 2)],
-		["ic_skull", "无尽模式", "看你能撑到第几波  最好第 %d 波" % int(Save.take("endless")), _go.bind("endless", 1)],
+		["story", "ic_star", "闯  关", "一关一个房间\n守住奶酪", _levels],
+		["versus", "ic_trophy", "对  决", "边守家边派鼠\n先偷光对面", _go.bind("versus", 1)],
+		["raid", "ic_cheese", "当老鼠", "你指挥鼠群\n偷电脑的厨房", _go.bind("raid", 3)],
+		["solo", "skill", "只靠主厨", "不能造塔\n一个人满场打", _go.bind("solo", 2)],
+		["endless", "ic_skull", "无  尽", "最远第 %d 波" % int(Save.take("endless")), _go.bind("endless", 1)],
 	]
+	var w: float = 204.0
+	var x0: float = vw * 0.5 - (rows.size() * w + (rows.size() - 1) * 14.0) * 0.5
 	for i in rows.size():
-		var y: float = 262.0 + i * 138.0
-		var x: float = 70.0 + i * 26.0
-		var b: TextureButton = _btn(page, "btn_yellow", Rect2(x, y, 330, 98), rows[i][1], 38, rows[i][3])
-		b.rotation = -0.03 + 0.03 * (i % 2)
-		var ic: TextureRect = _img(b, rows[i][0], Rect2(-34, 8, 82, 82))
-		ic.rotation = -0.2
-		var note: Label = _lbl(page, rows[i][2], Rect2(x - 20, y + 92, 420, 32), 19, Color(1.0, 0.95, 0.85), 8)
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		note.position.x = x + 20
-		b.position.x = -360.0
-		note.modulate = Color(1, 1, 1, 0)
+		var card := Control.new()
+		card.position = Vector2(x0 + i * (w + 14.0), 330.0)
+		card.size = Vector2(w, 330.0)
+		card.pivot_offset = Vector2(w * 0.5, 330.0)
+		card.rotation = -0.025 + 0.025 * (i % 2) * 2.0
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		page.add_child(card)
+		var b := TextureButton.new()
+		b.texture_normal = load(UI + "panel.png")
+		b.ignore_texture_size = true
+		b.stretch_mode = TextureButton.STRETCH_SCALE
+		b.size = card.size
+		b.pressed.connect(rows[i][4])
+		card.add_child(b)
+		var pic: String = "mode_" + rows[i][0]
+		if ResourceLoader.exists(UI + pic + ".png"):
+			_img(card, pic, Rect2(22, 40, w - 44, 150))
+		else:
+			_img(card, rows[i][1], Rect2(w * 0.5 - 52, 52, 104, 104))
+		_lbl(card, rows[i][2], Rect2(0, 168, w, 50), 34, Color(0.25, 0.12, 0.04), 0)
+		_lbl(card, rows[i][3], Rect2(10, 218, w - 20, 60), 17, Color(0.4, 0.24, 0.1), 0)
+		card.position.y = 760.0
 		var tw := create_tween()
-		tw.tween_interval(0.12 * i)
-		tw.tween_property(b, "position:x", x, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(note, "modulate", Color(1, 1, 1, 1), 0.2)
+		tw.tween_interval(0.08 * i)
+		tw.tween_property(card, "position:y", 330.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		cards.append([card, i])
 	_lbl(page, "测试版", Rect2(vw - 150, 676, 140, 36), 18, Color(1, 1, 1, 0.7), 6)
 
 

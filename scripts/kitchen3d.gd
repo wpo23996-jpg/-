@@ -68,6 +68,18 @@ var tut: int = -1
 var tut_t: float = 0.0
 var rivals: Array = []
 var rival_t: float = 0.0
+# "raid": the player sends rats at a kitchen the computer defends. "versus": both sides defend and send rats, the
+# rival's kitchen shows in a small window. "solo": no towers, only the chef, the cards and the cannon.
+const RATS: Array = [["grunt", "杂兵鼠", 10], ["shield", "盾牌鼠", 22], ["bomber", "炸弹鼠", 16], ["fat", "胖鼠", 40], ["king", "鼠王", 160]]
+var role: String = "player"
+var peer: Variant = null
+var bot: bool = false
+var duel: bool = false
+var coins: int = 60
+var inc_t: float = 0.0
+var send_t: float = 3.0
+var time_left: float = 240.0
+var aura_t: float = 0.0
 # things that keep the painted room alive: flickering light, rising steam and smoke, drifting specks in the air
 var motes: Array = []
 var fx_t: float = 0.0
@@ -153,6 +165,11 @@ func _ready() -> void:
 		last_wave = 999999
 		wave_wait = 1.0
 	if mode == "endless":
+		last_wave = 999999
+	elif mode == "solo":
+		last_wave = 8
+	duel = mode == "raid" or mode == "versus"
+	if duel:
 		last_wave = 999999
 	elif mode == "challenge":
 		last_wave = 6
@@ -309,7 +326,8 @@ void fragment() {
 	puff_mesh.rings = 4
 	bar_mesh = QuadMesh.new()
 	bar_mesh.size = Vector2(0.34, 0.055)
-	if demo:
+	bot = demo or role == "ai" or mode == "raid" or mode == "menu"
+	if bot:
 		for sp in lv["demo"]:
 			spots.append({"pos": Vector3(sp.x * s, 0.0, sp.y * s * zs), "tower": null})
 	# selection marker: a bright ring on the chosen base
@@ -331,6 +349,11 @@ void fragment() {
 	if cannon != null:
 		cannon["grow"] = 1.0
 	chef = _add_ally("chef", at(0, lane_tot[0] * 0.62))
+	if mode == "solo" and chef != null:
+		chef["pow"] = 3.0
+		chef["max"] *= 6.0
+		chef["hp"] = chef["max"]
+		chef["spd"] *= 1.9
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = csize
@@ -601,13 +624,90 @@ func swing(u: Dictionary, target: Dictionary) -> void:
 	var ap: float = u["anim"].current_animation_position / u["lens"]["attack"]
 	if ap > 0.5 and not u["swing"]:
 		u["swing"] = true
-		hurt(target, KINDS[u["k"]][7])
+		hurt(target, KINDS[u["k"]][7] * float(u.get("pow", 1.0)))
 		_footfall(target["pos"] + Vector3(0, 0.25, 0), 0.0, 2)
 	elif ap < 0.3:
 		u["swing"] = false
 
 
 # ---------- waves
+func _solo(dt: float) -> void:
+	# the chef fights alone: he cannot be knocked out, and his ladle sweeps everything next to him
+	chef["hp"] = chef["max"]
+	aura_t -= dt
+	if aura_t > 0.0:
+		return
+	aura_t = 0.7
+	var any: bool = false
+	for e in foes.duplicate():
+		if e["state"] != "die" and e["pos"].distance_to(chef["pos"]) < 1.25:
+			hurt(e, 5.0 + wave * 0.8)
+			any = true
+	if any:
+		for j in 8:
+			var ang: float = TAU * j / 8.0
+			_puff(chef["pos"] + Vector3(0, 0.3, 0), Vector3(cos(ang), 0.2, sin(ang)) * 1.3, 0.35, 1.4, Color(1, 1, 0.9))
+
+
+# ---------- rats bought one at a time: by the player in a raid, by both sides in a versus match
+func incoming(kind: String) -> void:
+	var hpx: float = float(lv["hp"]) * (0.45 if kind == "king" else 0.8) * (1.0 + clock / 200.0)
+	_add_foe(kind, randi() % lanes.size(), hpx)
+
+
+func _send(i: int) -> void:
+	if state == "won" or state == "lost":
+		return
+	var cost: int = RATS[i][2]
+	if mode == "raid":
+		if coins >= cost:
+			coins -= cost
+			incoming(RATS[i][0])
+	elif peer != null and gold >= cost:
+		gold -= cost
+		peer.incoming(RATS[i][0])
+
+
+func _duel(dt: float) -> void:
+	state = "wave"
+	inc_t += dt
+	if inc_t >= 1.0:
+		inc_t -= 1.0
+		gold += 5
+		coins += 8
+	if mode == "raid":
+		time_left -= dt
+		if time_left <= 0.0:
+			time_left = 0.0
+			state = "won"
+			_end_screen(true)
+			print("GAME3D RAIDOVER cheese=%d kills=%d" % [cheese, kills])
+	# whoever plays by itself here also buys rats now and then
+	if (role == "ai" or demo) and (peer != null or mode == "raid"):
+		send_t -= dt
+		if send_t <= 0.0:
+			send_t = randf_range(1.2, 3.5)
+			var purse: int = coins if mode == "raid" else gold - 90
+			var pick: int = -1
+			for i in RATS.size():
+				if RATS[i][2] <= purse and randf() < 0.55:
+					pick = i
+			if pick >= 0:
+				if mode == "raid":
+					_send(pick)
+				elif towers.size() >= 2:
+					gold -= RATS[pick][2]
+					peer.incoming(RATS[pick][0])
+
+
+func rival_done(player_won: bool) -> void:
+	if state == "won" or state == "lost":
+		return
+	state = "won" if player_won else "lost"
+	_end_screen(player_won)
+	print("GAME3D VERSUS player_won=%s cheese=%d" % [str(player_won), cheese])
+
+
 func score() -> int:
 	return kills * 10 + cheese * 50
 
@@ -653,7 +753,7 @@ func start_wave() -> void:
 	# never more than a phone can draw: past that size the rats get tougher instead of more numerous
 	var n: int = mini(8 + wave * 3, 38)
 	var t: float = 0.5
-	var hpx: float = (1.0 + 0.36 * (wave - 1)) * float(lv["hp"]) * hard * (pow(1.11, float(wave - 10)) if wave > 10 else 1.0)
+	var hpx: float = (1.0 + 0.36 * (wave - 1)) * float(lv["hp"]) * hard * (pow(1.11, float(wave - 10)) if wave > 10 else 1.0) * (0.5 if mode == "solo" else 1.0)
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
@@ -674,6 +774,8 @@ func start_wave() -> void:
 
 
 func build(i: int, k: String) -> bool:
+	if mode == "solo":
+		return false
 	var td: Array = TOWERS[k]
 	if spots[i]["tower"] != null or gold < td[8]:
 		return false
@@ -749,7 +851,7 @@ func zone_col(k: String) -> Color:
 func cast(i: int, pos: Vector3) -> void:
 	if card_cd[i] > 0.0:
 		return
-	card_cd[i] = CARDS[i][3]
+	card_cd[i] = CARDS[i][3] * (0.5 if mode == "solo" else 1.0)
 	w_cards += 1
 	all_cards += 1
 	var k: String = CARDS[i][0]
@@ -763,7 +865,7 @@ func fire_cannon() -> void:
 	var e: Variant = lead_foe()
 	if cannon == null or cannon_cd > 0.0 or e == null:
 		return
-	cannon_cd = 9.0
+	cannon_cd = 4.0 if mode == "solo" else 9.0
 	gun_used = true
 	cannon["kick"] = 1.0
 	_shoot(cannon, e, 14.0)
@@ -772,8 +874,19 @@ func fire_cannon() -> void:
 func use_skill() -> void:
 	if skill_cd > 0.0:
 		return
-	skill_cd = 30.0
 	gun_used = true
+	if mode == "solo" and chef != null:
+		# the chef's stomp: everything close to him takes a heavy hit
+		skill_cd = 10.0
+		_toast("震锅")
+		for e in foes.duplicate():
+			if e["pos"].distance_to(chef["pos"]) < 2.6:
+				hurt(e, 26.0)
+		for j in 20:
+			var ang: float = TAU * j / 20.0
+			_puff(chef["pos"] + Vector3(0, 0.15, 0), Vector3(cos(ang), 0.3, sin(ang)) * 2.4, 0.6, 2.2, Color(1.0, 0.85, 0.5))
+		return
+	skill_cd = 30.0
 	rally = 7.0
 	_toast("全员开工")
 	if chef != null:
@@ -902,14 +1015,17 @@ func _process(dt: float) -> void:
 	clock += dt
 	if mode == "menu":
 		cheese = 20
+	if mode == "menu" or role == "ai":
 		ui.visible = false
+	if mode == "solo" and chef != null:
+		_solo(dt)
 	_ambient(dt)
 	_tutorial(dt)
 	_rivals(dt)
 	if state == "won" or state == "lost":
 		_sync_hud()
 		return
-	if demo:
+	if bot:
 		_demo(dt)
 	cannon_cd = maxf(0.0, cannon_cd - dt)
 	skill_cd = maxf(0.0, skill_cd - dt)
@@ -917,7 +1033,9 @@ func _process(dt: float) -> void:
 	for i in 3:
 		card_cd[i] = maxf(0.0, card_cd[i] - dt)
 	# ---- waves
-	if state == "build":
+	if duel:
+		_duel(dt)
+	elif state == "build":
 		wave_wait -= dt
 		if wave_wait <= 0.0:
 			start_wave()
@@ -1230,7 +1348,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = ev
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or mode == "menu":
+	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or mode == "menu" or mode == "raid" or role == "ai":
 		return
 	if state == "won" or state == "lost":
 		return
@@ -1242,6 +1360,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ci = i
 		cast(ci, g)
 		armed = ""
+		return
+	if mode == "solo" and armed == "" and chef != null:
+		var nr0: Array = nearest_road(g)
+		chef["post"] = at(nr0[0], nr0[1])
+		chef_moved = true
+		mark.visible = true
+		mark.position = chef["post"] + Vector3(0, 0.03, 0)
 		return
 	if chef_sel and chef != null:
 		var nr: Array = nearest_road(g)
@@ -1395,6 +1520,47 @@ func _build_hud() -> void:
 	hud["tut"] = _num(ui, "", Rect2(vw * 0.5 - 380, 78, 760, 54), 24)
 	if mode == "story" and level == 1 and not demo and not bool(Save.take("tutorial")):
 		tut = 0
+	if mode == "raid":
+		# the defending kitchen plays itself: its cards and cannon are not the player's to press
+		bl.visible = false
+		br.visible = false
+		_toast("派老鼠去偷奶酪，4 分钟内偷光算赢")
+	if mode == "solo":
+		_toast("不能造塔：点路面让主厨过去，他身边的老鼠都会挨打")
+	if duel and role == "player":
+		for i in RATS.size():
+			var rx: float = vw * 0.5 - 235.0 + i * 96.0
+			var rb: TextureButton = _btn(ui, "ring_btn", Rect2(rx, 622, 90, 90), _send.bind(i))
+			_num(rb, RATS[i][1], Rect2(-15, 18, 120, 26), 15)
+			_num(rb, str(RATS[i][2]), Rect2(-5, 44, 100, 26), 18, Color(1.0, 0.85, 0.3))
+			hud["rat%d" % i] = rb
+		_num(ui, "派老鼠进攻", Rect2(vw * 0.5 - 200, 592, 400, 30), 18)
+	if mode == "versus" and role == "player":
+		# the rival's kitchen, live, in a small framed window
+		var frame := ColorRect.new()
+		frame.color = Color(0.2, 0.1, 0.04)
+		frame.position = Vector2(vw - 724, 6)
+		frame.size = Vector2(316, 182)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ui.add_child(frame)
+		var svc := SubViewportContainer.new()
+		svc.stretch = true
+		svc.position = Vector2(vw - 720, 10)
+		svc.size = Vector2(308, 174)
+		svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ui.add_child(svc)
+		var sv := SubViewport.new()
+		sv.own_world_3d = true
+		sv.gui_disable_input = true
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		svc.add_child(sv)
+		var other: Variant = load("res://kitchen3d.tscn").instantiate()
+		other.role = "ai"
+		other.peer = self
+		sv.add_child(other)
+		peer = other
+		hud["foe"] = _num(ui, "", Rect2(vw - 720, 150, 308, 30), 18)
+		_toast("造塔守家，派老鼠攻对面，谁的奶酪先光谁输")
 	if mode == "challenge":
 		var rb := ColorRect.new()
 		rb.color = Color(0.1, 0.05, 0.02, 0.6)
@@ -1441,13 +1607,23 @@ func _sync_hud() -> void:
 	if not hud.has("coin"):
 		return
 	hud["life"].text = str(cheese)
-	hud["coin"].text = str(gold)
+	hud["coin"].text = str(coins if mode == "raid" else gold)
 	hud["wave"].text = ("%d/%d" % [wave, last_wave]) if mode != "endless" else str(wave)
+	if mode == "raid":
+		hud["wave"].text = "%d:%02d" % [int(time_left) / 60, int(time_left) % 60]
+	elif mode == "versus":
+		hud["wave"].text = "对决"
+		if peer != null and hud.has("foe"):
+			hud["foe"].text = "对手奶酪 %d" % peer.cheese
+	for i in RATS.size():
+		if hud.has("rat%d" % i):
+			var can: bool = (coins if mode == "raid" else gold) >= RATS[i][2]
+			hud["rat%d" % i].modulate = Color(1, 1, 1) if can else Color(0.55, 0.55, 0.55)
 	for i in 3:
 		hud["card%d" % i].text = "" if card_cd[i] <= 0.0 else str(int(ceil(card_cd[i])))
 	hud["skill"].text = "" if skill_cd <= 0.0 else str(int(ceil(skill_cd)))
 	hud["cannon"].text = "主炮" if cannon_cd <= 0.0 else "%d 秒" % int(ceil(cannon_cd))
-	hud["next"].text = ("下一波 %d 秒" % int(ceil(wave_wait))) if state == "build" else ""
+	hud["next"].text = ("下一波 %d 秒" % int(ceil(wave_wait))) if state == "build" and not duel else ""
 	hud["ticket"].visible = not order.is_empty()
 	hud["order"].text = order[0] if not order.is_empty() else ""
 	hud["order2"].text = ("奖 %d 金币" % order[2]) if not order.is_empty() else ""
@@ -1524,6 +1700,15 @@ func _on_sell(i: int) -> void:
 
 
 func _end_screen(won: bool) -> void:
+	if role == "ai":
+		# the rival's kitchen fell (or held): tell the player's side
+		if peer != null:
+			peer.rival_done(not won)
+		return
+	if mode == "raid":
+		won = not won
+	if mode == "versus" and peer != null:
+		peer.state = "won"
 	_close_ring()
 	Engine.time_scale = 1.0
 	var shade := ColorRect.new()
@@ -1549,6 +1734,15 @@ func _end_screen(won: bool) -> void:
 		if score() > int(Save.take("challenge")):
 			Save.put("challenge", score())
 			line += "  新纪录"
+	elif mode == "raid":
+		head = "奶酪到手" if won else "被赶出厨房了"
+		line = "偷走 %d 口奶酪" % (20 - cheese)
+		stars = 0
+	elif mode == "versus":
+		head = "你赢了" if won else "你输了"
+		stars = 0
+	elif mode == "solo":
+		head = "一个人守住了" if won else "奶酪被偷光了"
 	elif won and not demo:
 		var st: Array = Save.take("stars")
 		if stars > int(st[level - 1]):
@@ -1584,7 +1778,7 @@ func _restart() -> void:
 # ---------- self-play: builds, upgrades, uses cards and the cannon, to prove the level runs end to end
 func _demo(dt: float) -> void:
 	# show the build menu once at the start so the recording proves it opens on a base
-	if clock > 1.0 and clock < 1.2 and sel < 0:
+	if demo and mode == "story" and role == "player" and clock > 1.0 and clock < 1.2 and sel < 0:
 		_open_ring(2)
 		var back: Vector3 = ground_at(to_screen(spots[2]["pos"]))
 		print("GAME3D tapcheck spot=%s back=%s err=%.3f" % [str(spots[2]["pos"]), str(back), back.distance_to(spots[2]["pos"])])
