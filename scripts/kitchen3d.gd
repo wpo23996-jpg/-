@@ -30,23 +30,23 @@ const HS: float = 0.78
 # every level: its painting (1672 x 941), the roads rats follow, furniture nobody can build on,
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
-	{"map": "map_k2.png", "air": "dust", "fx": [["steam", 835, 55, 0], ["steam", 935, 60, 0], ["glow", 1610, 470, 260]], "hp": 1.55, "road": 0.86, "cannon": Vector2(1385, 530),
+	{"map": "map_k2.png", "tint": Color(1.0, 0.97, 0.9), "air": "dust", "fx": [["steam", 835, 55, 0], ["steam", 935, 60, 0], ["glow", 1610, 470, 260]], "hp": 1.55, "road": 0.86, "cannon": Vector2(1385, 530),
 		"lanes": [[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)]],
 		"blocks": [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)],
 		"demo": [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]},
-	{"map": "map_k3.png", "air": "snow", "fx": [["glow", 1590, 240, 220]], "hp": 1.3, "road": 0.8, "cannon": Vector2(1330, 400),
+	{"map": "map_k3.png", "tint": Color(0.86, 0.93, 1.02), "air": "snow", "fx": [["glow", 1590, 240, 220]], "hp": 1.3, "road": 0.8, "cannon": Vector2(1330, 400),
 		"lanes": [[Vector2(110, 290), Vector2(126, 312), Vector2(150, 340), Vector2(178, 365), Vector2(210, 385), Vector2(245, 394), Vector2(280, 395), Vector2(311, 386), Vector2(340, 370), Vector2(366, 346), Vector2(390, 320), Vector2(414, 298), Vector2(440, 280), Vector2(469, 268), Vector2(500, 262), Vector2(535, 263), Vector2(570, 270), Vector2(600, 282), Vector2(625, 300), Vector2(655, 350), Vector2(656, 380), Vector2(650, 410), Vector2(620, 460), Vector2(602, 485), Vector2(585, 510), Vector2(570, 560), Vector2(590, 610), Vector2(640, 640), Vector2(670, 644), Vector2(700, 640), Vector2(725, 624), Vector2(745, 600), Vector2(759, 572), Vector2(770, 540), Vector2(780, 506), Vector2(790, 470), Vector2(799, 434), Vector2(810, 400), Vector2(823, 370), Vector2(840, 345), Vector2(890, 315), Vector2(924, 308), Vector2(960, 305), Vector2(996, 308), Vector2(1030, 315), Vector2(1080, 345), Vector2(1100, 368), Vector2(1115, 395), Vector2(1125, 450), Vector2(1121, 480), Vector2(1115, 510), Vector2(1110, 560), Vector2(1130, 600), Vector2(1180, 620), Vector2(1209, 616), Vector2(1240, 605), Vector2(1271, 590), Vector2(1300, 570), Vector2(1326, 545), Vector2(1350, 520), Vector2(1374, 498), Vector2(1400, 480), Vector2(1429, 470), Vector2(1460, 465), Vector2(1491, 465), Vector2(1520, 470), Vector2(1570, 490)]],
 		"blocks": [Rect2(0, 0, 1672, 235), Rect2(0, 0, 230, 250), Rect2(0, 340, 80, 420), Rect2(40, 590, 260, 270), Rect2(330, 355, 250, 190), Rect2(855, 355, 200, 180), Rect2(915, 570, 200, 220), Rect2(1500, 215, 172, 400), Rect2(1600, 600, 72, 341)],
 		"demo": [Vector2(420, 640), Vector2(690, 500), Vector2(1220, 480), Vector2(1200, 700), Vector2(250, 500), Vector2(640, 740), Vector2(740, 330), Vector2(840, 650)]},
-	{"map": "map_k4.png", "air": "dust", "fx": [["glow", 790, 95, 340], ["glow", 1650, 420, 260]], "hp": 1.38, "road": 0.8, "cannon": Vector2(1450, 620),
+	{"map": "map_k4.png", "tint": Color(1.04, 0.94, 0.82), "air": "dust", "fx": [["glow", 790, 95, 340], ["glow", 1650, 420, 260]], "hp": 1.38, "road": 0.8, "cannon": Vector2(1450, 620),
 		"lanes": [[Vector2(85, 185), Vector2(114, 192), Vector2(150, 205), Vector2(176, 226), Vector2(200, 250), Vector2(224, 272), Vector2(250, 290), Vector2(279, 299), Vector2(310, 300), Vector2(341, 288), Vector2(370, 270), Vector2(395, 247), Vector2(420, 225), Vector2(449, 213), Vector2(480, 210), Vector2(511, 217), Vector2(540, 230), Vector2(565, 250), Vector2(590, 270), Vector2(619, 285), Vector2(650, 295), Vector2(684, 295), Vector2(720, 290), Vector2(755, 279), Vector2(790, 270), Vector2(826, 269), Vector2(860, 275), Vector2(890, 290), Vector2(915, 310), Vector2(940, 360), Vector2(915, 400), Vector2(887, 408), Vector2(850, 410), Vector2(822, 407), Vector2(792, 401), Vector2(760, 395), Vector2(727, 391), Vector2(693, 387), Vector2(660, 385), Vector2(629, 386), Vector2(598, 389), Vector2(570, 395), Vector2(532, 409), Vector2(500, 430), Vector2(476, 458), Vector2(460, 490), Vector2(453, 521), Vector2(455, 550), Vector2(480, 600), Vector2(502, 621), Vector2(530, 640), Vector2(563, 656), Vector2(600, 670), Vector2(639, 682), Vector2(680, 690), Vector2(719, 693), Vector2(760, 690), Vector2(790, 683), Vector2(822, 673), Vector2(850, 660), Vector2(884, 637), Vector2(910, 610), Vector2(928, 581), Vector2(940, 550), Vector2(949, 519), Vector2(960, 490), Vector2(1000, 450), Vector2(1028, 438), Vector2(1060, 430), Vector2(1094, 424), Vector2(1130, 420), Vector2(1165, 415), Vector2(1200, 410), Vector2(1240, 398), Vector2(1270, 395), Vector2(1266, 423), Vector2(1255, 460), Vector2(1256, 492), Vector2(1265, 520), Vector2(1289, 540), Vector2(1320, 550), Vector2(1356, 547), Vector2(1390, 535), Vector2(1414, 514), Vector2(1435, 490), Vector2(1455, 466), Vector2(1480, 445), Vector2(1523, 432), Vector2(1560, 425)], [Vector2(60, 770), Vector2(91, 768), Vector2(130, 760), Vector2(161, 742), Vector2(190, 720), Vector2(215, 694), Vector2(240, 670), Vector2(269, 652), Vector2(300, 640), Vector2(331, 638), Vector2(360, 645), Vector2(387, 660), Vector2(410, 680), Vector2(440, 730), Vector2(458, 756), Vector2(480, 780), Vector2(508, 799), Vector2(540, 810), Vector2(576, 809), Vector2(610, 800), Vector2(637, 782), Vector2(660, 760), Vector2(679, 737), Vector2(700, 715), Vector2(727, 702), Vector2(760, 690), Vector2(789, 681), Vector2(821, 672), Vector2(850, 660), Vector2(884, 637), Vector2(910, 610), Vector2(928, 581), Vector2(940, 550), Vector2(949, 519), Vector2(960, 490), Vector2(1000, 450), Vector2(1028, 438), Vector2(1060, 430), Vector2(1094, 424), Vector2(1130, 420), Vector2(1165, 415), Vector2(1200, 410), Vector2(1240, 398), Vector2(1270, 395), Vector2(1266, 423), Vector2(1255, 460), Vector2(1256, 492), Vector2(1265, 520), Vector2(1289, 540), Vector2(1320, 550), Vector2(1356, 547), Vector2(1390, 535), Vector2(1414, 514), Vector2(1435, 490), Vector2(1455, 466), Vector2(1480, 445), Vector2(1523, 432), Vector2(1560, 425)]],
 		"blocks": [Rect2(0, 0, 1672, 200), Rect2(0, 0, 40, 941), Rect2(185, 335, 220, 195), Rect2(560, 420, 310, 190), Rect2(1000, 225, 210, 155), Rect2(1055, 530, 180, 230), Rect2(1560, 240, 112, 330), Rect2(1640, 0, 32, 941)],
 		"demo": [Vector2(450, 330), Vector2(560, 720), Vector2(330, 740), Vector2(900, 720), Vector2(1060, 498), Vector2(1380, 420), Vector2(1340, 640), Vector2(380, 560)]},
-	{"map": "map_k5.png", "air": "fireflies", "fx": [["glow", 1280, 245, 300], ["smoke", 1310, 150, 0], ["glow", 465, 20, 110], ["glow", 520, 40, 110], ["glow", 600, 40, 110], ["glow", 1020, 20, 110], ["glow", 1090, 20, 110], ["glow", 1150, 35, 110], ["glow", 1495, 110, 110], ["glow", 1545, 150, 110], ["glow", 1595, 165, 110], ["glow", 1645, 255, 110], ["glow", 365, 300, 170], ["glow", 95, 600, 170], ["glow", 1220, 635, 170], ["glow", 60, 760, 260]], "hp": 1.95, "road": 0.8, "cannon": Vector2(330, 590), "covers": [Rect2(665, 385, 285, 180)],
+	{"map": "map_k5.png", "tint": Color(0.98, 0.87, 0.74), "air": "fireflies", "fx": [["glow", 1280, 245, 300], ["smoke", 1310, 150, 0], ["glow", 465, 20, 110], ["glow", 520, 40, 110], ["glow", 600, 40, 110], ["glow", 1020, 20, 110], ["glow", 1090, 20, 110], ["glow", 1150, 35, 110], ["glow", 1495, 110, 110], ["glow", 1545, 150, 110], ["glow", 1595, 165, 110], ["glow", 1645, 255, 110], ["glow", 365, 300, 170], ["glow", 95, 600, 170], ["glow", 1220, 635, 170], ["glow", 60, 760, 260]], "hp": 1.95, "road": 0.8, "cannon": Vector2(330, 590), "covers": [Rect2(665, 385, 285, 180)],
 		"lanes": [[Vector2(790, 100), Vector2(810, 150), Vector2(790, 190), Vector2(759, 199), Vector2(720, 205), Vector2(690, 208), Vector2(659, 211), Vector2(630, 215), Vector2(596, 225), Vector2(570, 240), Vector2(545, 285), Vector2(570, 325), Vector2(602, 335), Vector2(640, 340), Vector2(679, 340), Vector2(720, 335), Vector2(761, 324), Vector2(800, 310), Vector2(835, 297), Vector2(870, 285), Vector2(909, 278), Vector2(950, 275), Vector2(992, 279), Vector2(1030, 290), Vector2(1059, 308), Vector2(1080, 330), Vector2(1090, 385), Vector2(1076, 410), Vector2(1050, 430), Vector2(1024, 440), Vector2(993, 446), Vector2(960, 450), Vector2(927, 449), Vector2(894, 445), Vector2(860, 440), Vector2(826, 435), Vector2(792, 429), Vector2(760, 425), Vector2(719, 423), Vector2(680, 425), Vector2(639, 428), Vector2(600, 435), Vector2(562, 450), Vector2(530, 470), Vector2(505, 520), Vector2(520, 575), Vector2(546, 597), Vector2(580, 615), Vector2(619, 627), Vector2(660, 635), Vector2(701, 640), Vector2(740, 645), Vector2(773, 653), Vector2(800, 665), Vector2(835, 710), Vector2(810, 760), Vector2(779, 782), Vector2(740, 800), Vector2(711, 807), Vector2(681, 810), Vector2(650, 810), Vector2(619, 807), Vector2(589, 800), Vector2(560, 790), Vector2(524, 766), Vector2(490, 740), Vector2(456, 718), Vector2(420, 700), Vector2(381, 689), Vector2(340, 685), Vector2(299, 687), Vector2(260, 695), Vector2(229, 710), Vector2(200, 730), Vector2(166, 755), Vector2(140, 775)]],
 		"blocks": [Rect2(0, 0, 1672, 130), Rect2(130, 0, 340, 270), Rect2(0, 0, 130, 500), Rect2(0, 500, 60, 441), Rect2(30, 650, 110, 220), Rect2(200, 255, 290, 215), Rect2(970, 50, 170, 130), Rect2(1145, 170, 310, 215), Rect2(1525, 350, 100, 150), Rect2(655, 370, 300, 215), Rect2(1085, 590, 320, 245), Rect2(215, 790, 190, 151), Rect2(0, 895, 1672, 46), Rect2(1630, 0, 42, 941), Rect2(1420, 740, 252, 201)],
 		"demo": [Vector2(690, 270), Vector2(940, 355), Vector2(420, 560), Vector2(640, 720), Vector2(990, 540), Vector2(500, 400), Vector2(880, 780), Vector2(400, 770)]},
-	{"map": "map_k6.png", "air": "dust", "fx": [["glow", 245, 45, 120], ["glow", 510, 45, 120], ["glow", 1160, 45, 120], ["glow", 1430, 45, 120], ["glow", 35, 270, 120], ["glow", 1635, 255, 120], ["glow", 595, 750, 120], ["glow", 1085, 750, 120], ["glow", 330, 355, 120], ["glow", 1330, 345, 120], ["glow", 320, 615, 120], ["glow", 1350, 625, 120], ["glow", 840, 300, 200], ["glow", 840, 690, 150], ["glow", 60, 490, 260], ["glow", 1620, 480, 260]], "hp": 0.9, "road": 0.8, "cannon": Vector2(845, 235),
+	{"map": "map_k6.png", "tint": Color(1.0, 0.9, 0.8), "air": "dust", "fx": [["glow", 245, 45, 120], ["glow", 510, 45, 120], ["glow", 1160, 45, 120], ["glow", 1430, 45, 120], ["glow", 35, 270, 120], ["glow", 1635, 255, 120], ["glow", 595, 750, 120], ["glow", 1085, 750, 120], ["glow", 330, 355, 120], ["glow", 1330, 345, 120], ["glow", 320, 615, 120], ["glow", 1350, 625, 120], ["glow", 840, 300, 200], ["glow", 840, 690, 150], ["glow", 60, 490, 260], ["glow", 1620, 480, 260]], "hp": 0.9, "road": 0.8, "cannon": Vector2(845, 235),
 		"lanes": [[Vector2(110, 500), Vector2(139, 490), Vector2(180, 476), Vector2(210, 460), Vector2(221, 431), Vector2(215, 400), Vector2(197, 374), Vector2(180, 350), Vector2(190, 310), Vector2(214, 298), Vector2(250, 290), Vector2(281, 287), Vector2(317, 287), Vector2(350, 290), Vector2(393, 302), Vector2(430, 320), Vector2(457, 345), Vector2(480, 370), Vector2(530, 400), Vector2(566, 404), Vector2(600, 400), Vector2(635, 365), Vector2(620, 320), Vector2(593, 308), Vector2(560, 300), Vector2(529, 296), Vector2(500, 290), Vector2(455, 260), Vector2(460, 225), Vector2(510, 210), Vector2(537, 207), Vector2(568, 206), Vector2(600, 205), Vector2(634, 205), Vector2(669, 206), Vector2(700, 205), Vector2(734, 197), Vector2(760, 185), Vector2(800, 150), Vector2(815, 125)], [Vector2(1570, 500), Vector2(1545, 499), Vector2(1510, 496), Vector2(1480, 490), Vector2(1440, 450), Vector2(1450, 400), Vector2(1471, 375), Vector2(1490, 350), Vector2(1490, 300), Vector2(1440, 270), Vector2(1402, 265), Vector2(1360, 265), Vector2(1319, 270), Vector2(1280, 280), Vector2(1248, 298), Vector2(1220, 320), Vector2(1195, 346), Vector2(1170, 370), Vector2(1141, 386), Vector2(1110, 395), Vector2(1078, 394), Vector2(1050, 385), Vector2(1020, 350), Vector2(1040, 315), Vector2(1068, 307), Vector2(1100, 300), Vector2(1150, 275), Vector2(1165, 240), Vector2(1130, 215), Vector2(1098, 209), Vector2(1060, 205), Vector2(1019, 203), Vector2(980, 200), Vector2(947, 192), Vector2(920, 180), Vector2(885, 150), Vector2(875, 125)]],
 		"blocks": [Rect2(0, 0, 1672, 130), Rect2(250, 60, 240, 160), Rect2(1160, 90, 310, 130), Rect2(580, 120, 160, 70), Rect2(950, 120, 160, 70), Rect2(705, 290, 270, 150), Rect2(625, 270, 80, 95), Rect2(490, 320, 90, 70), Rect2(1085, 305, 85, 60), Rect2(255, 330, 160, 125), Rect2(1250, 320, 160, 125), Rect2(400, 440, 135, 130), Rect2(1170, 435, 145, 120), Rect2(235, 590, 170, 135), Rect2(1270, 600, 170, 135), Rect2(715, 680, 255, 115), Rect2(570, 740, 60, 150), Rect2(1060, 740, 60, 150), Rect2(485, 770, 90, 120), Rect2(1110, 770, 90, 120), Rect2(80, 770, 110, 140), Rect2(1490, 770, 110, 140), Rect2(0, 0, 100, 941), Rect2(1580, 0, 92, 941), Rect2(95, 300, 70, 120), Rect2(1510, 300, 70, 120)],
 		"demo": [Vector2(730, 275), Vector2(940, 275), Vector2(385, 232), Vector2(1300, 235), Vector2(300, 480), Vector2(1380, 480), Vector2(565, 460), Vector2(1110, 460)]},
@@ -83,6 +83,7 @@ var toon: Shader
 var bar_sh: Shader
 var puff_mesh: SphereMesh
 var bar_mesh: QuadMesh
+var ink: Shader
 var kills: int = 0
 # level state
 var state: String = "build"
@@ -235,19 +236,29 @@ void fragment() {
 render_mode specular_disabled;
 uniform vec3 tint = vec3(1.0);
 uniform float flash = 0.0;
+uniform vec3 room = vec3(1.0);
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 void fragment() {
-	vec3 c = texture(tex, UV).rgb * 1.25 * tint;
+	vec3 c = texture(tex, UV).rgb * 1.12 * tint;
+	// pull the colours toward the muted, inked look of the painted rooms
+	float lum = dot(c, vec3(0.3, 0.59, 0.11));
+	c = mix(vec3(lum), c, 0.72) * room;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float rim = pow(1.0 - ndv, 3.0);
-	EMISSION = c * (0.34 + 0.2 * ndv + rim * 0.12) + vec3(flash);
+	EMISSION = c * (0.36 + 0.14 * step(0.45, ndv)) + vec3(flash);
 }
 void light() {
-	float band = smoothstep(-0.35, 0.75, dot(NORMAL, LIGHT));
+	float band = smoothstep(0.08, 0.2, dot(NORMAL, LIGHT));
 	DIFFUSE_LIGHT += vec3(0.36, 0.345, 0.32) * band * mix(0.4, 1.0, ATTENUATION);
 }
+"""
+	ink = Shader.new()
+	ink.code = """shader_type spatial;
+render_mode unshaded, cull_front;
+uniform float width = 0.02;
+void vertex() { VERTEX += NORMAL * width; }
+void fragment() { ALBEDO = vec3(0.17, 0.11, 0.08); }
 """
 	bar_sh = Shader.new()
 	bar_sh.code = """shader_type spatial;
@@ -313,10 +324,17 @@ func drop(arr: Array, item: Variant) -> void:
 
 
 # ---------- models
-func skin(inst: Node3D, shade: Vector3 = Vector3.ONE) -> ShaderMaterial:
+func skin(inst: Node3D, shade: Vector3 = Vector3.ONE, world_scale: float = 0.4) -> ShaderMaterial:
 	var vm := ShaderMaterial.new()
 	vm.shader = toon
 	vm.set_shader_parameter("tint", shade)
+	var rc: Color = lv.get("tint", Color(1, 1, 1))
+	vm.set_shader_parameter("room", Vector3(rc.r, rc.g, rc.b))
+	# a dark ink line around every figure, like the outlines in the painting
+	var om := ShaderMaterial.new()
+	om.shader = ink
+	om.set_shader_parameter("width", 0.016 / maxf(world_scale, 0.05))
+	vm.next_pass = om
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m0 = mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
 		if m0 is BaseMaterial3D and m0.albedo_texture != null:
@@ -337,7 +355,7 @@ func _make_tower(k: String, td: Array, pos: Vector3) -> Variant:
 	var inst: Node3D = load(M + td[0]).instantiate()
 	root.add_child(inst)
 	inst.scale = Vector3.ONE * td[1] * TS * 0.2
-	skin(inst)
+	skin(inst, Vector3.ONE, td[1] * TS)
 	return {"k": k, "tilt": tilt, "root": root, "inst": inst, "td": td, "yaw": PI * 0.75, "cd": 0.3, "kick": 0.0, "lvl": 1, "grow": 0.2, "cats": [], "spot": -1}
 
 
@@ -353,7 +371,7 @@ func _unit(k: String) -> Dictionary:
 	root.add_child(inst)
 	var sz: float = (randf_range(0.92, 1.1) if k == "grunt" else 1.0) * US
 	var shade: float = randf_range(0.86, 1.1) if k == "grunt" else 1.0
-	var vm: ShaderMaterial = skin(inst, Vector3(shade, shade, shade))
+	var vm: ShaderMaterial = skin(inst, Vector3(shade, shade, shade), kd[1] * sz)
 	# the models face +Z; turn them to face -Z over their own feet
 	inst.rotation.y = PI
 	inst.scale = Vector3.ONE * kd[1] * sz
