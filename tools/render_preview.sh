@@ -9,7 +9,7 @@ mkdir -p preview
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=3 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_3.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_3.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=4 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_4.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_4.txt ) &
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=5 --hard=1.0 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_5_h1.0.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_5_h1.0.txt ) &
-( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=5 --hard=1.3 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_5_h1.3.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_5_h1.3.txt ) &
+( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=5 --hard=0.8 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_5_h0.8.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_5_h0.8.txt ) &
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 700 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
   --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 600 res://kitchen3d.tscn -- --demo --fast=1.5 --level=4 > preview/log_3d.txt 2>&1
 if [ -s preview/raw4.avi ]; then
