@@ -7,7 +7,9 @@ const NAMES: Array = ["后厨", "冷库", "面包房", "后院", "宴会厅"]
 static var seen_splash: bool = false
 var font: Font
 var vw: float = 1280.0
-var bg: TextureRect
+var top: Control
+var veil: ColorRect
+var band: TextureRect
 var page: Control
 var t: float = 0.0
 var stage: String = "splash"
@@ -28,25 +30,40 @@ func _ready() -> void:
 	sf.font_weight = 800
 	font = sf
 	vw = get_viewport_rect().size.x
-	var black := ColorRect.new()
-	black.color = Color(0.05, 0.03, 0.02)
-	black.set_anchors_preset(Control.PRESET_FULL_RECT)
-	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(black)
-	bg = TextureRect.new()
-	bg.texture = load(UI + "menu_bg.jpg")
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.position = Vector2.ZERO
-	bg.size = Vector2(vw, 720.0)
-	bg.pivot_offset = bg.size * 0.5
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	var dim := ColorRect.new()
-	dim.color = Color(0.06, 0.03, 0.02, 0.42)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
+	# the first room plays itself behind everything: rats march, towers fire, lights flicker
+	K.mode = "menu"
+	K.cur_level = 1
+	var world: Node = load("res://kitchen3d.tscn").instantiate()
+	add_child(world)
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	top = Control.new()
+	top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(top)
+	veil = ColorRect.new()
+	veil.color = Color(0.06, 0.03, 0.02, 1.0)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(veil)
+	# a dark band down the left so the name and the buttons read over the busy room
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.07, 0.03, 0.01, 0.86))
+	gr.set_color(1, Color(0.07, 0.03, 0.01, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	gt.width = 64
+	gt.height = 8
+	band = TextureRect.new()
+	band.texture = gt
+	band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	band.stretch_mode = TextureRect.STRETCH_SCALE
+	band.position = Vector2.ZERO
+	band.size = Vector2(700.0, 720.0)
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.modulate = Color(1, 1, 1, 0)
+	top.add_child(band)
 	# warm specks drifting up through the whole front end
 	for i in 36:
 		var sp := ColorRect.new()
@@ -56,12 +73,12 @@ func _ready() -> void:
 		sp.rotation = 0.8
 		sp.position = Vector2(randf() * vw, randf() * 720.0)
 		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(sp)
+		top.add_child(sp)
 		specks.append([sp, randf_range(12.0, 40.0), randf() * TAU])
 	page = Control.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(page)
+	top.add_child(page)
 	if seen_splash:
 		_menu()
 	else:
@@ -114,6 +131,22 @@ func _btn(parent: Control, n: String, rect: Rect2, txt: String, size: int, cb: C
 	return b
 
 
+func _title(x: float, y: float, size: int) -> Control:
+	# the name as a tilted two-layer sign with a ribbon under it
+	var box := Control.new()
+	box.position = Vector2(x, y)
+	box.size = Vector2(620, 220)
+	box.pivot_offset = Vector2(310, 110)
+	box.rotation = -0.045
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(box)
+	_lbl(box, "后厨保卫战", Rect2(6, 10, 620, 120), size, Color(0.16, 0.07, 0.02), 26)
+	_lbl(box, "后厨保卫战", Rect2(0, 0, 620, 120), size, Color(1.0, 0.82, 0.25), 20)
+	_img(box, "ribbon", Rect2(110, 104, 400, 110))
+	_lbl(box, "KITCHEN DEFENSE", Rect2(110, 116, 400, 60), 26, Color(0.35, 0.16, 0.04), 0)
+	return box
+
+
 func _clear() -> void:
 	for c in page.get_children():
 		c.queue_free()
@@ -123,28 +156,19 @@ func _clear() -> void:
 func _splash() -> void:
 	stage = "splash"
 	t = 0.0
-	bg.modulate = Color(1, 1, 1, 0)
-	bg.scale = Vector2(1.12, 1.12)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(bg, "modulate", Color(1, 1, 1, 1), 1.1)
-	tw.tween_property(bg, "scale", Vector2(1.0, 1.0), 3.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	var badge: TextureRect = _img(page, "app_icon", Rect2(vw * 0.5 - 120, 70, 240, 240))
-	badge.scale = Vector2.ZERO
-	badge.rotation = -0.5
+	var tw := create_tween()
+	tw.tween_interval(0.3)
+	tw.tween_property(veil, "color:a", 0.5, 1.6)
+	var box: Control = _title(vw * 0.5 - 310, 150, 104)
+	box.scale = Vector2(2.2, 2.2)
+	box.modulate = Color(1, 1, 1, 0)
 	var tb := create_tween()
-	tb.tween_interval(0.7)
-	tb.tween_property(badge, "scale", Vector2(1.0, 1.0), 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tb.parallel().tween_property(badge, "rotation", 0.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var title: Label = _lbl(page, "后厨保卫战", Rect2(vw * 0.5 - 500, 380, 1000, 110), 92, Color(1.0, 0.86, 0.35), 18)
-	title.modulate = Color(1, 1, 1, 0)
-	var sub: Label = _lbl(page, "K I T C H E N    D E F E N S E", Rect2(vw * 0.5 - 500, 436, 1000, 50), 26, Color(1.0, 0.95, 0.85), 8)
-	sub.modulate = Color(1, 1, 1, 0)
-	var tt := create_tween()
-	tt.tween_interval(1.3)
-	tt.tween_property(title, "modulate", Color(1, 1, 1, 1), 0.5)
-	tt.parallel().tween_property(title, "position:y", 320.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tt.tween_property(sub, "modulate", Color(1, 1, 1, 1), 0.5)
-	tap_label = _lbl(page, "点击屏幕开始", Rect2(vw * 0.5 - 300, 580, 600, 60), 30)
+	tb.tween_interval(1.0)
+	tb.tween_property(box, "modulate", Color(1, 1, 1, 1), 0.15)
+	tb.parallel().tween_property(box, "scale", Vector2(1, 1), 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tb.tween_property(box, "rotation", -0.08, 0.08)
+	tb.tween_property(box, "rotation", -0.045, 0.12)
+	tap_label = _lbl(page, "点击屏幕开始", Rect2(vw * 0.5 - 300, 560, 600, 60), 32)
 	tap_label.modulate = Color(1, 1, 1, 0)
 
 
@@ -184,26 +208,30 @@ func _menu() -> void:
 	_clear()
 	stage = "menu"
 	t = 0.0
-	bg.modulate = Color(1, 1, 1, 1)
-	bg.scale = Vector2(1, 1)
-	_img(page, "app_icon", Rect2(vw * 0.5 - 60, 18, 120, 120))
-	_lbl(page, "后厨保卫战", Rect2(vw * 0.5 - 400, 128, 800, 80), 58, Color(1.0, 0.86, 0.35), 14)
+	var tv := create_tween().set_parallel(true)
+	tv.tween_property(veil, "color:a", 0.0, 0.5)
+	tv.tween_property(band, "modulate:a", 1.0, 0.5)
+	_title(20, 24, 76)
 	var rows: Array = [
-		["btn_yellow", "闯  关", "一关一个房间，守住奶酪", _levels],
-		["btn_yellow", "挑战赛", "和三位对手同场比分  最好 %d 分" % int(Save.take("challenge")), _go.bind("challenge", 2)],
-		["btn_yellow", "无尽模式", "看你能撑到第几波  最好第 %d 波" % int(Save.take("endless")), _go.bind("endless", 1)],
+		["ic_star", "闯  关", "一关一个房间，守住奶酪", _levels],
+		["ic_trophy", "挑战赛", "和三位对手同场比分  最好 %d 分" % int(Save.take("challenge")), _go.bind("challenge", 2)],
+		["ic_skull", "无尽模式", "看你能撑到第几波  最好第 %d 波" % int(Save.take("endless")), _go.bind("endless", 1)],
 	]
 	for i in rows.size():
-		var y: float = 232.0 + i * 148.0
-		var b: TextureButton = _btn(page, rows[i][0], Rect2(vw * 0.5 - 180, y, 360, 104), rows[i][1], 40, rows[i][3])
-		var note: Label = _lbl(page, rows[i][2], Rect2(vw * 0.5 - 400, y + 98, 800, 34), 20, Color(1.0, 0.95, 0.85), 8)
-		b.scale = Vector2(0.6, 0.6)
-		b.modulate = Color(1, 1, 1, 0)
+		var y: float = 262.0 + i * 138.0
+		var x: float = 70.0 + i * 26.0
+		var b: TextureButton = _btn(page, "btn_yellow", Rect2(x, y, 330, 98), rows[i][1], 38, rows[i][3])
+		b.rotation = -0.03 + 0.03 * (i % 2)
+		var ic: TextureRect = _img(b, rows[i][0], Rect2(-34, 8, 82, 82))
+		ic.rotation = -0.2
+		var note: Label = _lbl(page, rows[i][2], Rect2(x - 20, y + 92, 420, 32), 19, Color(1.0, 0.95, 0.85), 8)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		note.position.x = x + 20
+		b.position.x = -360.0
 		note.modulate = Color(1, 1, 1, 0)
 		var tw := create_tween()
 		tw.tween_interval(0.12 * i)
-		tw.tween_property(b, "scale", Vector2(1, 1), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(b, "modulate", Color(1, 1, 1, 1), 0.2)
+		tw.tween_property(b, "position:x", x, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(note, "modulate", Color(1, 1, 1, 1), 0.2)
 	_lbl(page, "测试版", Rect2(vw - 150, 676, 140, 36), 18, Color(1, 1, 1, 0.7), 6)
 
@@ -213,6 +241,9 @@ func _levels() -> void:
 	_clear()
 	stage = "levels"
 	t = 0.0
+	var tv := create_tween().set_parallel(true)
+	tv.tween_property(veil, "color:a", 0.55, 0.3)
+	tv.tween_property(band, "modulate:a", 0.0, 0.3)
 	_lbl(page, "选一个房间", Rect2(vw * 0.5 - 400, 40, 800, 80), 50, Color(1.0, 0.86, 0.35), 14)
 	var unlocked: int = int(Save.take("unlocked"))
 	var stars: Array = Save.take("stars")

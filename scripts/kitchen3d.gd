@@ -147,6 +147,10 @@ func _ready() -> void:
 	road_w = lv["road"]
 	gold = 210 - 10 * (level - 1)
 	last_wave = 10
+	if mode == "menu":
+		# the main menu plays this room by itself behind the buttons
+		demo = true
+		last_wave = 999999
 	if mode == "endless":
 		last_wave = 999999
 	elif mode == "challenge":
@@ -636,6 +640,8 @@ func _combos() -> void:
 func start_wave() -> void:
 	_order_close()
 	wave += 1
+	if mode == "menu":
+		wave = mini(wave, 4)
 	w_lost = 0
 	w_build = 0
 	w_cards = 0
@@ -893,6 +899,9 @@ func my_rank() -> int:
 func _process(dt: float) -> void:
 	frame += 1
 	clock += dt
+	if mode == "menu":
+		cheese = 20
+		ui.visible = false
 	_ambient(dt)
 	_tutorial(dt)
 	_rivals(dt)
@@ -1220,7 +1229,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = ev
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or mode == "menu":
 		return
 	if state == "won" or state == "lost":
 		return

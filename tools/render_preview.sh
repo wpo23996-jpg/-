@@ -23,7 +23,7 @@ if [ -s preview/raw5.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw5.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/level5.mp4
 fi
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 300 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw6.avi --quit-after 400 res://front.tscn -- --frontdemo > preview/log_front.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw6.avi --quit-after 520 res://front.tscn -- --frontdemo > preview/log_front.txt 2>&1
 if [ -s preview/raw6.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw6.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/front.mp4
 fi
