@@ -26,13 +26,21 @@ const TOWERS: Dictionary = {
 const US: float = 0.8
 const TS: float = 0.96
 const HS: float = 0.78
-const ROAD_W: float = 0.86
-# level 1 map, in pixels of the 1672 x 941 painting: the road from the mouse hole to the pantry, furniture nobody can build on, self-play build points
-const MAP_LANES: Array = [
-	[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)],
+# every level: its painting (1672 x 941), the roads rats follow, furniture nobody can build on,
+# where the hand-fired cannon stands, road width in world units, and build points for self-play
+const LEVELS: Array = [
+	{"map": "map_k2.png", "road": 0.86, "cannon": Vector2(1385, 530),
+		"lanes": [[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)]],
+		"blocks": [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)],
+		"demo": [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]},
+	{"map": "map_k3.png", "road": 0.8, "cannon": Vector2(1330, 400),
+		"lanes": [[Vector2(110, 290), Vector2(126, 312), Vector2(150, 340), Vector2(178, 365), Vector2(210, 385), Vector2(245, 394), Vector2(280, 395), Vector2(311, 386), Vector2(340, 370), Vector2(366, 346), Vector2(390, 320), Vector2(414, 298), Vector2(440, 280), Vector2(469, 268), Vector2(500, 262), Vector2(535, 263), Vector2(570, 270), Vector2(600, 282), Vector2(625, 300), Vector2(655, 350), Vector2(656, 380), Vector2(650, 410), Vector2(620, 460), Vector2(602, 485), Vector2(585, 510), Vector2(570, 560), Vector2(590, 610), Vector2(640, 640), Vector2(670, 644), Vector2(700, 640), Vector2(725, 624), Vector2(745, 600), Vector2(759, 572), Vector2(770, 540), Vector2(780, 506), Vector2(790, 470), Vector2(799, 434), Vector2(810, 400), Vector2(823, 370), Vector2(840, 345), Vector2(890, 315), Vector2(924, 308), Vector2(960, 305), Vector2(996, 308), Vector2(1030, 315), Vector2(1080, 345), Vector2(1100, 368), Vector2(1115, 395), Vector2(1125, 450), Vector2(1121, 480), Vector2(1115, 510), Vector2(1110, 560), Vector2(1130, 600), Vector2(1180, 620), Vector2(1209, 616), Vector2(1240, 605), Vector2(1271, 590), Vector2(1300, 570), Vector2(1326, 545), Vector2(1350, 520), Vector2(1374, 498), Vector2(1400, 480), Vector2(1429, 470), Vector2(1460, 465), Vector2(1491, 465), Vector2(1520, 470), Vector2(1570, 490)]],
+		"blocks": [Rect2(0, 0, 1672, 235), Rect2(0, 0, 230, 250), Rect2(0, 340, 80, 420), Rect2(40, 590, 260, 270), Rect2(330, 355, 250, 190), Rect2(855, 355, 200, 180), Rect2(915, 570, 200, 220), Rect2(1500, 215, 172, 400), Rect2(1600, 600, 72, 341)],
+		"demo": [Vector2(420, 640), Vector2(690, 500), Vector2(1220, 480), Vector2(1200, 700), Vector2(250, 500), Vector2(640, 740), Vector2(740, 330), Vector2(840, 650)]},
 ]
-const MAP_BLOCKS: Array = [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)]
-const MAP_DEMO: Array = [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]
+static var cur_level: int = 1
+var lv: Dictionary = {}
+var road_w: float = 0.86
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
 var elev: float = deg_to_rad(52.0)
@@ -94,12 +102,19 @@ var demo_plan: Array = [[0, "chili"], [2, "meat"], [1, "house"], [3, "cook"], [6
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--level="):
+			cur_level = clampi(a.substr(8).to_int(), 1, LEVELS.size())
+	level = cur_level
+	lv = LEVELS[level - 1]
+	road_w = lv["road"]
+	gold = 210 - 10 * (level - 1)
+	for a in OS.get_cmdline_user_args():
 		if a == "--demo":
 			demo = true
 		elif a.begins_with("--fast="):
 			Engine.time_scale = a.substr(7).to_float()
 	zs = 1.0 / sin(elev)
-	for ln in MAP_LANES:
+	for ln in lv["lanes"]:
 		var pts: Array = []
 		var tot: float = 0.0
 		for p in ln:
@@ -138,7 +153,7 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 """
 	var gm := ShaderMaterial.new()
 	gm.shader = gs
-	gm.set_shader_parameter("tex", load("res://assets/kitchen/map_k2.png"))
+	gm.set_shader_parameter("tex", load("res://assets/kitchen/" + lv["map"]))
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(19.2, 10.8 * zs)
@@ -187,7 +202,7 @@ void fragment() {
 	bar_mesh = QuadMesh.new()
 	bar_mesh.size = Vector2(0.34, 0.055)
 	if demo:
-		for sp in MAP_DEMO:
+		for sp in lv["demo"]:
 			spots.append({"pos": Vector3(sp.x * s, 0.0, sp.y * s * zs), "tower": null})
 	# selection marker: a bright ring on the chosen base
 	var tm := TorusMesh.new()
@@ -203,7 +218,7 @@ void fragment() {
 	mark.visible = false
 	add_child(mark)
 	# the hand-fired popcorn cannon by the cheese, and the chef on the road
-	var kc := Vector2(1385.0, 530.0)
+	var kc: Vector2 = lv["cannon"]
 	cannon = _make_tower("pop", ["tw_pop.glb", 1.0, 30.0, 0.0, Color(1.0, 0.95, 0.7), true, 14.0, 1.2, 0, "主炮"], Vector3(kc.x * s, 0.0, kc.y * s * zs))
 	if cannon != null:
 		cannon["grow"] = 1.0
@@ -371,10 +386,10 @@ func _ribbon(pts: Array, width: float, y: float, col: Color, sh: Shader) -> void
 func can_place(p: Vector3) -> bool:
 	if p.x < 0.6 or p.x > 18.6 or p.z < 0.7 * zs or p.z > 10.1 * zs:
 		return false
-	if road_gap(p) < ROAD_W * 0.5 + 0.3:
+	if road_gap(p) < road_w * 0.5 + 0.3:
 		return false
 	var px := Vector2(p.x / s, p.z / (s * zs))
-	for r in MAP_BLOCKS:
+	for r in lv["blocks"]:
 		if r.grow(6.0).has_point(px):
 			return false
 	for t in towers:
@@ -499,7 +514,7 @@ func start_wave() -> void:
 		queue.append([t + 1.0, "king", 0, 1.0 if wave == 10 else 0.4])
 	wave_end = t
 	if wave < 10:
-		_toast("第 %d 波" % wave)
+		_toast("第 %d 关  第 %d 波" % [level, wave])
 	else:
 		_toast("最后一波  鼠王来了")
 
@@ -1205,8 +1220,14 @@ func _end_screen(won: bool) -> void:
 	for i in 3:
 		_img(ui, "ic_star" if won and i < stars else "ic_star_off", Rect2(vw * 0.5 - 135 + i * 95, 290, 80, 80))
 	_num(ui, "打倒 %d 只老鼠" % kills, Rect2(vw * 0.5 - 200, 390, 400, 50), 28, Color(0.35, 0.2, 0.1))
-	_btn(ui, "btn_green", Rect2(vw * 0.5 - 110, 470, 220, 90), _restart)
-	_num(ui, "再来一局", Rect2(vw * 0.5 - 110, 470, 220, 84), 28, Color(0.1, 0.25, 0.05))
+	var onward: bool = won and level < LEVELS.size()
+	_btn(ui, "btn_green", Rect2(vw * 0.5 - 110, 470, 220, 90), _next_level if onward else _restart)
+	_num(ui, "下一关" if onward else "再来一局", Rect2(vw * 0.5 - 110, 470, 220, 84), 28, Color(0.1, 0.25, 0.05))
+
+
+func _next_level() -> void:
+	cur_level = level + 1
+	get_tree().reload_current_scene()
 
 
 func _restart() -> void:

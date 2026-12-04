@@ -5,8 +5,9 @@ GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview
 # the 3D game: a headless self-played run of the whole level for the result, then a recorded stretch to look at
 ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d.txt ) &
+( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 40000 res://kitchen3d.tscn -- --demo --level=2 2>&1 | grep -a "GAME3D\|ERROR\|SCRIPT" | tail -n 60 > preview/sim3d_2.txt; echo "exit ${PIPESTATUS[0]}" >> preview/sim3d_2.txt ) &
 xvfb-run -a -s "-screen 0 1920x1080x24" timeout 700 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 1500 res://kitchen3d.tscn -- --demo --fast=3 > preview/log_3d.txt 2>&1
+  --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raw4.avi --quit-after 1500 res://kitchen3d.tscn -- --demo --fast=3 --level=2 > preview/log_3d.txt 2>&1
 if [ -s preview/raw4.avi ]; then
   ffmpeg -loglevel error -y -i preview/raw4.avi -c:v libx264 -preset medium -pix_fmt yuv420p -crf 22 -an preview/walk3d.mp4
 fi
