@@ -52,7 +52,7 @@ var prints: Array = []
 var cam: Camera3D
 var frame: int = 0
 var clock: float = 0.0
-var csize: float = 9.9
+var csize: float = 10.8
 var tgt: Vector3
 var toon: Shader
 var bar_sh: Shader
@@ -211,7 +211,7 @@ void fragment() {
 	cam.size = csize
 	cam.far = 200.0
 	add_child(cam)
-	tgt = Vector3(9.6, 0.0, 5.15 * zs)
+	tgt = Vector3(9.6, 0.0, 5.4 * zs)
 	cam.position = tgt + Vector3(0.0, sin(elev), cos(elev)) * 25.0
 	cam.look_at(tgt, Vector3.UP)
 	cam.make_current()
