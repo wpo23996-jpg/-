@@ -738,7 +738,8 @@ func _process(dt: float) -> void:
 		# keep a body's distance: slow down behind whoever is just ahead, on this road or one merging in
 		var room: float = 1.0
 		for o in foes:
-			if is_same(o, e) or o["state"] == "die":
+			# rats pinned by a defender do not hold up the rest: the others run past
+			if is_same(o, e) or o["state"] == "die" or o["held"] != null:
 				continue
 			var gap: Vector3 = o["pos"] - e["pos"]
 			var gl: float = gap.length()
