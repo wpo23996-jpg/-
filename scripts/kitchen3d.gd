@@ -26,6 +26,7 @@ const TOWERS: Dictionary = {
 const US: float = 0.8
 const TS: float = 0.96
 const HS: float = 0.78
+const ROAD_W: float = 1.0
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
 var elev: float = deg_to_rad(52.0)
@@ -101,7 +102,7 @@ func _ready() -> void:
 		lane_tot.append(tot)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.2, 0.11, 0.06)
+	env.background_color = Color(0.1, 0.25, 0.26)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
 	env.ambient_light_energy = 0.36
@@ -122,16 +123,46 @@ func _ready() -> void:
 	var gs := Shader.new()
 	gs.code = """shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
-void fragment() { vec3 c = texture(tex, UV).rgb; ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0; }
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	// plain floor tiles: two close tones, a little variation per tile, dark grout
+	vec2 g = wp.xz / 0.92;
+	vec2 id = floor(g);
+	vec2 f = fract(g);
+	float chk = mod(id.x + id.y, 2.0);
+	vec3 c = mix(vec3(0.17, 0.42, 0.43), vec3(0.2, 0.47, 0.47), chk);
+	c *= 0.93 + 0.12 * hash(id);
+	float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+	c = mix(c * 0.62, c, smoothstep(0.02, 0.05, edge));
+	c *= 1.0 + 0.1 * smoothstep(0.05, 0.14, edge) * (1.0 - smoothstep(0.14, 0.5, edge));
+	ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0;
+}
 void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 """
+	var rs := Shader.new()
+	rs.code = """shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled, cull_disabled;
+uniform vec3 col = vec3(1.0);
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec3 c = col * (0.95 + 0.1 * hash(floor(wp.xz * 26.0)));
+	ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0;
+}
+void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
+"""
+	for l in lanes.size():
+		_ribbon(lanes[l], ROAD_W + 0.2, 0.01, Color(0.55, 0.47, 0.36), rs)
+	for l in lanes.size():
+		_ribbon(lanes[l], ROAD_W, 0.02, Color(0.93, 0.89, 0.8), rs)
 	var gm := ShaderMaterial.new()
 	gm.shader = gs
-	gm.set_shader_parameter("tex", load("res://assets/kitchen/map1.png"))
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(19.2, 10.8 * zs)
+	pm.size = Vector2(40.0, 30.0 * zs)
 	ground.mesh = pm
 	ground.material_override = gm
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -176,8 +207,9 @@ void fragment() {
 	puff_mesh.rings = 4
 	bar_mesh = QuadMesh.new()
 	bar_mesh.size = Vector2(0.34, 0.055)
-	for sp in G.K_SPOTS:
-		spots.append({"pos": Vector3(sp.x * s, 0.0, sp.y * s * zs), "tower": null})
+	if demo:
+		for sp in G.K_SPOTS:
+			spots.append({"pos": Vector3(sp.x * s, 0.0, sp.y * s * zs), "tower": null})
 	# selection marker: a bright ring on the chosen base
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.5
@@ -326,6 +358,61 @@ func _add_ally(k: String, post: Vector3) -> Variant:
 
 
 # ---------- road helpers
+func _ribbon(pts: Array, width: float, y: float, col: Color, sh: Shader) -> void:
+	# a flat strip along the lane, rounded at the bends by fans of triangles
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h: float = width * 0.5
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var d: Vector3 = b - a
+		if d.length() < 0.0001:
+			continue
+		var n: Vector3 = Vector3(-d.z, 0.0, d.x).normalized() * h
+		var up := Vector3(0, y, 0)
+		for v in [a - n, a + n, b + n, a - n, b + n, b - n]:
+			st.add_vertex(v + up)
+		for j in 12:
+			var a0: float = TAU * j / 12.0
+			var a1: float = TAU * (j + 1) / 12.0
+			st.add_vertex(b + up)
+			st.add_vertex(b + up + Vector3(cos(a0), 0.0, sin(a0)) * h)
+			st.add_vertex(b + up + Vector3(cos(a1), 0.0, sin(a1)) * h)
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("col", Vector3(col.r, col.g, col.b))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func can_place(p: Vector3) -> bool:
+	if p.x < 0.6 or p.x > 18.6 or p.z < 0.7 * zs or p.z > 10.1 * zs:
+		return false
+	if road_gap(p) < ROAD_W * 0.5 + 0.42:
+		return false
+	for t in towers:
+		if t["tilt"].position.distance_to(p) < 1.05:
+			return false
+	if cannon != null and cannon["tilt"].position.distance_to(p) < 1.05:
+		return false
+	return true
+
+
+func road_gap(p: Vector3) -> float:
+	var best: float = 1e9
+	for pts in lanes:
+		for i in pts.size() - 1:
+			var a: Vector3 = pts[i]
+			var ab: Vector3 = pts[i + 1] - a
+			var u: float = clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+			best = minf(best, (a + ab * u).distance_to(p))
+	return best
+
+
 func at(lane: int, d: float) -> Vector3:
 	var pts: Array = lanes[lane]
 	var acc: float = 0.0
@@ -878,14 +965,31 @@ func _unhandled_input(ev: InputEvent) -> void:
 		mark.visible = true
 		mark.position = chef["pos"] + Vector3(0, 0.03, 0)
 		return
+	# a tap on a tower opens its menu; a tap on free floor offers to build there
 	var hit: int = -1
+	var free: int = -1
 	for i in spots.size():
-		if spots[i]["pos"].distance_to(g) < 0.75:
+		if spots[i]["tower"] == null:
+			free = i
+		elif spots[i]["pos"].distance_to(g) < 0.6:
 			hit = i
-	if hit >= 0 and hit != sel:
-		_open_ring(hit)
-	else:
+	if hit >= 0:
+		if hit != sel:
+			_open_ring(hit)
+		else:
+			_close_ring()
+		return
+	if sel >= 0:
 		_close_ring()
+		return
+	if not can_place(g):
+		_toast("这里放不了")
+		return
+	if free < 0:
+		spots.append({"pos": g, "tower": null})
+		free = spots.size() - 1
+	spots[free]["pos"] = g
+	_open_ring(free)
 
 
 # ---------- interface drawn from the new art
