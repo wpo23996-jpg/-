@@ -31,7 +31,7 @@ const ROAD_W: float = 0.86
 const MAP_LANES: Array = [
 	[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)],
 ]
-const MAP_BLOCKS: Array = [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(795, 750, 295, 125), Rect2(1160, 725, 90, 65)]
+const MAP_BLOCKS: Array = [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)]
 const MAP_DEMO: Array = [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
@@ -66,6 +66,9 @@ var wave: int = 0
 var wave_wait: float = 6.0
 var queue: Array = []
 var spawn_clock: float = 0.0
+var wave_end: float = 0.0
+# each later level is tougher than the one before: more health per rat and less starting gold
+var level: int = 1
 var sel: int = -1
 var armed: String = ""
 var chef: Variant = null
@@ -312,7 +315,7 @@ func _add_foe(k: String, lane: int, hpx: float) -> void:
 	u["lane"] = lane
 	u["d"] = 0.0
 	u["lat"] = randf_range(-0.22, 0.22)
-	u["spd"] = KINDS[k][4] * randf_range(0.92, 1.08)
+	u["spd"] = KINDS[k][4] * 1.2 * randf_range(0.92, 1.08)
 	u["hp"] = KINDS[k][6] * hpx
 	u["max"] = u["hp"]
 	u["tilt"].position = at(lane, 0.0)
@@ -479,9 +482,9 @@ func start_wave() -> void:
 	state = "wave"
 	queue = []
 	spawn_clock = 0.0
-	var n: int = 7 + int(wave * 2.5)
+	var n: int = 8 + wave * 3
 	var t: float = 0.5
-	var hpx: float = 1.0 + 0.3 * (wave - 1)
+	var hpx: float = (1.0 + 0.36 * (wave - 1)) * (1.0 + 0.2 * (level - 1))
 	for i in n:
 		var k: String = "grunt"
 		if wave >= 4 and i % 6 == 5:
@@ -494,6 +497,7 @@ func start_wave() -> void:
 		t += maxf(0.75, 1.25 - wave * 0.04)
 	if wave == 5 or wave == 10:
 		queue.append([t + 1.0, "king", 0, 1.0 if wave == 10 else 0.4])
+	wave_end = t
 	if wave < 10:
 		_toast("第 %d 波" % wave)
 	else:
@@ -629,8 +633,12 @@ func _process(dt: float) -> void:
 				print("GAME3D WON clock=%.0f cheese=%d gold=%d towers=%d kills=%d" % [clock, cheese, gold, towers.size(), kills])
 				return
 			state = "build"
-			wave_wait = 6.0
+			wave_wait = 5.0
 			gold += 20 + wave * 4
+		elif queue.is_empty() and wave < 10 and spawn_clock > wave_end + 12.0:
+			# the next wave does not wait for stragglers
+			gold += 20 + wave * 4
+			start_wave()
 	# ---- ingredient zones on the road
 	for i in range(zones.size() - 1, -1, -1):
 		var z: Dictionary = zones[i]
@@ -1060,7 +1068,9 @@ func _build_hud() -> void:
 	_btn(ui, "btn_yellow", Rect2(vw - 320, 640, 170, 68), fire_cannon)
 	hud["cannon"] = _num(ui, "主炮", Rect2(vw - 320, 640, 170, 64), 26, Color(0.35, 0.2, 0.05))
 	ui = full
-	hud["next"] = _num(ui, "", Rect2(vw * 0.5 - 200, 8, 400, 40), 22)
+	_btn(ui, "btn_green", Rect2(12, 10, 104, 46), _on_speed)
+	hud["speed"] = _num(ui, "x1", Rect2(12, 10, 104, 42), 22)
+	hud["next"] = _num(ui, "", Rect2(124, 12, 220, 40), 22)
 	hud["toast"] = _num(ui, "", Rect2(vw * 0.5 - 300, 150, 600, 60), 38)
 	hud["toast"].modulate = Color(1, 1, 1, 0)
 	hud["hint"] = _num(ui, "", Rect2(vw * 0.5 - 300, 640, 600, 36), 20)
@@ -1076,6 +1086,11 @@ func _corner(at: Vector2) -> Control:
 	c.position = at * (1.0 - HS)
 	ui.add_child(c)
 	return c
+
+
+func _on_speed() -> void:
+	Engine.time_scale = 2.0 if Engine.time_scale < 1.5 else 1.0
+	hud["speed"].text = "x2" if Engine.time_scale > 1.5 else "x1"
 
 
 func _toast(txt: String) -> void:
