@@ -369,16 +369,16 @@ func _ribbon(pts: Array, width: float, y: float, col: Color, sh: Shader) -> void
 func can_place(p: Vector3) -> bool:
 	if p.x < 0.6 or p.x > 18.6 or p.z < 0.7 * zs or p.z > 10.1 * zs:
 		return false
-	if road_gap(p) < ROAD_W * 0.5 + 0.42:
+	if road_gap(p) < ROAD_W * 0.5 + 0.3:
 		return false
 	var px := Vector2(p.x / s, p.z / (s * zs))
 	for r in MAP_BLOCKS:
-		if r.grow(18.0).has_point(px):
+		if r.grow(6.0).has_point(px):
 			return false
 	for t in towers:
-		if t["tilt"].position.distance_to(p) < 1.05:
+		if t["tilt"].position.distance_to(p) < 0.95:
 			return false
-	if cannon != null and cannon["tilt"].position.distance_to(p) < 1.05:
+	if cannon != null and cannon["tilt"].position.distance_to(p) < 0.95:
 		return false
 	return true
 
