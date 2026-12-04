@@ -38,10 +38,14 @@ const LEVELS: Array = [
 		"lanes": [[Vector2(110, 290), Vector2(126, 312), Vector2(150, 340), Vector2(178, 365), Vector2(210, 385), Vector2(245, 394), Vector2(280, 395), Vector2(311, 386), Vector2(340, 370), Vector2(366, 346), Vector2(390, 320), Vector2(414, 298), Vector2(440, 280), Vector2(469, 268), Vector2(500, 262), Vector2(535, 263), Vector2(570, 270), Vector2(600, 282), Vector2(625, 300), Vector2(655, 350), Vector2(656, 380), Vector2(650, 410), Vector2(620, 460), Vector2(602, 485), Vector2(585, 510), Vector2(570, 560), Vector2(590, 610), Vector2(640, 640), Vector2(670, 644), Vector2(700, 640), Vector2(725, 624), Vector2(745, 600), Vector2(759, 572), Vector2(770, 540), Vector2(780, 506), Vector2(790, 470), Vector2(799, 434), Vector2(810, 400), Vector2(823, 370), Vector2(840, 345), Vector2(890, 315), Vector2(924, 308), Vector2(960, 305), Vector2(996, 308), Vector2(1030, 315), Vector2(1080, 345), Vector2(1100, 368), Vector2(1115, 395), Vector2(1125, 450), Vector2(1121, 480), Vector2(1115, 510), Vector2(1110, 560), Vector2(1130, 600), Vector2(1180, 620), Vector2(1209, 616), Vector2(1240, 605), Vector2(1271, 590), Vector2(1300, 570), Vector2(1326, 545), Vector2(1350, 520), Vector2(1374, 498), Vector2(1400, 480), Vector2(1429, 470), Vector2(1460, 465), Vector2(1491, 465), Vector2(1520, 470), Vector2(1570, 490)]],
 		"blocks": [Rect2(0, 0, 1672, 235), Rect2(0, 0, 230, 250), Rect2(0, 340, 80, 420), Rect2(40, 590, 260, 270), Rect2(330, 355, 250, 190), Rect2(855, 355, 200, 180), Rect2(915, 570, 200, 220), Rect2(1500, 215, 172, 400), Rect2(1600, 600, 72, 341)],
 		"demo": [Vector2(420, 640), Vector2(690, 500), Vector2(1220, 480), Vector2(1200, 700), Vector2(250, 500), Vector2(640, 740), Vector2(740, 330), Vector2(840, 650)]},
-	{"map": "map_k4.png", "hp": 1.3, "road": 0.8, "cannon": Vector2(1450, 620),
+	{"map": "map_k4.png", "hp": 1.5, "road": 0.8, "cannon": Vector2(1450, 620),
 		"lanes": [[Vector2(85, 185), Vector2(114, 192), Vector2(150, 205), Vector2(176, 226), Vector2(200, 250), Vector2(224, 272), Vector2(250, 290), Vector2(279, 299), Vector2(310, 300), Vector2(341, 288), Vector2(370, 270), Vector2(395, 247), Vector2(420, 225), Vector2(449, 213), Vector2(480, 210), Vector2(511, 217), Vector2(540, 230), Vector2(565, 250), Vector2(590, 270), Vector2(619, 285), Vector2(650, 295), Vector2(684, 295), Vector2(720, 290), Vector2(755, 279), Vector2(790, 270), Vector2(826, 269), Vector2(860, 275), Vector2(890, 290), Vector2(915, 310), Vector2(940, 360), Vector2(915, 400), Vector2(887, 408), Vector2(850, 410), Vector2(822, 407), Vector2(792, 401), Vector2(760, 395), Vector2(727, 391), Vector2(693, 387), Vector2(660, 385), Vector2(629, 386), Vector2(598, 389), Vector2(570, 395), Vector2(532, 409), Vector2(500, 430), Vector2(476, 458), Vector2(460, 490), Vector2(453, 521), Vector2(455, 550), Vector2(480, 600), Vector2(502, 621), Vector2(530, 640), Vector2(563, 656), Vector2(600, 670), Vector2(639, 682), Vector2(680, 690), Vector2(719, 693), Vector2(760, 690), Vector2(790, 683), Vector2(822, 673), Vector2(850, 660), Vector2(884, 637), Vector2(910, 610), Vector2(928, 581), Vector2(940, 550), Vector2(949, 519), Vector2(960, 490), Vector2(1000, 450), Vector2(1028, 438), Vector2(1060, 430), Vector2(1094, 424), Vector2(1130, 420), Vector2(1165, 415), Vector2(1200, 410), Vector2(1240, 398), Vector2(1270, 395), Vector2(1266, 423), Vector2(1255, 460), Vector2(1256, 492), Vector2(1265, 520), Vector2(1289, 540), Vector2(1320, 550), Vector2(1356, 547), Vector2(1390, 535), Vector2(1414, 514), Vector2(1435, 490), Vector2(1455, 466), Vector2(1480, 445), Vector2(1523, 432), Vector2(1560, 425)], [Vector2(60, 770), Vector2(91, 768), Vector2(130, 760), Vector2(161, 742), Vector2(190, 720), Vector2(215, 694), Vector2(240, 670), Vector2(269, 652), Vector2(300, 640), Vector2(331, 638), Vector2(360, 645), Vector2(387, 660), Vector2(410, 680), Vector2(440, 730), Vector2(458, 756), Vector2(480, 780), Vector2(508, 799), Vector2(540, 810), Vector2(576, 809), Vector2(610, 800), Vector2(637, 782), Vector2(660, 760), Vector2(679, 737), Vector2(700, 715), Vector2(727, 702), Vector2(760, 690), Vector2(789, 681), Vector2(821, 672), Vector2(850, 660), Vector2(884, 637), Vector2(910, 610), Vector2(928, 581), Vector2(940, 550), Vector2(949, 519), Vector2(960, 490), Vector2(1000, 450), Vector2(1028, 438), Vector2(1060, 430), Vector2(1094, 424), Vector2(1130, 420), Vector2(1165, 415), Vector2(1200, 410), Vector2(1240, 398), Vector2(1270, 395), Vector2(1266, 423), Vector2(1255, 460), Vector2(1256, 492), Vector2(1265, 520), Vector2(1289, 540), Vector2(1320, 550), Vector2(1356, 547), Vector2(1390, 535), Vector2(1414, 514), Vector2(1435, 490), Vector2(1455, 466), Vector2(1480, 445), Vector2(1523, 432), Vector2(1560, 425)]],
 		"blocks": [Rect2(0, 0, 1672, 200), Rect2(0, 0, 40, 941), Rect2(185, 335, 220, 195), Rect2(560, 420, 310, 190), Rect2(1000, 225, 210, 155), Rect2(1055, 530, 180, 230), Rect2(1560, 240, 112, 330), Rect2(1640, 0, 32, 941)],
 		"demo": [Vector2(450, 330), Vector2(560, 720), Vector2(330, 740), Vector2(900, 720), Vector2(1060, 498), Vector2(1380, 420), Vector2(1340, 640), Vector2(380, 560)]},
+	{"map": "map_k5.png", "hp": 1.4, "road": 0.8, "cannon": Vector2(330, 590), "covers": [Rect2(665, 385, 285, 180)],
+		"lanes": [[Vector2(790, 100), Vector2(810, 150), Vector2(790, 190), Vector2(759, 199), Vector2(720, 205), Vector2(690, 208), Vector2(659, 211), Vector2(630, 215), Vector2(596, 225), Vector2(570, 240), Vector2(545, 285), Vector2(570, 325), Vector2(602, 335), Vector2(640, 340), Vector2(679, 340), Vector2(720, 335), Vector2(761, 324), Vector2(800, 310), Vector2(835, 297), Vector2(870, 285), Vector2(909, 278), Vector2(950, 275), Vector2(992, 279), Vector2(1030, 290), Vector2(1059, 308), Vector2(1080, 330), Vector2(1090, 385), Vector2(1076, 410), Vector2(1050, 430), Vector2(1024, 440), Vector2(993, 446), Vector2(960, 450), Vector2(927, 449), Vector2(894, 445), Vector2(860, 440), Vector2(826, 435), Vector2(792, 429), Vector2(760, 425), Vector2(719, 423), Vector2(680, 425), Vector2(639, 428), Vector2(600, 435), Vector2(562, 450), Vector2(530, 470), Vector2(505, 520), Vector2(520, 575), Vector2(546, 597), Vector2(580, 615), Vector2(619, 627), Vector2(660, 635), Vector2(701, 640), Vector2(740, 645), Vector2(773, 653), Vector2(800, 665), Vector2(835, 710), Vector2(810, 760), Vector2(779, 782), Vector2(740, 800), Vector2(711, 807), Vector2(681, 810), Vector2(650, 810), Vector2(619, 807), Vector2(589, 800), Vector2(560, 790), Vector2(524, 766), Vector2(490, 740), Vector2(456, 718), Vector2(420, 700), Vector2(381, 689), Vector2(340, 685), Vector2(299, 687), Vector2(260, 695), Vector2(229, 710), Vector2(200, 730), Vector2(166, 755), Vector2(140, 775)]],
+		"blocks": [Rect2(0, 0, 1672, 130), Rect2(130, 0, 340, 270), Rect2(0, 0, 130, 500), Rect2(0, 500, 60, 441), Rect2(30, 650, 110, 220), Rect2(200, 255, 290, 215), Rect2(970, 50, 170, 130), Rect2(1145, 170, 310, 215), Rect2(1525, 350, 100, 150), Rect2(655, 370, 300, 215), Rect2(1085, 590, 320, 245), Rect2(215, 790, 190, 151), Rect2(0, 895, 1672, 46), Rect2(1630, 0, 42, 941), Rect2(1420, 740, 252, 201)],
+		"demo": [Vector2(690, 270), Vector2(940, 355), Vector2(420, 560), Vector2(640, 720), Vector2(990, 540), Vector2(500, 400), Vector2(880, 780), Vector2(400, 770)]},
 ]
 static var cur_level: int = 1
 var lv: Dictionary = {}
@@ -156,7 +160,9 @@ func _ready() -> void:
 	gs.code = """shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
-void fragment() { vec3 c = texture(tex, UV).rgb; ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0; }
+uniform vec2 uv_off = vec2(0.0);
+uniform vec2 uv_scale = vec2(1.0);
+void fragment() { vec3 c = texture(tex, UV * uv_scale + uv_off).rgb; ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0; }
 void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 """
 	var gm := ShaderMaterial.new()
@@ -170,6 +176,23 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
 	add_child(ground)
+	# things painted in front of the road (a planter the rats pass behind): the same piece of the painting again,
+	# moved straight toward the camera so it lands on the same spot of the screen but in front of the rats
+	for cv in lv.get("covers", []):
+		var cm := ShaderMaterial.new()
+		cm.shader = gs
+		cm.set_shader_parameter("tex", load("res://assets/kitchen/" + lv["map"]))
+		cm.set_shader_parameter("uv_off", Vector2(cv.position.x / 1672.0, cv.position.y / 941.0))
+		cm.set_shader_parameter("uv_scale", Vector2(cv.size.x / 1672.0, cv.size.y / 941.0))
+		var cpm := PlaneMesh.new()
+		cpm.size = Vector2(cv.size.x * s, cv.size.y * s * zs)
+		var cn := MeshInstance3D.new()
+		cn.mesh = cpm
+		cn.material_override = cm
+		cn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cc: Vector2 = cv.get_center()
+		cn.position = Vector3(cc.x * s, 0.0, cc.y * s * zs) + Vector3(0.0, sin(elev), cos(elev)) * 3.0
+		add_child(cn)
 	# characters and towers: soft cartoon light with a fill from the camera side so faces always read
 	toon = Shader.new()
 	toon.code = """shader_type spatial;
