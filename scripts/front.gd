@@ -135,15 +135,16 @@ func _title(x: float, y: float, size: int) -> Control:
 	# the name as a tilted two-layer sign with a ribbon under it
 	var box := Control.new()
 	box.position = Vector2(x, y)
-	box.size = Vector2(620, 220)
+	box.size = Vector2(620, 260)
 	box.pivot_offset = Vector2(310, 110)
 	box.rotation = -0.045
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(box)
 	_lbl(box, "后厨保卫战", Rect2(6, 10, 620, 120), size, Color(0.16, 0.07, 0.02), 26)
 	_lbl(box, "后厨保卫战", Rect2(0, 0, 620, 120), size, Color(1.0, 0.82, 0.25), 20)
-	_img(box, "ribbon", Rect2(110, 104, 400, 110))
-	_lbl(box, "KITCHEN DEFENSE", Rect2(110, 116, 400, 60), 26, Color(0.35, 0.16, 0.04), 0)
+	var ry: float = size * 1.2 + 14.0
+	_img(box, "ribbon", Rect2(110, ry, 400, 110))
+	_lbl(box, "KITCHEN DEFENSE", Rect2(110, ry + 12, 400, 60), 25, Color(1.0, 0.93, 0.75), 6)
 	return box
 
 
