@@ -3,6 +3,7 @@ extends Node3D
 # models with skeletons and motion-capture clips. One full level: build on the copper bases,
 # ten waves, cheese to defend, ingredient cards, the chef and the hand-fired cannon.
 const G = preload("res://scripts/game.gd")
+const Save = preload("res://scripts/save.gd")
 const M: String = "res://assets/kitchen/m/"
 # model, world scale, ground per walk cycle (model units), x offset of the feet, pace, body radius, health, hit strength, gold, cheese bitten
 const KINDS: Dictionary = {
@@ -52,6 +53,21 @@ const LEVELS: Array = [
 		"demo": [Vector2(730, 275), Vector2(940, 275), Vector2(385, 232), Vector2(1300, 235), Vector2(300, 480), Vector2(1380, 480), Vector2(565, 460), Vector2(1110, 460)]},
 ]
 static var cur_level: int = 1
+# "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
+static var mode: String = "story"
+const ORDERS: Array = [["这一波一口奶酪都不丢", "nolose", 40], ["这一波里造或升级 1 座炮台", "build", 25], ["这一波里用 2 张食材卡", "cards", 30]]
+var last_wave: int = 10
+var order: Array = []
+var w_lost: int = 0
+var w_build: int = 0
+var w_cards: int = 0
+var all_cards: int = 0
+var chef_moved: bool = false
+var gun_used: bool = false
+var tut: int = -1
+var tut_t: float = 0.0
+var rivals: Array = []
+var rival_t: float = 0.0
 # things that keep the painted room alive: flickering light, rising steam and smoke, drifting specks in the air
 var motes: Array = []
 var fx_t: float = 0.0
@@ -124,10 +140,19 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--level="):
 			cur_level = clampi(a.substr(8).to_int(), 1, LEVELS.size())
+		elif a.begins_with("--mode="):
+			mode = a.substr(7)
 	level = cur_level
 	lv = LEVELS[level - 1]
 	road_w = lv["road"]
 	gold = 210 - 10 * (level - 1)
+	last_wave = 10
+	if mode == "endless":
+		last_wave = 999999
+	elif mode == "challenge":
+		last_wave = 6
+		for rv in [["Remy_88", 1640.0], ["ChefKat", 1880.0], ["GoudaLord", 2060.0]]:
+			rivals.append({"name": rv[0], "final": rv[1] + randf_range(-60.0, 60.0), "now": 1000.0})
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--hard="):
 			hard = a.substr(7).to_float()
@@ -578,8 +603,43 @@ func swing(u: Dictionary, target: Dictionary) -> void:
 
 
 # ---------- waves
+func score() -> int:
+	return kills * 10 + cheese * 50
+
+
+func _order_close() -> void:
+	# pay out the ticket of the wave that just ended
+	if order.is_empty():
+		return
+	var ok: bool = (order[1] == "nolose" and w_lost == 0) or (order[1] == "build" and w_build >= 1) or (order[1] == "cards" and w_cards >= 2)
+	if ok:
+		gold += order[2]
+		_toast("订单完成  +%d 金币" % order[2])
+	order = []
+
+
+func _combos() -> void:
+	# neighbouring towers that make a dish together both hit harder
+	for t in towers:
+		var was: float = t.get("combo", 1.0)
+		t["combo"] = 1.0
+		for o in towers:
+			if is_same(o, t) or o["tilt"].position.distance_to(t["tilt"].position) > 1.9:
+				continue
+			var pair: Array = [t["k"], o["k"]]
+			if ("chili" in pair and "cook" in pair) or ("meat" in pair and "pepper" in pair):
+				t["combo"] = 1.25
+		if t["combo"] > was and state != "won" and state != "lost":
+			_toast("搭配成功：%s  伤害 +25%%" % ("麻辣锅" if t["k"] in ["chili", "cook"] else "黑椒肉丸"))
+
+
 func start_wave() -> void:
+	_order_close()
 	wave += 1
+	w_lost = 0
+	w_build = 0
+	w_cards = 0
+	order = ORDERS[randi() % ORDERS.size()]
 	state = "wave"
 	queue = []
 	spawn_clock = 0.0
@@ -596,13 +656,13 @@ func start_wave() -> void:
 			k = "shield"
 		queue.append([t, k, i % lanes.size(), hpx])
 		t += maxf(0.75, 1.25 - wave * 0.04)
-	if wave == 5 or wave == 10:
-		queue.append([t + 1.0, "king", 0, 1.0 if wave == 10 else 0.4])
+	if wave % 5 == 0 and mode != "challenge":
+		queue.append([t + 1.0, "king", 0, (1.0 if wave % 10 == 0 else 0.4) * (1.0 + 0.5 * float(wave / 10 - 1) if wave > 10 else 1.0)])
 	wave_end = t
-	if wave < 10:
-		_toast("第 %d 关  第 %d 波" % [level, wave])
+	if wave < last_wave:
+		_toast("第 %d 波" % wave)
 	else:
-		_toast("最后一波  鼠王来了")
+		_toast("最后一波  鼠王来了" if mode == "story" else "最后一波")
 
 
 func build(i: int, k: String) -> bool:
@@ -616,6 +676,7 @@ func build(i: int, k: String) -> bool:
 	t["spot"] = i
 	spots[i]["tower"] = t
 	towers.append(t)
+	w_build += 1
 	_footfall(spots[i]["pos"] + Vector3(0, 0.1, 0), 0.0, 12)
 	if k == "house":
 		# three cats take up posts on the nearest stretch of road
@@ -624,6 +685,7 @@ func build(i: int, k: String) -> bool:
 			var c: Variant = _add_ally("cat", at(nr[0], clampf(nr[1] + (j - 1) * 0.45, 0.5, lane_tot[nr[0]] - 0.5)))
 			if c != null:
 				t["cats"].append(c)
+	_combos()
 	return true
 
 
@@ -635,6 +697,7 @@ func upgrade(t: Dictionary) -> bool:
 	if t["lvl"] >= 3 or gold < up_cost(t):
 		return false
 	gold -= up_cost(t)
+	w_build += 1
 	t["lvl"] += 1
 	t["grow"] = 0.7
 	_footfall(t["tilt"].position + Vector3(0, 0.3, 0), 0.0, 10)
@@ -652,10 +715,11 @@ func sell(t: Dictionary) -> void:
 	spots[t["spot"]]["tower"] = null
 	t["tilt"].queue_free()
 	drop(towers, t)
+	_combos()
 
 
 func tower_dmg(t: Dictionary) -> float:
-	return t["td"][6] * (1.0 + 0.55 * (t["lvl"] - 1))
+	return t["td"][6] * (1.0 + 0.55 * (t["lvl"] - 1)) * float(t.get("combo", 1.0))
 
 
 func lead_foe() -> Variant:
@@ -678,6 +742,8 @@ func cast(i: int, pos: Vector3) -> void:
 	if card_cd[i] > 0.0:
 		return
 	card_cd[i] = CARDS[i][3]
+	w_cards += 1
+	all_cards += 1
 	var k: String = CARDS[i][0]
 	zones.append({"k": k, "pos": pos, "t": 0.0, "life": 5.0 if k == "chili" else (4.0 if k == "ice" else 7.0), "r": 1.5})
 	for j in 16:
@@ -690,6 +756,7 @@ func fire_cannon() -> void:
 	if cannon == null or cannon_cd > 0.0 or e == null:
 		return
 	cannon_cd = 9.0
+	gun_used = true
 	cannon["kick"] = 1.0
 	_shoot(cannon, e, 14.0)
 
@@ -698,6 +765,7 @@ func use_skill() -> void:
 	if skill_cd > 0.0:
 		return
 	skill_cd = 30.0
+	gun_used = true
 	rally = 7.0
 	_toast("全员开工")
 	if chef != null:
@@ -756,10 +824,77 @@ func _ambient(dt: float) -> void:
 		mo["m"].albedo_color = mc
 
 
+# ---------- first-time guide on level 1: one instruction at a time, each waits until the player has done it
+func _tutorial(dt: float) -> void:
+	if tut < 0 or not hud.has("tut"):
+		return
+	var lines: Array = ["点一下地板上的空地，造第一座炮台", "点左下角的食材卡，再点面粉路，砸到老鼠脚下", "点一下主厨，再点路上的位置，让他去拦老鼠", "右下角：主炮手动开火，拳头是主厨技能，试一个", "点炮台可以升级或卖掉。守住储藏室里的奶酪！"]
+	tut_t += dt
+	var done: bool = false
+	if tut == 0:
+		# the first wave waits for the first tower
+		if wave == 0:
+			wave_wait = maxf(wave_wait, 2.0)
+		done = towers.size() >= 1
+	elif tut == 1:
+		done = all_cards >= 1
+	elif tut == 2:
+		done = chef_moved
+	elif tut == 3:
+		done = gun_used
+	else:
+		done = tut_t > 6.0
+	if done:
+		tut += 1
+		tut_t = 0.0
+	if tut >= lines.size():
+		tut = -1
+		hud["tut"].text = ""
+		hud["tutbg"].visible = false
+		Save.put("tutorial", true)
+		return
+	hud["tut"].text = "%d/%d  %s" % [tut + 1, lines.size(), lines[tut]]
+	hud["tutbg"].visible = true
+
+
+# ---------- challenge: three rivals score alongside, wave for wave
+func _rivals(dt: float) -> void:
+	if rivals.is_empty() or not hud.has("rank0"):
+		return
+	rival_t -= dt
+	if rival_t > 0.0:
+		return
+	rival_t = 0.3
+	var u: float = 0.0
+	if wave > 0:
+		u = clampf((float(wave - 1) + clampf(spawn_clock / maxf(wave_end + 12.0, 1.0), 0.0, 1.0)) / float(last_wave), 0.0, 1.0)
+	if state == "won" or state == "lost":
+		u = 1.0
+	var rows: Array = [["你", float(score()), true]]
+	for rv in rivals:
+		rv["now"] = 1000.0 + (rv["final"] - 1000.0) * pow(u, 1.15)
+		rows.append([rv["name"], rv["now"], false])
+	rows.sort_custom(func(a, b): return a[1] > b[1])
+	for i in rows.size():
+		var lb: Label = hud["rank%d" % i]
+		lb.text = "%d  %s   %d" % [i + 1, rows[i][0], int(rows[i][1])]
+		lb.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3) if rows[i][2] else Color(1.0, 0.95, 0.85))
+
+
+func my_rank() -> int:
+	var r: int = 1
+	for rv in rivals:
+		if rv["final"] > float(score()):
+			r += 1
+	return r
+
+
 func _process(dt: float) -> void:
 	frame += 1
 	clock += dt
 	_ambient(dt)
+	_tutorial(dt)
+	_rivals(dt)
 	if state == "won" or state == "lost":
 		_sync_hud()
 		return
@@ -781,7 +916,8 @@ func _process(dt: float) -> void:
 			var q: Array = queue.pop_front()
 			_add_foe(q[1], q[2], q[3])
 		if queue.is_empty() and foes.is_empty():
-			if wave >= 10:
+			if wave >= last_wave:
+				_order_close()
 				state = "won"
 				_end_screen(true)
 				print("GAME3D WON clock=%.0f cheese=%d gold=%d towers=%d kills=%d" % [clock, cheese, gold, towers.size(), kills])
@@ -789,7 +925,7 @@ func _process(dt: float) -> void:
 			state = "build"
 			wave_wait = 5.0
 			gold += 20 + wave * 4
-		elif queue.is_empty() and wave < 10 and spawn_clock > wave_end + 12.0:
+		elif queue.is_empty() and wave < last_wave and spawn_clock > wave_end + 12.0:
 			# the next wave does not wait for stragglers
 			gold += 20 + wave * 4
 			start_wave()
@@ -915,6 +1051,7 @@ func _process(dt: float) -> void:
 		if e["d"] >= lane_tot[e["lane"]] - 0.9:
 			# at the cheese: take a bite and scurry off
 			cheese -= KINDS[e["k"]][9]
+			w_lost += 1
 			_footfall(e["pos"] + Vector3(0, 0.2, 0), 0.0, 8)
 			e["tilt"].queue_free()
 			foes.remove_at(i)
@@ -1099,6 +1236,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var nr: Array = nearest_road(g)
 		if nr[2] < 1.2:
 			chef["post"] = at(nr[0], nr[1])
+			chef_moved = true
 		chef_sel = false
 		_close_ring()
 		return
@@ -1225,7 +1363,36 @@ func _build_hud() -> void:
 	ui = full
 	_btn(ui, "btn_green", Rect2(12, 10, 104, 46), _on_speed)
 	hud["speed"] = _num(ui, "x1", Rect2(12, 10, 104, 42), 22)
-	hud["next"] = _num(ui, "", Rect2(124, 12, 220, 40), 22)
+	_btn(ui, "btn_yellow", Rect2(122, 10, 96, 46), _to_menu)
+	_num(ui, "菜单", Rect2(122, 10, 96, 42), 20, Color(0.35, 0.2, 0.05))
+	hud["next"] = _num(ui, "", Rect2(226, 12, 220, 40), 22)
+	# the order ticket for this wave
+	hud["ticket"] = _img(ui, "ticket", Rect2(8, 150, 250, 150))
+	hud["order"] = _num(ui, "", Rect2(30, 176, 206, 62), 17, Color(0.3, 0.17, 0.06))
+	hud["order"].autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	hud["order"].remove_theme_constant_override("outline_size")
+	hud["order2"] = _num(ui, "", Rect2(30, 240, 206, 30), 18, Color(0.6, 0.25, 0.05))
+	hud["order2"].remove_theme_constant_override("outline_size")
+	var tb := ColorRect.new()
+	tb.color = Color(0.1, 0.05, 0.02, 0.72)
+	tb.position = Vector2(vw * 0.5 - 380, 78)
+	tb.size = Vector2(760, 56)
+	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tb.visible = false
+	ui.add_child(tb)
+	hud["tutbg"] = tb
+	hud["tut"] = _num(ui, "", Rect2(vw * 0.5 - 380, 78, 760, 54), 24)
+	if mode == "story" and level == 1 and not demo and not bool(Save.take("tutorial")):
+		tut = 0
+	if mode == "challenge":
+		var rb := ColorRect.new()
+		rb.color = Color(0.1, 0.05, 0.02, 0.6)
+		rb.position = Vector2(vw - 262, 150)
+		rb.size = Vector2(250, 156)
+		rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ui.add_child(rb)
+		for i in 4:
+			hud["rank%d" % i] = _num(ui, "", Rect2(vw - 258, 156 + i * 36, 242, 34), 20)
 	hud["toast"] = _num(ui, "", Rect2(vw * 0.5 - 300, 150, 600, 60), 38)
 	hud["toast"].modulate = Color(1, 1, 1, 0)
 	hud["hint"] = _num(ui, "", Rect2(vw * 0.5 - 300, 640, 600, 36), 20)
@@ -1264,12 +1431,15 @@ func _sync_hud() -> void:
 		return
 	hud["life"].text = str(cheese)
 	hud["coin"].text = str(gold)
-	hud["wave"].text = "%d/10" % wave
+	hud["wave"].text = ("%d/%d" % [wave, last_wave]) if mode != "endless" else str(wave)
 	for i in 3:
 		hud["card%d" % i].text = "" if card_cd[i] <= 0.0 else str(int(ceil(card_cd[i])))
 	hud["skill"].text = "" if skill_cd <= 0.0 else str(int(ceil(skill_cd)))
 	hud["cannon"].text = "主炮" if cannon_cd <= 0.0 else "%d 秒" % int(ceil(cannon_cd))
 	hud["next"].text = ("下一波 %d 秒" % int(ceil(wave_wait))) if state == "build" else ""
+	hud["ticket"].visible = not order.is_empty()
+	hud["order"].text = order[0] if not order.is_empty() else ""
+	hud["order2"].text = ("奖 %d 金币" % order[2]) if not order.is_empty() else ""
 	var hint: String = ""
 	if armed != "":
 		hint = "点一下道路放下食材"
@@ -1344,24 +1514,51 @@ func _on_sell(i: int) -> void:
 
 func _end_screen(won: bool) -> void:
 	_close_ring()
+	Engine.time_scale = 1.0
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, 0.55)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(shade)
 	_img(ui, "panel", Rect2(vw * 0.5 - 230, 150, 460, 480))
 	_img(ui, "ribbon", Rect2(vw * 0.5 - 250, 110, 500, 150))
-	_num(ui, "守住了" if won else "奶酪被偷光了", Rect2(vw * 0.5 - 250, 138, 500, 70), 38)
-	var stars: int = 1
-	if cheese >= 18:
-		stars = 3
-	elif cheese >= 10:
-		stars = 2
+	var stars: int = 0
+	if won:
+		stars = 3 if cheese >= 18 else (2 if cheese >= 10 else 1)
+	var head: String = "守住了" if won else "奶酪被偷光了"
+	var line: String = "打倒 %d 只老鼠" % kills
+	if mode == "endless":
+		head = "撑到第 %d 波" % wave
+		if wave > int(Save.take("endless")):
+			Save.put("endless", wave)
+			line += "  新纪录"
+		stars = 0
+	elif mode == "challenge":
+		head = "第 %d 名  %d 分" % [my_rank(), score()]
+		stars = 4 - my_rank()
+		if score() > int(Save.take("challenge")):
+			Save.put("challenge", score())
+			line += "  新纪录"
+	elif won and not demo:
+		var st: Array = Save.take("stars")
+		if stars > int(st[level - 1]):
+			st[level - 1] = stars
+			Save.put("stars", st)
+		if level + 1 > int(Save.take("unlocked")) and level < LEVELS.size():
+			Save.put("unlocked", level + 1)
+	_num(ui, head, Rect2(vw * 0.5 - 250, 138, 500, 70), 38)
 	for i in 3:
-		_img(ui, "ic_star" if won and i < stars else "ic_star_off", Rect2(vw * 0.5 - 135 + i * 95, 290, 80, 80))
-	_num(ui, "打倒 %d 只老鼠" % kills, Rect2(vw * 0.5 - 200, 390, 400, 50), 28, Color(0.35, 0.2, 0.1))
-	var onward: bool = won and level < LEVELS.size()
-	_btn(ui, "btn_green", Rect2(vw * 0.5 - 110, 470, 220, 90), _next_level if onward else _restart)
-	_num(ui, "下一关" if onward else "再来一局", Rect2(vw * 0.5 - 110, 470, 220, 84), 28, Color(0.1, 0.25, 0.05))
+		_img(ui, "ic_star" if i < stars else "ic_star_off", Rect2(vw * 0.5 - 135 + i * 95, 290, 80, 80))
+	_num(ui, line, Rect2(vw * 0.5 - 200, 390, 400, 50), 28, Color(0.35, 0.2, 0.1))
+	var onward: bool = mode == "story" and won and level < LEVELS.size()
+	_btn(ui, "btn_green", Rect2(vw * 0.5 - 205, 480, 200, 82), _next_level if onward else _restart)
+	_num(ui, "下一关" if onward else "再来一局", Rect2(vw * 0.5 - 205, 480, 200, 76), 26, Color(0.1, 0.25, 0.05))
+	_btn(ui, "btn_yellow", Rect2(vw * 0.5 + 5, 480, 200, 82), _to_menu)
+	_num(ui, "回菜单", Rect2(vw * 0.5 + 5, 480, 200, 76), 26, Color(0.35, 0.2, 0.05))
+
+
+func _to_menu() -> void:
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file("res://front.tscn")
 
 
 func _next_level() -> void:
