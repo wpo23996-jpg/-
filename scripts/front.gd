@@ -228,11 +228,11 @@ func _menu() -> void:
 		["solo", "skill", "只靠主厨", "不能造塔\n一个人满场打", _go.bind("solo", 2)],
 		["endless", "ic_skull", "无  尽", "最远第 %d 波" % int(Save.take("endless")), _go.bind("endless", 1)],
 	]
-	var w: float = 204.0
-	var x0: float = vw * 0.5 - (rows.size() * w + (rows.size() - 1) * 14.0) * 0.5
+	var w: float = 196.0
+	var x0: float = vw * 0.5 - (rows.size() * w + (rows.size() - 1) * 26.0) * 0.5
 	for i in rows.size():
 		var card := Control.new()
-		card.position = Vector2(x0 + i * (w + 14.0), 330.0)
+		card.position = Vector2(x0 + i * (w + 26.0), 330.0)
 		card.size = Vector2(w, 330.0)
 		card.pivot_offset = Vector2(w * 0.5, 330.0)
 		card.rotation = -0.025 + 0.025 * (i % 2) * 2.0
@@ -247,11 +247,11 @@ func _menu() -> void:
 		card.add_child(b)
 		var pic: String = "mode_" + rows[i][0]
 		if ResourceLoader.exists(UI + pic + ".png"):
-			_img(card, pic, Rect2(22, 40, w - 44, 150))
+			_img(card, pic, Rect2(30, 44, w - 60, 104))
 		else:
-			_img(card, rows[i][1], Rect2(w * 0.5 - 52, 52, 104, 104))
-		_lbl(card, rows[i][2], Rect2(0, 168, w, 50), 34, Color(0.25, 0.12, 0.04), 0)
-		_lbl(card, rows[i][3], Rect2(10, 218, w - 20, 60), 17, Color(0.4, 0.24, 0.1), 0)
+			_img(card, rows[i][1], Rect2(w * 0.5 - 44, 50, 88, 88))
+		_lbl(card, rows[i][2], Rect2(0, 142, w, 44), 26 if rows[i][2].length() > 3 else 30, Color(0.25, 0.12, 0.04), 0)
+		_lbl(card, rows[i][3], Rect2(34, 184, w - 68, 52), 14, Color(0.4, 0.24, 0.1), 0)
 		card.position.y = 760.0
 		var tw := create_tween()
 		tw.tween_interval(0.08 * i)

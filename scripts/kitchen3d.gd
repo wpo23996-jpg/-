@@ -47,7 +47,7 @@ const LEVELS: Array = [
 		"lanes": [[Vector2(790, 100), Vector2(810, 150), Vector2(790, 190), Vector2(759, 199), Vector2(720, 205), Vector2(690, 208), Vector2(659, 211), Vector2(630, 215), Vector2(596, 225), Vector2(570, 240), Vector2(545, 285), Vector2(570, 325), Vector2(602, 335), Vector2(640, 340), Vector2(679, 340), Vector2(720, 335), Vector2(761, 324), Vector2(800, 310), Vector2(835, 297), Vector2(870, 285), Vector2(909, 278), Vector2(950, 275), Vector2(992, 279), Vector2(1030, 290), Vector2(1059, 308), Vector2(1080, 330), Vector2(1090, 385), Vector2(1076, 410), Vector2(1050, 430), Vector2(1024, 440), Vector2(993, 446), Vector2(960, 450), Vector2(927, 449), Vector2(894, 445), Vector2(860, 440), Vector2(826, 435), Vector2(792, 429), Vector2(760, 425), Vector2(719, 423), Vector2(680, 425), Vector2(639, 428), Vector2(600, 435), Vector2(562, 450), Vector2(530, 470), Vector2(505, 520), Vector2(520, 575), Vector2(546, 597), Vector2(580, 615), Vector2(619, 627), Vector2(660, 635), Vector2(701, 640), Vector2(740, 645), Vector2(773, 653), Vector2(800, 665), Vector2(835, 710), Vector2(810, 760), Vector2(779, 782), Vector2(740, 800), Vector2(711, 807), Vector2(681, 810), Vector2(650, 810), Vector2(619, 807), Vector2(589, 800), Vector2(560, 790), Vector2(524, 766), Vector2(490, 740), Vector2(456, 718), Vector2(420, 700), Vector2(381, 689), Vector2(340, 685), Vector2(299, 687), Vector2(260, 695), Vector2(229, 710), Vector2(200, 730), Vector2(166, 755), Vector2(140, 775)]],
 		"blocks": [Rect2(0, 0, 1672, 130), Rect2(130, 0, 340, 270), Rect2(0, 0, 130, 500), Rect2(0, 500, 60, 441), Rect2(30, 650, 110, 220), Rect2(200, 255, 290, 215), Rect2(970, 50, 170, 130), Rect2(1145, 170, 310, 215), Rect2(1525, 350, 100, 150), Rect2(655, 370, 300, 215), Rect2(1085, 590, 320, 245), Rect2(215, 790, 190, 151), Rect2(0, 895, 1672, 46), Rect2(1630, 0, 42, 941), Rect2(1420, 740, 252, 201)],
 		"demo": [Vector2(690, 270), Vector2(940, 355), Vector2(420, 560), Vector2(640, 720), Vector2(990, 540), Vector2(500, 400), Vector2(880, 780), Vector2(400, 770)]},
-	{"map": "map_k6.png", "tint": Color(1.0, 0.9, 0.8), "air": "dust", "fx": [["glow", 245, 45, 120], ["glow", 510, 45, 120], ["glow", 1160, 45, 120], ["glow", 1430, 45, 120], ["glow", 35, 270, 120], ["glow", 1635, 255, 120], ["glow", 595, 750, 120], ["glow", 1085, 750, 120], ["glow", 330, 355, 120], ["glow", 1330, 345, 120], ["glow", 320, 615, 120], ["glow", 1350, 625, 120], ["glow", 840, 300, 200], ["glow", 840, 690, 150], ["glow", 60, 490, 260], ["glow", 1620, 480, 260]], "hp": 0.9, "road": 0.8, "cannon": Vector2(845, 235),
+	{"map": "map_k6.png", "tint": Color(1.0, 0.9, 0.8), "air": "dust", "fx": [["glow", 245, 45, 120], ["glow", 510, 45, 120], ["glow", 1160, 45, 120], ["glow", 1430, 45, 120], ["glow", 35, 270, 120], ["glow", 1635, 255, 120], ["glow", 595, 750, 120], ["glow", 1085, 750, 120], ["glow", 330, 355, 120], ["glow", 1330, 345, 120], ["glow", 320, 615, 120], ["glow", 1350, 625, 120], ["glow", 840, 300, 200], ["glow", 840, 690, 150], ["glow", 60, 490, 260], ["glow", 1620, 480, 260]], "hp": 0.78, "road": 0.8, "cannon": Vector2(845, 235),
 		"lanes": [[Vector2(110, 500), Vector2(139, 490), Vector2(180, 476), Vector2(210, 460), Vector2(221, 431), Vector2(215, 400), Vector2(197, 374), Vector2(180, 350), Vector2(190, 310), Vector2(214, 298), Vector2(250, 290), Vector2(281, 287), Vector2(317, 287), Vector2(350, 290), Vector2(393, 302), Vector2(430, 320), Vector2(457, 345), Vector2(480, 370), Vector2(530, 400), Vector2(566, 404), Vector2(600, 400), Vector2(635, 365), Vector2(620, 320), Vector2(593, 308), Vector2(560, 300), Vector2(529, 296), Vector2(500, 290), Vector2(455, 260), Vector2(460, 225), Vector2(510, 210), Vector2(537, 207), Vector2(568, 206), Vector2(600, 205), Vector2(634, 205), Vector2(669, 206), Vector2(700, 205), Vector2(734, 197), Vector2(760, 185), Vector2(800, 150), Vector2(815, 125)], [Vector2(1570, 500), Vector2(1545, 499), Vector2(1510, 496), Vector2(1480, 490), Vector2(1440, 450), Vector2(1450, 400), Vector2(1471, 375), Vector2(1490, 350), Vector2(1490, 300), Vector2(1440, 270), Vector2(1402, 265), Vector2(1360, 265), Vector2(1319, 270), Vector2(1280, 280), Vector2(1248, 298), Vector2(1220, 320), Vector2(1195, 346), Vector2(1170, 370), Vector2(1141, 386), Vector2(1110, 395), Vector2(1078, 394), Vector2(1050, 385), Vector2(1020, 350), Vector2(1040, 315), Vector2(1068, 307), Vector2(1100, 300), Vector2(1150, 275), Vector2(1165, 240), Vector2(1130, 215), Vector2(1098, 209), Vector2(1060, 205), Vector2(1019, 203), Vector2(980, 200), Vector2(947, 192), Vector2(920, 180), Vector2(885, 150), Vector2(875, 125)]],
 		"blocks": [Rect2(0, 0, 1672, 130), Rect2(250, 60, 240, 160), Rect2(1160, 90, 310, 130), Rect2(580, 120, 160, 70), Rect2(950, 120, 160, 70), Rect2(705, 290, 270, 150), Rect2(625, 270, 80, 95), Rect2(490, 320, 90, 70), Rect2(1085, 305, 85, 60), Rect2(255, 330, 160, 125), Rect2(1250, 320, 160, 125), Rect2(400, 440, 135, 130), Rect2(1170, 435, 145, 120), Rect2(235, 590, 170, 135), Rect2(1270, 600, 170, 135), Rect2(715, 680, 255, 115), Rect2(570, 740, 60, 150), Rect2(1060, 740, 60, 150), Rect2(485, 770, 90, 120), Rect2(1110, 770, 90, 120), Rect2(80, 770, 110, 140), Rect2(1490, 770, 110, 140), Rect2(0, 0, 100, 941), Rect2(1580, 0, 92, 941), Rect2(95, 300, 70, 120), Rect2(1510, 300, 70, 120)],
 		"demo": [Vector2(730, 275), Vector2(940, 275), Vector2(385, 232), Vector2(1300, 235), Vector2(300, 480), Vector2(1380, 480), Vector2(565, 460), Vector2(1110, 460)]},
@@ -590,7 +590,8 @@ func hurt(u: Dictionary, dmg: float) -> void:
 		var bounty: int = KINDS[u["k"]][8]
 		if bounty > 0:
 			kills += 1
-			gold += bounty
+			if mode != "raid":
+				gold += bounty
 
 
 func face(u: Dictionary, dir: Vector3, dt: float) -> void:
@@ -651,7 +652,8 @@ func _solo(dt: float) -> void:
 
 # ---------- rats bought one at a time: by the player in a raid, by both sides in a versus match
 func incoming(kind: String) -> void:
-	var hpx: float = float(lv["hp"]) * (0.45 if kind == "king" else 0.8) * (1.0 + clock / 200.0)
+	# bought rats toughen as the match goes on, so no kitchen can hold out for ever
+	var hpx: float = float(lv["hp"]) * (0.45 if kind == "king" else 0.8) * (1.0 + clock / (150.0 if mode == "raid" else 75.0))
 	_add_foe(kind, randi() % lanes.size(), hpx)
 
 
@@ -673,7 +675,8 @@ func _duel(dt: float) -> void:
 	inc_t += dt
 	if inc_t >= 1.0:
 		inc_t -= 1.0
-		gold += 5
+		# a raided kitchen earns slowly and gets nothing for kills, or the rats could never get through
+		gold += 3 if mode == "raid" else 5
 		coins += 8
 	if mode == "raid":
 		time_left -= dt
