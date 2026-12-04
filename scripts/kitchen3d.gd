@@ -27,10 +27,17 @@ const US: float = 0.8
 const TS: float = 0.96
 const HS: float = 0.78
 const ROAD_W: float = 1.0
+# level 1 map, in pixels of the 1536 x 864 painting: the two roads, the scenery nobody can build on, self-play build points
+const MAP_LANES: Array = [
+	[Vector2(-60, 512), Vector2(-38, 512), Vector2(-6, 512), Vector2(29, 512), Vector2(60, 510), Vector2(93, 505), Vector2(123, 499), Vector2(150, 490), Vector2(187, 473), Vector2(220, 450), Vector2(241, 429), Vector2(261, 405), Vector2(280, 380), Vector2(297, 353), Vector2(313, 325), Vector2(330, 300), Vector2(358, 269), Vector2(390, 245), Vector2(429, 230), Vector2(470, 225), Vector2(507, 232), Vector2(540, 250), Vector2(568, 277), Vector2(590, 310), Vector2(602, 335), Vector2(611, 363), Vector2(620, 390), Vector2(629, 431), Vector2(640, 470), Vector2(658, 508), Vector2(680, 540), Vector2(709, 565), Vector2(740, 580), Vector2(771, 583), Vector2(800, 575), Vector2(828, 557), Vector2(850, 530), Vector2(862, 493), Vector2(870, 450), Vector2(873, 420), Vector2(876, 390), Vector2(880, 360), Vector2(887, 331), Vector2(897, 303), Vector2(910, 280), Vector2(938, 255), Vector2(970, 240), Vector2(1005, 237), Vector2(1040, 245), Vector2(1072, 263), Vector2(1100, 290), Vector2(1115, 314), Vector2(1128, 342), Vector2(1140, 370), Vector2(1150, 397), Vector2(1160, 424), Vector2(1170, 450), Vector2(1188, 487), Vector2(1210, 520), Vector2(1239, 549), Vector2(1270, 570), Vector2(1300, 578), Vector2(1330, 575), Vector2(1360, 558), Vector2(1385, 530), Vector2(1400, 492), Vector2(1410, 450), Vector2(1419, 409), Vector2(1430, 370), Vector2(1447, 337), Vector2(1470, 310), Vector2(1502, 294), Vector2(1536, 285), Vector2(1572, 281), Vector2(1600, 280)],
+	[Vector2(925, 690), Vector2(880, 700), Vector2(854, 703), Vector2(822, 705), Vector2(790, 705), Vector2(757, 703), Vector2(722, 698), Vector2(690, 690), Vector2(661, 677), Vector2(634, 659), Vector2(610, 640), Vector2(589, 618), Vector2(569, 593), Vector2(550, 570), Vector2(530, 548), Vector2(511, 527), Vector2(490, 510), Vector2(456, 494), Vector2(420, 490), Vector2(384, 500), Vector2(350, 520), Vector2(329, 537), Vector2(310, 558), Vector2(290, 580), Vector2(271, 604), Vector2(251, 629), Vector2(230, 650), Vector2(202, 667), Vector2(171, 681), Vector2(150, 690)],
+]
+const MAP_BLOCKS: Array = [Rect2(0, 0, 310, 250), Rect2(305, 0, 205, 170), Rect2(535, 0, 425, 225), Rect2(975, 0, 445, 310), Rect2(1380, 0, 156, 220), Rect2(0, 240, 150, 210), Rect2(640, 255, 170, 135), Rect2(930, 320, 170, 160), Rect2(1470, 390, 66, 210), Rect2(0, 610, 235, 254), Rect2(305, 665, 170, 199), Rect2(475, 755, 290, 109), Rect2(795, 740, 205, 124), Rect2(1030, 615, 280, 249), Rect2(1380, 640, 156, 224)]
+const MAP_DEMO: Array = [Vector2(440, 330), Vector2(430, 420), Vector2(745, 470), Vector2(1290, 450), Vector2(1290, 360), Vector2(190, 335), Vector2(900, 610), Vector2(1100, 560)]
 const BUILD_ORDER: Array = ["chili", "meat", "cook", "pepper", "house"]
 const CARDS: Array = [["chili", "card_bronze", "ic_chili", 14.0], ["ice", "card_silver", "ic_ice", 18.0], ["butter", "card_gold", "ic_butter", 24.0]]
 var elev: float = deg_to_rad(52.0)
-var s: float = 19.2 / 1672.0
+var s: float = 19.2 / 1536.0
 var zs: float = 1.0
 var lean: float = 38.0
 var lanes: Array = []
@@ -80,7 +87,7 @@ var mark: MeshInstance3D
 # self-play for recorded checks
 var demo: bool = false
 var demo_t: float = 0.0
-var demo_plan: Array = [[5, "chili"], [1, "meat"], [2, "house"], [4, "cook"], [9, "pepper"], [3, "chili"], [7, "meat"], [10, "pepper"], [12, "cook"], [6, "chili"], [8, "meat"]]
+var demo_plan: Array = [[0, "chili"], [2, "meat"], [1, "house"], [3, "cook"], [6, "pepper"], [5, "chili"], [4, "meat"], [7, "pepper"]]
 
 
 func _ready() -> void:
@@ -90,7 +97,7 @@ func _ready() -> void:
 		elif a.begins_with("--fast="):
 			Engine.time_scale = a.substr(7).to_float()
 	zs = 1.0 / sin(elev)
-	for ln in G.K_LANES:
+	for ln in MAP_LANES:
 		var pts: Array = []
 		var tot: float = 0.0
 		for p in ln:
@@ -102,7 +109,7 @@ func _ready() -> void:
 		lane_tot.append(tot)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.1, 0.25, 0.26)
+	env.background_color = Color(0.45, 0.62, 0.36)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
 	env.ambient_light_energy = 0.36
@@ -123,46 +130,16 @@ func _ready() -> void:
 	var gs := Shader.new()
 	gs.code = """shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled;
-varying vec3 wp;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	// plain floor tiles: two close tones, a little variation per tile, dark grout
-	vec2 g = wp.xz / 0.92;
-	vec2 id = floor(g);
-	vec2 f = fract(g);
-	float chk = mod(id.x + id.y, 2.0);
-	vec3 c = mix(vec3(0.17, 0.42, 0.43), vec3(0.2, 0.47, 0.47), chk);
-	c *= 0.93 + 0.12 * hash(id);
-	float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-	c = mix(c * 0.62, c, smoothstep(0.02, 0.05, edge));
-	c *= 1.0 + 0.1 * smoothstep(0.05, 0.14, edge) * (1.0 - smoothstep(0.14, 0.5, edge));
-	ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0;
-}
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+void fragment() { vec3 c = texture(tex, UV).rgb; ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0; }
 void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 """
-	var rs := Shader.new()
-	rs.code = """shader_type spatial;
-render_mode ambient_light_disabled, specular_disabled, cull_disabled;
-uniform vec3 col = vec3(1.0);
-varying vec3 wp;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	vec3 c = col * (0.95 + 0.1 * hash(floor(wp.xz * 26.0)));
-	ALBEDO = c; EMISSION = c * 0.5; ROUGHNESS = 1.0;
-}
-void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
-"""
-	for l in lanes.size():
-		_ribbon(lanes[l], ROAD_W + 0.2, 0.01, Color(0.55, 0.47, 0.36), rs)
-	for l in lanes.size():
-		_ribbon(lanes[l], ROAD_W, 0.02, Color(0.93, 0.89, 0.8), rs)
 	var gm := ShaderMaterial.new()
 	gm.shader = gs
+	gm.set_shader_parameter("tex", load("res://assets/kitchen/map_k1.png"))
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(40.0, 30.0 * zs)
+	pm.size = Vector2(19.2, 10.8 * zs)
 	ground.mesh = pm
 	ground.material_override = gm
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -208,7 +185,7 @@ void fragment() {
 	bar_mesh = QuadMesh.new()
 	bar_mesh.size = Vector2(0.34, 0.055)
 	if demo:
-		for sp in G.K_SPOTS:
+		for sp in MAP_DEMO:
 			spots.append({"pos": Vector3(sp.x * s, 0.0, sp.y * s * zs), "tower": null})
 	# selection marker: a bright ring on the chosen base
 	var tm := TorusMesh.new()
@@ -224,7 +201,7 @@ void fragment() {
 	mark.visible = false
 	add_child(mark)
 	# the hand-fired popcorn cannon by the cheese, and the chef on the road
-	var kc := Vector2(1160.0, 985.0) / 1920.0 * 1672.0
+	var kc := Vector2(980.0, 560.0)
 	cannon = _make_tower("pop", ["tw_pop.glb", 1.0, 30.0, 0.0, Color(1.0, 0.95, 0.7), true, 14.0, 1.2, 0, "主炮"], Vector3(kc.x * s, 0.0, kc.y * s * zs))
 	if cannon != null:
 		cannon["grow"] = 1.0
@@ -394,6 +371,10 @@ func can_place(p: Vector3) -> bool:
 		return false
 	if road_gap(p) < ROAD_W * 0.5 + 0.42:
 		return false
+	var px := Vector2(p.x / s, p.z / (s * zs))
+	for r in MAP_BLOCKS:
+		if r.grow(18.0).has_point(px):
+			return false
 	for t in towers:
 		if t["tilt"].position.distance_to(p) < 1.05:
 			return false
@@ -1221,9 +1202,9 @@ func _restart() -> void:
 func _demo(dt: float) -> void:
 	# show the build menu once at the start so the recording proves it opens on a base
 	if clock > 1.0 and clock < 1.2 and sel < 0:
-		_open_ring(5)
-		var back: Vector3 = ground_at(to_screen(spots[5]["pos"]))
-		print("GAME3D tapcheck spot=%s back=%s err=%.3f" % [str(spots[5]["pos"]), str(back), back.distance_to(spots[5]["pos"])])
+		_open_ring(2)
+		var back: Vector3 = ground_at(to_screen(spots[2]["pos"]))
+		print("GAME3D tapcheck spot=%s back=%s err=%.3f" % [str(spots[2]["pos"]), str(back), back.distance_to(spots[2]["pos"])])
 	if clock < 3.2:
 		return
 	if clock < 3.4 and sel >= 0:
