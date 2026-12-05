@@ -32,10 +32,11 @@ const HS: float = 0.78
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
-	{"map": "map_n1.png", "tint": Color(1.0, 0.93, 0.84), "air": "dust", "fx": [["steam", 150, 70, 0], ["steam", 255, 150, 0], ["steam", 1290, 40, 0], ["bubble", 257, 196, 0, 0.45], ["flame", 1517, 232, 215], ["glow", 1517, 330, 330], ["glow", 760, 60, 200]], "hp": 1.7, "road": 1.2, "cannon": Vector2(1255, 730),
-		"lanes": [[Vector2(0, 418), Vector2(75, 418), Vector2(225, 418), Vector2(355, 418), Vector2(465, 418), Vector2(539, 414), Vector2(576, 404), Vector2(603, 388), Vector2(620, 362), Vector2(629, 338), Vector2(631, 312), Vector2(636, 290), Vector2(646, 272), Vector2(662, 258), Vector2(688, 249), Vector2(745, 245), Vector2(835, 245), Vector2(892, 248), Vector2(918, 255), Vector2(936, 268), Vector2(949, 290), Vector2(956, 345), Vector2(957, 435), Vector2(962, 496), Vector2(971, 529), Vector2(989, 553), Vector2(1016, 570), Vector2(1060, 578), Vector2(1120, 580), Vector2(1165, 575), Vector2(1195, 565), Vector2(1220, 545), Vector2(1240, 515), Vector2(1262, 490), Vector2(1288, 472), Vector2(1320, 460), Vector2(1360, 458), Vector2(1408, 457), Vector2(1462, 459), Vector2(1504, 468), Vector2(1531, 482), Vector2(1550, 508), Vector2(1560, 542), Vector2(1568, 580), Vector2(1572, 620), Vector2(1582, 654), Vector2(1598, 681), Vector2(1616, 701), Vector2(1639, 712), Vector2(1650, 718)]],
-		"blocks": [Rect2(0, 0, 1672, 150), Rect2(0, 0, 560, 360), Rect2(560, 0, 600, 175), Rect2(1150, 0, 522, 365), Rect2(1595, 330, 80, 230), Rect2(0, 340, 60, 150), Rect2(0, 525, 515, 416), Rect2(515, 740, 445, 201), Rect2(1390, 740, 282, 201)],
-		"demo": [Vector2(790, 400), Vector2(790, 520), Vector2(560, 540), Vector2(700, 640), Vector2(880, 690), Vector2(1100, 700), Vector2(1110, 420), Vector2(1420, 610)]},
+	{"map": "map_f1.png", "tint": Color(1.0, 0.93, 0.84), "air": "dust", "persp": 24.0, "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
+		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 110, 830, 1.20], ["prop_chicken.glb", 420, 855, 1.20], ["prop_pot.glb", 700, 875, 1.10], ["prop_pot.glb", 1260, 885, 1.00], ["prop_fishcrate.glb", 1565, 885, 1.00]],
+		"lanes": [[Vector2(0, 301), Vector2(227, 301), Vector2(293, 287), Vector2(322, 245), Vector2(334, 203), Vector2(358, 170), Vector2(400, 161), Vector2(490, 161), Vector2(520, 177), Vector2(531, 215), Vector2(531, 334), Vector2(549, 373), Vector2(591, 385), Vector2(645, 382), Vector2(681, 358), Vector2(705, 322), Vector2(740, 306), Vector2(836, 306), Vector2(890, 322), Vector2(910, 370), Vector2(910, 561), Vector2(932, 603), Vector2(979, 621), Vector2(1075, 621), Vector2(1123, 603), Vector2(1149, 549), Vector2(1176, 502), Vector2(1230, 486), Vector2(1350, 486), Vector2(1409, 502), Vector2(1439, 549), Vector2(1445, 645), Vector2(1463, 699), Vector2(1511, 729), Vector2(1660, 731)]],
+		"blocks": [Rect2(0, 0, 1672, 24)],
+		"demo": [Vector2(435, 255), Vector2(640, 268), Vector2(800, 420), Vector2(1030, 500), Vector2(1290, 600), Vector2(700, 520), Vector2(250, 420), Vector2(1150, 760)]},
 	{"map": "map_k3.png", "tint": Color(0.86, 0.93, 1.02), "air": "snow", "fx": [["glow", 1590, 240, 220]], "hp": 1.42, "road": 0.8, "cannon": Vector2(1330, 400),
 		"lanes": [[Vector2(110, 290), Vector2(126, 312), Vector2(150, 340), Vector2(178, 365), Vector2(210, 385), Vector2(245, 394), Vector2(280, 395), Vector2(311, 386), Vector2(340, 370), Vector2(366, 346), Vector2(390, 320), Vector2(414, 298), Vector2(440, 280), Vector2(469, 268), Vector2(500, 262), Vector2(535, 263), Vector2(570, 270), Vector2(600, 282), Vector2(625, 300), Vector2(655, 350), Vector2(656, 380), Vector2(650, 410), Vector2(620, 460), Vector2(602, 485), Vector2(585, 510), Vector2(570, 560), Vector2(590, 610), Vector2(640, 640), Vector2(670, 644), Vector2(700, 640), Vector2(725, 624), Vector2(745, 600), Vector2(759, 572), Vector2(770, 540), Vector2(780, 506), Vector2(790, 470), Vector2(799, 434), Vector2(810, 400), Vector2(823, 370), Vector2(840, 345), Vector2(890, 315), Vector2(924, 308), Vector2(960, 305), Vector2(996, 308), Vector2(1030, 315), Vector2(1080, 345), Vector2(1100, 368), Vector2(1115, 395), Vector2(1125, 450), Vector2(1121, 480), Vector2(1115, 510), Vector2(1110, 560), Vector2(1130, 600), Vector2(1180, 620), Vector2(1209, 616), Vector2(1240, 605), Vector2(1271, 590), Vector2(1300, 570), Vector2(1326, 545), Vector2(1350, 520), Vector2(1374, 498), Vector2(1400, 480), Vector2(1429, 470), Vector2(1460, 465), Vector2(1491, 465), Vector2(1520, 470), Vector2(1570, 490)]],
 		"blocks": [Rect2(0, 0, 1672, 235), Rect2(0, 0, 230, 250), Rect2(0, 340, 80, 420), Rect2(40, 590, 260, 270), Rect2(330, 355, 250, 190), Rect2(855, 355, 200, 180), Rect2(915, 570, 200, 220), Rect2(1500, 215, 172, 400), Rect2(1600, 600, 72, 341)],
@@ -69,6 +70,8 @@ const C_BLUE: Color = Color("2F6FED")
 const SKIN: Dictionary = {"btn_yellow": [Color("FFC629"), 18], "skill": [Color("E8452C"), -1], "ring_btn": [Color("E8452C"), -1],
 	"card_bronze": [Color("E8452C"), 16], "card_silver": [Color("2F6FED"), 16], "card_gold": [Color("FF8A1F"), 16]}
 static var shot: String = ""
+var hummers: Array = []
+var hum_t: float = 0.0
 var blob_mesh: PlaneMesh
 var blob_sh: Shader
 # "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
@@ -174,6 +177,13 @@ func _ready() -> void:
 			mode = a.substr(7)
 	level = cur_level
 	lv = LEVELS[level - 1]
+	if lv.has("props"):
+		# furniture models close their own footprint to building
+		lv = lv.duplicate()
+		var bl: Array = lv["blocks"].duplicate()
+		for pd in lv["props"]:
+			bl.append(Rect2(pd[1] - 80.0 * pd[3], pd[2] - 50.0 * pd[3], 160.0 * pd[3], 100.0 * pd[3]))
+		lv["blocks"] = bl
 	road_w = lv["road"]
 	gold = 210 - 10 * (level - 1)
 	last_wave = 10
@@ -390,10 +400,27 @@ void fragment() {
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = csize
+	var cam_far: float = 25.0
+	if lv.has("persp"):
+		# a real lens: near things larger, far things smaller, so furniture shows its height
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.fov = lv["persp"]
+		cam_far = csize * 0.5 / tan(deg_to_rad(cam.fov * 0.5))
+		var under := MeshInstance3D.new()
+		var upm := PlaneMesh.new()
+		upm.size = Vector2(80, 80)
+		under.mesh = upm
+		var um := StandardMaterial3D.new()
+		um.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		um.albedo_color = Color("5A1F33")
+		under.material_override = um
+		under.position = Vector3(9.6, -0.02, 5.4 * zs)
+		add_child(under)
+		call_deferred("_props")
 	cam.far = 200.0
 	add_child(cam)
 	tgt = Vector3(9.6, 0.0, 5.4 * zs)
-	cam.position = tgt + Vector3(0.0, sin(elev), cos(elev)) * 25.0
+	cam.position = tgt + Vector3(0.0, sin(elev), cos(elev)) * cam_far
 	cam.look_at(tgt, Vector3.UP)
 	cam.make_current()
 	_build_hud()
@@ -630,6 +657,27 @@ void fragment() {
 		q.rotation.x = -deg_to_rad(lean)
 		q.position = base + Vector3(0.0, qm.size.y * 0.5 * cos(deg_to_rad(lean)), -qm.size.y * 0.5 * sin(deg_to_rad(lean)) + 0.02 * k)
 		add_child(q)
+
+
+func _props() -> void:
+	for pd in lv.get("props", []):
+		if not ResourceLoader.exists(M + pd[0]):
+			push_warning("missing prop " + str(pd[0]))
+			continue
+		var inst: Node3D = load(M + pd[0]).instantiate()
+		add_child(inst)
+		var sc: float = pd[3]
+		inst.scale = Vector3.ONE * sc
+		var low: float = 0.0
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh != null:
+				low = minf(low, mi.mesh.get_aabb().position.y)
+		inst.position = Vector3(pd[1] * s, -low * sc, pd[2] * s * zs)
+		skin(inst, Vector3.ONE, sc * 3.2)
+		if str(pd[0]).contains("stove"):
+			_flame(inst.position + Vector3(0.45 * sc, 1.02 * sc, 0.05), 0.75 * sc)
+		if str(pd[0]).contains("grinder"):
+			hummers.append([inst, inst.scale])
 
 
 func can_place(p: Vector3) -> bool:
@@ -1023,6 +1071,10 @@ func _mote(pos: Vector3, vel: Vector3, life: float, sz: float, col: Color, grow:
 
 
 func _ambient(dt: float) -> void:
+	if not hummers.is_empty():
+		hum_t += dt
+		for hm in hummers:
+			hm[0].scale = hm[1] * Vector3(1.0 + 0.01 * sin(hum_t * 23.0), 1.0 + 0.018 * sin(hum_t * 17.0), 1.0)
 	fx_t -= dt
 	if fx_t <= 0.0:
 		fx_t = 0.22
