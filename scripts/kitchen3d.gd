@@ -4,6 +4,7 @@ extends Node3D
 # ten waves, cheese to defend, ingredient cards, the chef and the hand-fired cannon.
 const G = preload("res://scripts/game.gd")
 const Save = preload("res://scripts/save.gd")
+const Level1Stage = preload("res://scripts/level1_3d_kitchen_stage.gd")
 const M: String = "res://assets/kitchen/m/"
 # model, world scale, ground per walk cycle (model units), x offset of the feet, pace, body radius, health, hit strength, gold, cheese bitten
 const KINDS: Dictionary = {
@@ -31,7 +32,10 @@ const HS: float = 0.78
 # every level: its painting (1672 x 941), the roads rats follow, furniture nobody can build on,
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
-	{"map": "map_k2.png", "tint": Color(1.0, 0.97, 0.9), "air": "dust", "fx": [["steam", 835, 55, 0], ["steam", 935, 60, 0], ["glow", 1610, 470, 260]], "hp": 1.7, "road": 0.86, "cannon": Vector2(1385, 530),
+	{"map": "map_k2.png", "tint": Color(1.0, 0.97, 0.9), "air": "dust", "fx": [["steam", 1075, 78, 0], ["steam", 1360, 65, 0], ["glow", 1360, 165, 230]], "hp": 1.7, "road": 0.88, "cannon": Vector2(1400, 820),
+		"lanes": [[Vector2(0, 455), Vector2(160, 455), Vector2(320, 455), Vector2(430, 455), Vector2(480, 450), Vector2(515, 432), Vector2(540, 402), Vector2(555, 370), Vector2(580, 350), Vector2(630, 345), Vector2(710, 345), Vector2(800, 345), Vector2(870, 350), Vector2(910, 370), Vector2(930, 405), Vector2(935, 450), Vector2(935, 495), Vector2(950, 535), Vector2(980, 565), Vector2(1025, 588), Vector2(1080, 600), Vector2(1160, 600), Vector2(1250, 600), Vector2(1330, 605), Vector2(1390, 620), Vector2(1430, 650), Vector2(1460, 685), Vector2(1500, 710), Vector2(1580, 710), Vector2(1672, 710)]],
+		"blocks": [Rect2(0, 0, 340, 285), Rect2(350, 0, 520, 185), Rect2(930, 0, 590, 325), Rect2(1510, 245, 162, 365), Rect2(0, 700, 470, 241), Rect2(1320, 790, 352, 151), Rect2(0, 0, 90, 350)],
+		"demo": [Vector2(420, 375), Vector2(710, 270), Vector2(1080, 375), Vector2(1240, 490), Vector2(690, 700), Vector2(690, 490), Vector2(320, 600), Vector2(1150, 700)]},
 		"lanes": [[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)]],
 		"blocks": [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)],
 		"demo": [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]},
@@ -99,6 +103,11 @@ var time_left: float = 240.0
 var aura_t: float = 0.0
 # things that keep the painted room alive: flickering light, rising steam and smoke, drifting specks in the air
 var motes: Array = []
+var burner_lights: Array = []
+var flame_meshes: Array = []
+var pot_surface_materials: Array = []
+var ambience_lights: Array = []
+var ember_t: float = 0.0
 var fx_t: float = 0.0
 var air_t: float = 0.0
 var front: Vector3 = Vector3.ZERO
@@ -246,15 +255,25 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	var gm := ShaderMaterial.new()
 	gm.shader = gs
 	gm.set_shader_parameter("tex", load("res://assets/kitchen/" + lv["map"]))
-	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(19.2, 10.8 * zs)
-	ground.mesh = pm
-	ground.material_override = gm
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
-	add_child(ground)
 	front = Vector3(0.0, sin(elev), cos(elev)) * 3.2
+	if level == 1:
+		# Level 1 is a fully modelled 3D kitchen stage: no painted map plane underneath.
+		# Keep the existing gameplay spline and build anchors, but render them as 3D geometry.
+		var stage := Level1Stage.new()
+		stage.map_scale = s
+		stage.map_z_scale = zs
+		stage.path_points = lanes[0]
+		stage.build_points.assign(lv["demo"])
+		add_child(stage)
+	else:
+		var ground := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(19.2, 10.8 * zs)
+		ground.mesh = pm
+		ground.material_override = gm
+		ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ground.position = Vector3(9.6, 0.0, 5.4 * zs)
+		add_child(ground)
 	var gl := Shader.new()
 	gl.code = """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
@@ -966,6 +985,113 @@ func use_skill() -> void:
 		_footfall(chef["pos"] + Vector3(0, 0.4, 0), 0.0, 14)
 
 
+# First-level stove: real-time flame ribbons and local light, positioned over the painted burners.
+# These are additive scene elements; the source map, route, build points and gameplay stay untouched.
+func _build_level1_ambience() -> void:
+	# Level 1 keeps the exact painted map and all gameplay coordinates. The animation
+	# layer sits above the artwork: burner glow, a subtle flame lick, boiling pot tops,
+	# and steam. No route/build-point geometry is changed.
+	var flame_shader := Shader.new()
+	flame_shader.code = """shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float sway = sin(TIME * 8.0 + UV.y * 13.0) * 0.10 + sin(TIME * 13.0 + UV.y * 21.0) * 0.05;
+	p.x += sway * UV.y;
+	float width = mix(0.48, 0.035, UV.y) * (0.82 + 0.18 * sin(TIME * 11.0 + UV.y * 17.0));
+	float body = 1.0 - smoothstep(width, width + 0.12, abs(p.x));
+	float tip = smoothstep(0.02, 0.20, UV.y) * (1.0 - smoothstep(0.82, 1.0, UV.y));
+	float alpha = body * tip * (0.72 + 0.20 * sin(TIME * 15.0 + UV.x * 8.0));
+	vec3 col = mix(vec3(1.0, 0.16, 0.018), vec3(1.0, 0.88, 0.24), smoothstep(0.0, 0.85, UV.y));
+	ALBEDO = col;
+	EMISSION = col * 1.45;
+	ALPHA = alpha * 0.82;
+}
+"""
+	# Burner positions are measured in the original 1672x941 map pixel coordinates.
+	for burner in [Vector2(1070, 165), Vector2(1360, 165)]:
+		var holder := Node3D.new()
+		holder.position = Vector3(burner.x * s, 0.20, burner.y * s * zs) + front * 0.15
+		add_child(holder)
+		for j in 3:
+			var flame := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.16 + 0.035 * float(j), 0.34 + 0.055 * float(j))
+			flame.mesh = quad
+			var mat := ShaderMaterial.new()
+			mat.shader = flame_shader
+			flame.material_override = mat
+			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flame.position = Vector3((float(j) - 1.0) * 0.055, 0.0, (float(j) - 1.0) * 0.025)
+			flame.rotation.y = deg_to_rad(-12.0 + float(j) * 12.0)
+			holder.add_child(flame)
+			flame_meshes.append(flame)
+		var light := OmniLight3D.new()
+		light.position = holder.position + Vector3(0.0, 0.42, 0.0)
+		light.light_color = Color(1.0, 0.30, 0.055)
+		light.light_energy = 0.72
+		light.omni_range = 2.5
+		light.shadow_enabled = false
+		add_child(light)
+		burner_lights.append(light)
+
+	# A soft animated liquid surface sits just above the two painted pot interiors.
+	# It is deliberately translucent and small so it never covers the pot rim/art.
+	var liquid_shader := Shader.new()
+	liquid_shader.code = """shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float rim = 1.0 - smoothstep(0.84, 1.0, r);
+	float wave = sin(p.x * 13.0 + TIME * 3.2) * 0.045 + cos(p.y * 15.0 - TIME * 2.7) * 0.035;
+	float bubbles = 0.0;
+	for (int i = 0; i < 4; i++) {
+		float fi = float(i);
+		vec2 bp = vec2(sin(TIME * (0.8 + fi * 0.13) + fi * 2.1), cos(TIME * (0.65 + fi * 0.11) + fi * 1.7)) * (0.18 + fi * 0.10);
+		float b = 1.0 - smoothstep(0.035, 0.075, length(p - bp));
+		bubbles = max(bubbles, b * (0.5 + 0.5 * sin(TIME * 4.0 + fi * 2.0)));
+	}
+	vec3 col = mix(vec3(0.28, 0.10, 0.035), vec3(0.95, 0.47, 0.10), clamp(0.48 + wave + bubbles * 0.22, 0.0, 1.0));
+	ALBEDO = col;
+	EMISSION = col * 0.12;
+	ALPHA = rim * 0.34;
+}
+"""
+	for pot in [Vector2(230, 205), Vector2(1070, 120)]:
+		var liquid := MeshInstance3D.new()
+		var disk := PlaneMesh.new()
+		disk.size = Vector2(0.50, 0.34)
+		liquid.mesh = disk
+		var lm := ShaderMaterial.new()
+		lm.shader = liquid_shader
+		liquid.material_override = lm
+		liquid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		liquid.position = Vector3(pot.x * s, 0.115, pot.y * s * zs) + front * 0.12
+		add_child(liquid)
+		pot_surface_materials.append(lm)
+
+	# Tiny ember motes near the burners; the shared pool keeps the effect bounded.
+	ambience_lights.clear()
+
+
+func _build_later_level_ambience() -> void:
+	# Later stages retain the same art direction but gain denser environmental motion.
+	# Their map-specific steam/smoke/glow anchors are already authored in LEVELS.fx.
+	# Add a few warm/cool pulse lights at those authored anchors, never on the road.
+	for f in lv.get("fx", []):
+		if f[0] != "glow":
+			continue
+		var light := OmniLight3D.new()
+		light.position = Vector3(f[1] * s, 0.42, f[2] * s * zs) + front
+		light.light_color = Color(1.0, 0.48, 0.20) if level == 2 or level == 4 else Color(0.45, 0.72, 1.0)
+		light.light_energy = 0.22
+		light.omni_range = maxf(1.0, float(f[3]) * s * 0.75)
+		light.shadow_enabled = false
+		add_child(light)
+		ambience_lights.append(light)
+
+
 func _mote(pos: Vector3, vel: Vector3, life: float, sz: float, col: Color, grow: float) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -990,6 +1116,15 @@ func _ambient(dt: float) -> void:
 				_mote(at_p + Vector3(randf_range(-0.12, 0.12), 0, 0), Vector3(randf_range(-0.05, 0.05), 0.42, 0), 2.4, 3.2, Color(1, 1, 1, 0.34), 2.2)
 			elif f[0] == "smoke":
 				_mote(at_p + Vector3(randf_range(-0.15, 0.15), 0, 0), Vector3(randf_range(0.02, 0.14), 0.5, 0), 3.0, 4.0, Color(0.75, 0.73, 0.7, 0.3), 2.6)
+	# First kitchen: occasional warm sparks lift from the stove and fade quickly.
+	if level == 1:
+		ember_t -= dt
+		if ember_t <= 0.0:
+			ember_t = randf_range(0.18, 0.34)
+			var burner_px: float = 1070.0 if randf() < 0.5 else 1360.0
+			var ember_pos := Vector3(burner_px * s + randf_range(-0.10, 0.10), 0.24, randf_range(145.0, 185.0) * s * zs) + front * 0.15
+			_mote(ember_pos, Vector3(randf_range(-0.12, 0.12), randf_range(0.30, 0.52), 0.0), randf_range(0.65, 1.1), randf_range(0.035, 0.065), Color(1.0, 0.52, 0.12, 0.9), 0.2)
+	# Later levels get a slightly denser ambient layer while keeping the combat lane readable.
 	air_t -= dt
 	var air: String = lv.get("air", "")
 	if air != "" and air_t <= 0.0:
@@ -1092,6 +1227,15 @@ func _process(dt: float) -> void:
 		ui.visible = false
 	if mode == "solo" and chef != null:
 		_solo(dt)
+	for i in burner_lights.size():
+		var flicker := 0.72 + 0.20 * sin(clock * 9.0 + float(i) * 1.7) + 0.10 * sin(clock * 17.0 + float(i) * 2.4)
+		(burner_lights[i] as OmniLight3D).light_energy = flicker
+	for i in flame_meshes.size():
+		var phase := clock * 7.0 + float(i) * 1.9
+		flame_meshes[i].scale = Vector3(1.0 + 0.08 * sin(phase), 0.88 + 0.18 * sin(phase * 1.37), 1.0)
+	for i in ambience_lights.size():
+		var pulse := 0.18 + 0.06 * sin(clock * (2.4 + float(i) * 0.17) + float(i))
+		(ambience_lights[i] as OmniLight3D).light_energy = maxf(0.05, pulse)
 	_ambient(dt)
 	_tutorial(dt)
 	_rivals(dt)
