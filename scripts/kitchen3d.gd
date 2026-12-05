@@ -32,8 +32,8 @@ const HS: float = 0.78
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
-	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "wall": [235, 365, 675, 795], "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 2.0, "road": 1.0, "cannon": Vector2(1010, 790),
-		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90], ["prop_crate.glb", 1360, 262, 1.5, 0.45], ["prop_crate.glb", 1458, 262, 1.5, 0.45], ["prop_planter.glb", 1409, 186, 1.5, 0.45], ["prop_counter.glb", 330, 610, 1.5, 0.45], ["prop_counter.glb", 330, 687, 1.5, 0.45], ["prop_planter.glb", 428, 610, 1.5, 0.45], ["prop_planter.glb", 545, 655, 1.5, 0.45], ["prop_planter.glb", 643, 655, 1.5, 0.45], ["prop_crate.glb", 868, 715, 1.5, 0.45], ["prop_sacks.glb", 1600, 520, 1.6, 0.45], ["prop_sacks.glb", 70, 455, 1.6, 0.45], ["prop_planter.glb", 250, 140, 1.5, 0.45], ["prop_mousehole.glb", -62, 300, 2.3, 0.45, 90.0]],
+	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "clean": true, "wall": [235, 365, 675, 795], "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 2.0, "road": 1.0, "cannon": Vector2(1010, 790),
+		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_crate.glb", 1360, 262, 1.5, 0.45], ["prop_crate.glb", 1458, 262, 1.5, 0.45], ["prop_planter.glb", 1556, 262, 1.5, 0.45], ["prop_planter.glb", 1409, 186, 1.5, 0.45], ["prop_counter.glb", 1050, 290, 1.5, 0.45], ["prop_counter.glb", 1148, 290, 1.5, 0.45], ["prop_sacks.glb", 1600, 520, 1.6, 0.45], ["prop_sacks.glb", 70, 455, 1.6, 0.45], ["prop_counter.glb", 330, 610, 1.5, 0.45], ["prop_counter.glb", 330, 687, 1.5, 0.45], ["prop_planter.glb", 428, 610, 1.5, 0.45], ["prop_planter.glb", 545, 655, 1.5, 0.45], ["prop_planter.glb", 643, 655, 1.5, 0.45], ["prop_crate.glb", 130, 640, 1.5, 0.45], ["prop_crate.glb", 130, 717, 1.5, 0.45], ["prop_crate.glb", 228, 717, 1.5, 0.45], ["prop_crate.glb", 868, 715, 1.5, 0.45], ["prop_planter.glb", 450, 800, 1.5, 0.45], ["prop_planter.glb", 548, 800, 1.5, 0.45], ["prop_crate.glb", 720, 840, 1.5, 0.45], ["prop_counter.glb", 1240, 840, 1.5, 0.45], ["prop_counter.glb", 1338, 840, 1.5, 0.45], ["prop_planter.glb", 250, 140, 1.5, 0.45], ["prop_mousehole.glb", -62, 300, 2.3, 0.45, 90.0]],
 		"lanes": [[Vector2(0, 301), Vector2(227, 301), Vector2(293, 287), Vector2(322, 245), Vector2(334, 203), Vector2(358, 170), Vector2(400, 161), Vector2(490, 161), Vector2(520, 177), Vector2(531, 215), Vector2(531, 334), Vector2(549, 373), Vector2(591, 385), Vector2(645, 382), Vector2(681, 358), Vector2(705, 322), Vector2(740, 306), Vector2(836, 306), Vector2(890, 322), Vector2(910, 370), Vector2(910, 561), Vector2(932, 603), Vector2(979, 621), Vector2(1075, 621), Vector2(1123, 603), Vector2(1149, 549), Vector2(1176, 502), Vector2(1230, 486), Vector2(1350, 486), Vector2(1409, 502), Vector2(1439, 549), Vector2(1445, 645), Vector2(1463, 699), Vector2(1511, 729), Vector2(1660, 731)]],
 		"blocks": [Rect2(0, 0, 1672, 24)],
 		"demo": [Vector2(435, 255), Vector2(640, 268), Vector2(800, 420), Vector2(1030, 500), Vector2(1290, 600), Vector2(700, 520), Vector2(250, 420), Vector2(1150, 760)]},
@@ -247,6 +247,9 @@ func _ready() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 50.0
 	sun.shadow_blur = 1.5
+	if lv.get("clean", false):
+		sun.shadow_blur = 3.0
+		sun.shadow_opacity = 0.72
 	# the painted map keeps its own colours; the sun only adds shadows on top
 	var gs := Shader.new()
 	gs.code = """shader_type spatial;
@@ -324,9 +327,11 @@ uniform vec3 room = vec3(1.0);
 uniform float sat = 0.72;
 uniform float hl = 0.0;
 uniform float cool = 0.0;
+uniform float soft = 0.0;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 void fragment() {
-	vec3 c = texture(tex, UV).rgb * 1.12 * tint;
+	// the clean look reads the texture slightly blurred, so busy painted detail settles into flat colour areas
+	vec3 c = texture(tex, UV, soft * 1.6).rgb * 1.12 * tint;
 	// pull the colours toward the muted, inked look of the painted rooms
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	c = mix(vec3(lum), c, sat) * room;
@@ -335,10 +340,11 @@ void fragment() {
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	// one hard highlight toward the upper left, the same light direction as the interface art
 	float spot = step(0.86, dot(normalize(NORMAL), normalize(vec3(-0.5, 0.62, 0.6))));
-	EMISSION = c * (0.36 + 0.14 * step(0.45, ndv)) + c * hl * spot + vec3(flash);
+	EMISSION = c * mix(0.36 + 0.14 * step(0.45, ndv), 0.4 + 0.16 * pow(1.0 - ndv, 2.0), soft) + c * hl * spot + vec3(flash);
 }
 void light() {
-	float band = smoothstep(0.08, 0.2, dot(NORMAL, LIGHT));
+	// hard two-tone step for the inked look, a soft rounded falloff for the clean toy look
+	float band = mix(smoothstep(0.08, 0.2, dot(NORMAL, LIGHT)), smoothstep(-0.35, 0.8, dot(NORMAL, LIGHT)), soft);
 	DIFFUSE_LIGHT += vec3(0.36, 0.345, 0.32) * band * mix(0.4, 1.0, ATTENUATION);
 	// the shaded side leans cool purple-brown instead of going grey
 	DIFFUSE_LIGHT += vec3(0.05, 0.035, 0.11) * cool * (1.0 - band);
@@ -501,6 +507,14 @@ func skin(inst: Node3D, shade: Vector3 = Vector3.ONE, world_scale: float = 0.4) 
 		om.set_shader_parameter("col", INK_COL)
 		om.set_shader_parameter("own", 1.0)
 	vm.next_pass = om
+	if lv.get("clean", false):
+		# clean toy look: no ink line, fuller colour, soft shading
+		vm.next_pass = null
+		vm.set_shader_parameter("sat", 1.12)
+		vm.set_shader_parameter("hl", 0.0)
+		vm.set_shader_parameter("cool", 0.7)
+		vm.set_shader_parameter("soft", 1.0)
+		vm.set_shader_parameter("room", Vector3(1.0, 0.98, 0.95))
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m0 = mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
 		if m0 is BaseMaterial3D and m0.albedo_texture != null:
