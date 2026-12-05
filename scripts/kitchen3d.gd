@@ -32,8 +32,8 @@ const HS: float = 0.78
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
-	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "wall": [235, 365, 675, 795], "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
-		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90], ["prop_fishcrate.glb", 1375, 268, 0.80], ["prop_fishcrate.glb", 1478, 268, 0.80], ["prop_fishcrate.glb", 330, 615, 0.80], ["prop_fishcrate.glb", 330, 700, 0.80], ["prop_pot.glb", 868, 715, 0.80]],
+	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "wall": [235, 365, 675, 795], "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 2.3, "road": 1.0, "cannon": Vector2(1010, 790),
+		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90], ["prop_crate.glb", 1360, 262, 1.5, 0.45], ["prop_crate.glb", 1458, 262, 1.5, 0.45], ["prop_planter.glb", 1409, 186, 1.5, 0.45], ["prop_counter.glb", 330, 610, 1.5, 0.45], ["prop_counter.glb", 330, 687, 1.5, 0.45], ["prop_planter.glb", 428, 610, 1.5, 0.45], ["prop_planter.glb", 545, 655, 1.5, 0.45], ["prop_planter.glb", 643, 655, 1.5, 0.45], ["prop_crate.glb", 868, 715, 1.5, 0.45], ["prop_sacks.glb", 1600, 520, 1.6, 0.45], ["prop_sacks.glb", 70, 455, 1.6, 0.45], ["prop_planter.glb", 250, 140, 1.5, 0.45], ["prop_mousehole.glb", -62, 300, 2.3, 0.45, 90.0]],
 		"lanes": [[Vector2(0, 301), Vector2(227, 301), Vector2(293, 287), Vector2(322, 245), Vector2(334, 203), Vector2(358, 170), Vector2(400, 161), Vector2(490, 161), Vector2(520, 177), Vector2(531, 215), Vector2(531, 334), Vector2(549, 373), Vector2(591, 385), Vector2(645, 382), Vector2(681, 358), Vector2(705, 322), Vector2(740, 306), Vector2(836, 306), Vector2(890, 322), Vector2(910, 370), Vector2(910, 561), Vector2(932, 603), Vector2(979, 621), Vector2(1075, 621), Vector2(1123, 603), Vector2(1149, 549), Vector2(1176, 502), Vector2(1230, 486), Vector2(1350, 486), Vector2(1409, 502), Vector2(1439, 549), Vector2(1445, 645), Vector2(1463, 699), Vector2(1511, 729), Vector2(1660, 731)]],
 		"blocks": [Rect2(0, 0, 1672, 24)],
 		"demo": [Vector2(435, 255), Vector2(640, 268), Vector2(800, 420), Vector2(1030, 500), Vector2(1290, 600), Vector2(700, 520), Vector2(250, 420), Vector2(1150, 760)]},
@@ -184,7 +184,8 @@ func _ready() -> void:
 		lv = lv.duplicate()
 		var bl: Array = lv["blocks"].duplicate()
 		for pd in lv["props"]:
-			bl.append(Rect2(pd[1] - 80.0 * pd[3], pd[2] - 50.0 * pd[3], 160.0 * pd[3], 100.0 * pd[3]))
+			var ft: float = pd[3] * (float(pd[4]) if pd.size() > 4 else 1.0)
+			bl.append(Rect2(pd[1] - 80.0 * ft, pd[2] - 50.0 * ft, 160.0 * ft, 100.0 * ft))
 		lv["blocks"] = bl
 	road_w = lv["road"]
 	gold = 210 - 10 * (level - 1)
@@ -685,6 +686,8 @@ func _props() -> void:
 		add_child(inst)
 		var sc: float = pd[3]
 		inst.scale = Vector3.ONE * sc
+		if pd.size() > 5:
+			inst.rotation.y = deg_to_rad(pd[5])
 		var low: float = 0.0
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
 			if mi.mesh != null:
@@ -712,6 +715,7 @@ func _walls() -> void:
 	var x: float = -55.0
 	while x < 1672.0 + 60.0:
 		at.append(Vector2(x, -48.0))
+		at.append(Vector3(x, -48.0, 1.0))
 		x += stepx
 	var y: float = -48.0 + stepy
 	while y < 941.0:
@@ -724,7 +728,9 @@ func _walls() -> void:
 		var inst: Node3D = scn.instantiate()
 		add_child(inst)
 		inst.scale = Vector3.ONE * sc
-		inst.position = Vector3(a.x * s, 0.0, a.y * s * zs)
+		# the back wall is two blocks high
+		var up: float = 0.8 * sc if a is Vector3 else 0.0
+		inst.position = Vector3(a.x * s, up, a.y * s * zs)
 		skin(inst, Vector3.ONE, sc * 3.2)
 
 
