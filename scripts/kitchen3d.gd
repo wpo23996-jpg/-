@@ -33,7 +33,7 @@ const HS: float = 0.78
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
 	{"map": "map_f1.png", "tint": Color(1.0, 0.93, 0.84), "air": "dust", "persp": 24.0, "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
-		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 110, 830, 1.20], ["prop_chicken.glb", 420, 855, 1.20], ["prop_pot.glb", 700, 875, 1.10], ["prop_pot.glb", 1260, 885, 1.00], ["prop_fishcrate.glb", 1565, 885, 1.00]],
+		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90]],
 		"lanes": [[Vector2(0, 301), Vector2(227, 301), Vector2(293, 287), Vector2(322, 245), Vector2(334, 203), Vector2(358, 170), Vector2(400, 161), Vector2(490, 161), Vector2(520, 177), Vector2(531, 215), Vector2(531, 334), Vector2(549, 373), Vector2(591, 385), Vector2(645, 382), Vector2(681, 358), Vector2(705, 322), Vector2(740, 306), Vector2(836, 306), Vector2(890, 322), Vector2(910, 370), Vector2(910, 561), Vector2(932, 603), Vector2(979, 621), Vector2(1075, 621), Vector2(1123, 603), Vector2(1149, 549), Vector2(1176, 502), Vector2(1230, 486), Vector2(1350, 486), Vector2(1409, 502), Vector2(1439, 549), Vector2(1445, 645), Vector2(1463, 699), Vector2(1511, 729), Vector2(1660, 731)]],
 		"blocks": [Rect2(0, 0, 1672, 24)],
 		"demo": [Vector2(435, 255), Vector2(640, 268), Vector2(800, 420), Vector2(1030, 500), Vector2(1290, 600), Vector2(700, 520), Vector2(250, 420), Vector2(1150, 760)]},
@@ -405,7 +405,21 @@ void fragment() {
 		# a real lens: near things larger, far things smaller, so furniture shows its height
 		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 		cam.fov = lv["persp"]
-		cam_far = csize * 0.5 / tan(deg_to_rad(cam.fov * 0.5))
+		cam_far = csize * 0.5 / tan(deg_to_rad(cam.fov * 0.5)) * 1.06
+		# the same floor carried on past the room's edges, mirrored, so the lens never looks into empty space
+		for gx in [-1, 0, 1]:
+			for gz in [-1, 0]:
+				if gx == 0 and gz == 0:
+					continue
+				var ext := MeshInstance3D.new()
+				var epm := PlaneMesh.new()
+				epm.size = Vector2(19.2, 10.8 * zs)
+				epm.flip_faces = (gx != 0) != (gz != 0)
+				ext.mesh = epm
+				ext.material_override = gm
+				ext.scale = Vector3(-1.0 if gx != 0 else 1.0, 1.0, -1.0 if gz != 0 else 1.0)
+				ext.position = Vector3(9.6 + gx * 19.2, -0.004, 5.4 * zs + gz * 10.8 * zs)
+				add_child(ext)
 		var under := MeshInstance3D.new()
 		var upm := PlaneMesh.new()
 		upm.size = Vector2(80, 80)
@@ -675,7 +689,9 @@ func _props() -> void:
 		inst.position = Vector3(pd[1] * s, -low * sc, pd[2] * s * zs)
 		skin(inst, Vector3.ONE, sc * 3.2)
 		if str(pd[0]).contains("stove"):
-			_flame(inst.position + Vector3(0.45 * sc, 1.02 * sc, 0.05), 0.75 * sc)
+			_flame(inst.position + Vector3(0.45 * sc, 0.3 * sc, 0.05), 0.7 * sc)
+		if str(pd[0]).contains("oven"):
+			_flame(inst.position + Vector3(0.0, -0.42 * sc, 0.5 * sc), 0.5 * sc)
 		if str(pd[0]).contains("grinder"):
 			hummers.append([inst, inst.scale])
 
