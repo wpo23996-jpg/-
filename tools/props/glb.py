@@ -75,13 +75,13 @@ def save(path, pos, uv, idx, img, name):
         f.write(struct.pack("<I4s", len(js), b"JSON")); f.write(js)
         f.write(struct.pack("<I4s", len(out), b"BIN\0")); f.write(out)
 
-def decimate(pos, uv, idx, cells):
+def decimate(pos, uv, idx, cells, ubn=24):
     # vertex clustering: one point per grid cell, split again where the cell holds more than one texture island
     lo = pos.min(0); span = (pos.max(0) - lo).max()
     g = np.minimum((pos - lo) / span * cells, cells - 1e-3).astype(np.int64)
     cell = (g[:, 0] * 4096 + g[:, 1]) * 4096 + g[:, 2]
-    ub = np.floor(np.clip(uv, 0, 0.9999) * 24).astype(np.int64)
-    key = cell * 1024 + ub[:, 0] * 32 + ub[:, 1]
+    ub = np.floor(np.clip(uv, 0, 0.9999) * ubn).astype(np.int64)
+    key = cell * 1048576 + ub[:, 0] * 1024 + ub[:, 1]
     _, inv_c, cnt_c = np.unique(cell, return_inverse=True, return_counts=True)
     cpos = np.zeros((len(cnt_c), 3)); 
     for k in range(3): cpos[:, k] = np.bincount(inv_c, pos[:, k]) / cnt_c
