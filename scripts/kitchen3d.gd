@@ -32,7 +32,7 @@ const HS: float = 0.78
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
-	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
+	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "wall": [235, 365, 675, 795], "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
 		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90], ["prop_fishcrate.glb", 1375, 268, 0.80], ["prop_fishcrate.glb", 1478, 268, 0.80], ["prop_fishcrate.glb", 330, 615, 0.80], ["prop_fishcrate.glb", 330, 700, 0.80], ["prop_pot.glb", 868, 715, 0.80]],
 		"lanes": [[Vector2(0, 301), Vector2(227, 301), Vector2(293, 287), Vector2(322, 245), Vector2(334, 203), Vector2(358, 170), Vector2(400, 161), Vector2(490, 161), Vector2(520, 177), Vector2(531, 215), Vector2(531, 334), Vector2(549, 373), Vector2(591, 385), Vector2(645, 382), Vector2(681, 358), Vector2(705, 322), Vector2(740, 306), Vector2(836, 306), Vector2(890, 322), Vector2(910, 370), Vector2(910, 561), Vector2(932, 603), Vector2(979, 621), Vector2(1075, 621), Vector2(1123, 603), Vector2(1149, 549), Vector2(1176, 502), Vector2(1230, 486), Vector2(1350, 486), Vector2(1409, 502), Vector2(1439, 549), Vector2(1445, 645), Vector2(1463, 699), Vector2(1511, 729), Vector2(1660, 731)]],
 		"blocks": [Rect2(0, 0, 1672, 24)],
@@ -433,6 +433,7 @@ void fragment() {
 		under.position = Vector3(9.6, -0.02, 5.4 * zs)
 		add_child(under)
 		call_deferred("_props")
+		call_deferred("_walls")
 	cam.far = 200.0
 	add_child(cam)
 	tgt = Vector3(9.6, 0.0, 5.4 * zs)
@@ -696,6 +697,35 @@ func _props() -> void:
 			_flame(inst.position + Vector3(0.0, -0.42 * sc, 0.5 * sc), 0.5 * sc)
 		if str(pd[0]).contains("grinder"):
 			hummers.append([inst, inst.scale])
+
+
+func _walls() -> void:
+	# a border of brick blocks along the back and both sides, with a gap where the trail comes in and one where it leaves
+	if not lv.has("wall") or not ResourceLoader.exists(M + "prop_brick.glb"):
+		return
+	var gap: Array = lv["wall"]
+	var scn: PackedScene = load(M + "prop_brick.glb")
+	var sc: float = 1.65
+	var stepx: float = 0.687 * sc / s
+	var stepy: float = 0.687 * sc / (s * zs)
+	var at: Array = []
+	var x: float = -55.0
+	while x < 1672.0 + 60.0:
+		at.append(Vector2(x, -48.0))
+		x += stepx
+	var y: float = -48.0 + stepy
+	while y < 941.0:
+		if y < gap[0] or y > gap[1]:
+			at.append(Vector2(-55.0, y))
+		if y < gap[2] or y > gap[3]:
+			at.append(Vector2(x - stepx, y))
+		y += stepy
+	for a in at:
+		var inst: Node3D = scn.instantiate()
+		add_child(inst)
+		inst.scale = Vector3.ONE * sc
+		inst.position = Vector3(a.x * s, 0.0, a.y * s * zs)
+		skin(inst, Vector3.ONE, sc * 3.2)
 
 
 func can_place(p: Vector3) -> bool:
