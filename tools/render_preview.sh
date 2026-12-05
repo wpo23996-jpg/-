@@ -33,6 +33,16 @@ fi
 rm -f preview/raw6.avi
 tail -c 4000 preview/log_front.txt > preview/log.tmp && mv preview/log.tmp preview/log_front.txt
 rm -f preview/raw5.avi
+for tag in off on; do
+  extra=""; [ "$tag" = on ] && extra="--dress"
+  xvfb-run -a -s "-screen 0 2600x1300x24" timeout 300 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+    --resolution 2556x1179 --fixed-fps 30 --write-movie preview/rawp.avi --quit-after 700 res://kitchen3d.tscn -- --demo --fast=3 --level=1 $extra > preview/log_phone_$tag.txt 2>&1
+  if [ -s preview/rawp.avi ]; then
+    ffmpeg -loglevel error -y -ss 20 -i preview/rawp.avi -frames:v 1 -q:v 2 preview/phone_$tag.jpg
+  fi
+  rm -f preview/rawp.avi
+  tail -c 3000 preview/log_phone_$tag.txt > preview/log.tmp && mv preview/log.tmp preview/log_phone_$tag.txt
+done
 tail -c 6000 preview/log_3d5.txt > preview/log.tmp && mv preview/log.tmp preview/log_3d5.txt
 tail -c 6000 preview/log_3d.txt > preview/log.tmp && mv preview/log.tmp preview/log_3d.txt
 wait

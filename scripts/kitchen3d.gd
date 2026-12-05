@@ -53,9 +53,10 @@ const LEVELS: Array = [
 		"demo": [Vector2(730, 275), Vector2(940, 275), Vector2(385, 232), Vector2(1300, 235), Vector2(300, 480), Vector2(1380, 480), Vector2(565, 460), Vector2(1110, 460)]},
 ]
 static var cur_level: int = 1
-# art-upgrade prototype (Art Bible section 6 and the environment-dressing audit). Off by default:
-# with dress == false the scene is built exactly as on the stable branch. It changes looks only,
-# never lanes, blocks, road width or the cannon position.
+# art-upgrade switch (Art Bible section 6). Off by default: with dress == false the scene is built
+# exactly as on the stable branch. On, it changes only how figures and towers are shaded (ink colour
+# and weight, fuller colour, hard highlight, cool shade) and adds a contact shadow under them.
+# The camera, the map, lanes, blocks, road width and the cannon position are the same either way.
 static var dress: bool = false
 const INK_COL: Color = Color("2A1810")
 var blob_mesh: PlaneMesh
@@ -204,7 +205,7 @@ func _ready() -> void:
 		lane_tot.append(tot)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("1E1418") if dress else Color(0.55, 0.6, 0.45)
+	env.background_color = Color(0.55, 0.6, 0.45)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.95, 1.0)
 	env.ambient_light_energy = 0.36
@@ -215,7 +216,7 @@ func _ready() -> void:
 	add_child(sun)
 	sun.position = Vector3(-7, 10, -5)
 	sun.look_at(Vector3.ZERO, Vector3.UP)
-	sun.light_color = Color(1.0, 0.93, 0.82) if dress else Color(1.0, 0.97, 0.93)
+	sun.light_color = Color(1.0, 0.97, 0.93)
 	sun.light_energy = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -243,8 +244,6 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	ground.position = Vector3(9.6, 0.0, 5.4 * zs)
 	add_child(ground)
 	front = Vector3(0.0, sin(elev), cos(elev)) * 3.2
-	if dress:
-		_dress_board()
 	var gl := Shader.new()
 	gl.code = """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
@@ -376,8 +375,7 @@ void fragment() {
 		chef["spd"] *= 1.9
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	# with the counter edge on, the camera steps back just far enough to show the whole edge
-	cam.size = csize + 1.5 if dress else csize
+	cam.size = csize
 	cam.far = 200.0
 	add_child(cam)
 	tgt = Vector3(9.6, 0.0, 5.4 * zs)
@@ -422,71 +420,6 @@ void fragment() {
 	n.rotation.x = deg_to_rad(lean_deg)
 	n.position = Vector3(0.0, 0.025, 0.0)
 	tilt.add_child(n)
-
-
-func _slab(pos: Vector3, size: Vector3, col: Color, shadow: bool) -> void:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = col
-	var b := BoxMesh.new()
-	b.size = size
-	var n := MeshInstance3D.new()
-	n.mesh = b
-	n.material_override = m
-	n.position = pos
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-
-
-func _dress_board() -> void:
-	# the painted room sits inside a thick wooden counter edge: a raised lip all round, a lighter bevel
-	# on its inner side, an ink line where it meets the painting, and a deep front face toward the camera
-	var w: float = 19.2
-	var d: float = 10.8 * zs
-	var lip: float = 0.62
-	var top: float = 0.24
-	var wood := Color("C4803F")
-	var bevel := Color("E7AE6A")
-	var face := Color("7C4A26")
-	var c := Vector3(w * 0.5, 0.0, d * 0.5)
-	# [centre x, centre z, size x, size z]
-	var sides: Array = [
-		[c.x, -lip * 0.5, w + lip * 2.0, lip],
-		[c.x, d + lip * 0.5, w + lip * 2.0, lip],
-		[-lip * 0.5, c.z, lip, d],
-		[w + lip * 0.5, c.z, lip, d],
-	]
-	for sd in sides:
-		_slab(Vector3(sd[0], top * 0.5, sd[1]), Vector3(sd[2], top, sd[3]), wood, true)
-	var bw: float = 0.1
-	var inner: Array = [
-		[c.x, -bw * 0.5, w + bw * 2.0, bw],
-		[c.x, d + bw * 0.5, w + bw * 2.0, bw],
-		[-bw * 0.5, c.z, bw, d],
-		[w + bw * 0.5, c.z, bw, d],
-	]
-	for sd in inner:
-		_slab(Vector3(sd[0], top * 0.5 + 0.004, sd[1]), Vector3(sd[2], top, sd[3]), bevel, false)
-	var iw: float = 0.045
-	var line: Array = [
-		[c.x, iw * 0.5, w, iw],
-		[c.x, d - iw * 0.5, w, iw],
-		[iw * 0.5, c.z, iw, d],
-		[w - iw * 0.5, c.z, iw, d],
-	]
-	for sd in line:
-		_slab(Vector3(sd[0], 0.006, sd[1]), Vector3(sd[2], 0.012, sd[3]), INK_COL, false)
-	# the counter front, seen below the near edge, and the ink line along the outer rim
-	_slab(Vector3(c.x, -0.9, d + lip + 0.02), Vector3(w + lip * 2.0, 1.8 + top * 2.0, 0.04), face, false)
-	var ow: float = 0.06
-	var outer: Array = [
-		[c.x, -lip - ow * 0.5, w + lip * 2.0 + ow * 2.0, ow],
-		[c.x, d + lip + ow * 0.5, w + lip * 2.0 + ow * 2.0, ow],
-		[-lip - ow * 0.5, c.z, ow, d + lip * 2.0],
-		[w + lip + ow * 0.5, c.z, ow, d + lip * 2.0],
-	]
-	for sd in outer:
-		_slab(Vector3(sd[0], top * 0.5 + 0.008, sd[1]), Vector3(sd[2], top, sd[3]), INK_COL, false)
 
 
 func skin(inst: Node3D, shade: Vector3 = Vector3.ONE, world_scale: float = 0.4) -> ShaderMaterial:
