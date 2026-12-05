@@ -24,16 +24,16 @@ const TOWERS: Dictionary = {
 	"house": ["tw_house.glb", 1.0, 0.0, 0.0, Color(1, 1, 1), false, 0.0, 0.0, 100, "猫厨师营"],
 }
 # overall size of characters, towers and on-screen controls against the map
-const US: float = 0.8
-const TS: float = 0.96
+var US: float = 0.8
+var TS: float = 0.96
 const HS: float = 0.78
 # rat health per level ("hp") is set from self-play runs, because a shorter road is harder at the same health
 # every level: its painting (1672 x 941), the roads rats follow, furniture nobody can build on,
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
-	{"map": "map_f1.png", "tint": Color(1.0, 0.93, 0.84), "air": "dust", "persp": 24.0, "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
-		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90]],
+	{"map": "map_f1b.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.25, "fx": [["steam", 470, 10, 0], ["steam", 1060, 30, 0], ["steam", 735, 10, 0], ["steam", 700, 830, 0], ["glow", 170, 190, 240], ["glow", 800, 200, 260]], "hp": 1.7, "road": 1.0, "cannon": Vector2(1010, 790),
+		"props": [["prop_oven.glb", 170, 75, 1.50], ["prop_pot.glb", 470, 55, 1.00], ["prop_stove.glb", 800, 85, 1.70], ["prop_pot.glb", 1060, 80, 1.10], ["prop_grinder.glb", 1300, 95, 1.20], ["prop_freezer.glb", 1565, 105, 1.30], ["prop_fishcrate.glb", 1590, 340, 1.10], ["prop_chicken.glb", 1090, 290, 1.20], ["prop_grinder.glb", 160, 560, 1.10], ["prop_fishcrate.glb", 95, 720, 1.00], ["prop_chicken.glb", 450, 800, 1.00], ["prop_pot.glb", 720, 830, 0.95], ["prop_pot.glb", 1240, 840, 0.90], ["prop_fishcrate.glb", 1375, 268, 0.80], ["prop_fishcrate.glb", 1478, 268, 0.80], ["prop_fishcrate.glb", 330, 615, 0.80], ["prop_fishcrate.glb", 330, 700, 0.80], ["prop_pot.glb", 868, 715, 0.80]],
 		"lanes": [[Vector2(0, 301), Vector2(227, 301), Vector2(293, 287), Vector2(322, 245), Vector2(334, 203), Vector2(358, 170), Vector2(400, 161), Vector2(490, 161), Vector2(520, 177), Vector2(531, 215), Vector2(531, 334), Vector2(549, 373), Vector2(591, 385), Vector2(645, 382), Vector2(681, 358), Vector2(705, 322), Vector2(740, 306), Vector2(836, 306), Vector2(890, 322), Vector2(910, 370), Vector2(910, 561), Vector2(932, 603), Vector2(979, 621), Vector2(1075, 621), Vector2(1123, 603), Vector2(1149, 549), Vector2(1176, 502), Vector2(1230, 486), Vector2(1350, 486), Vector2(1409, 502), Vector2(1439, 549), Vector2(1445, 645), Vector2(1463, 699), Vector2(1511, 729), Vector2(1660, 731)]],
 		"blocks": [Rect2(0, 0, 1672, 24)],
 		"demo": [Vector2(435, 255), Vector2(640, 268), Vector2(800, 420), Vector2(1030, 500), Vector2(1290, 600), Vector2(700, 520), Vector2(250, 420), Vector2(1150, 760)]},
@@ -177,6 +177,8 @@ func _ready() -> void:
 			mode = a.substr(7)
 	level = cur_level
 	lv = LEVELS[level - 1]
+	US *= float(lv.get("unit", 1.0))
+	TS *= float(lv.get("unit", 1.0))
 	if lv.has("props"):
 		# furniture models close their own footprint to building
 		lv = lv.duplicate()
