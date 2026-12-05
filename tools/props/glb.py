@@ -92,7 +92,10 @@ def decimate(pos, uv, idx, cells, ubn=24):
     keep = (tc[:, 0] != tc[:, 1]) & (tc[:, 1] != tc[:, 2]) & (tc[:, 0] != tc[:, 2])
     t = t[keep]; tc = tc[keep]
     # drop duplicate faces (same three cells), keeping the first
-    s = np.sort(tc, 1); _, fi = np.unique(s[:, 0] * (1 << 42) + s[:, 1] * (1 << 21) + s[:, 2], return_index=True)
+    # keep a face and its mirror twin apart (thin leaves have both), so no side is left open
+    r = np.argmin(tc, 1); ar = np.arange(len(tc))
+    s = np.stack([tc[ar, r], tc[ar, (r + 1) % 3], tc[ar, (r + 2) % 3]], 1)
+    _, fi = np.unique(s[:, 0] * (1 << 42) + s[:, 1] * (1 << 21) + s[:, 2], return_index=True)
     t = t[np.sort(fi)]
     used, t2 = np.unique(t, return_inverse=True)
     return npos[used], nuv[used], t2.reshape(-1, 3)
