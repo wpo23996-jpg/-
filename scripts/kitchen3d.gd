@@ -32,7 +32,7 @@ const HS: float = 0.78
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
 	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
-	{"map": "map_g1.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.5, "clean": true, "wall": [243, 367, 655, 779], "fx": [["steam", 445, 5, 0], ["steam", 1062, 10, 0], ["steam", 725, 0, 0], ["glow", 160, 170, 230], ["glow", 790, 170, 250]], "hp": 2.0, "road": 1.2, "cannon": Vector2(1411, 800),
+	{"map": "map_g1.png", "tint": Color(1.0, 0.95, 0.9), "air": "dust", "persp": 24.0, "unit": 1.5, "comic": true, "wall": [243, 367, 655, 779], "fx": [["steam", 445, 5, 0], ["steam", 1062, 10, 0], ["steam", 725, 0, 0], ["glow", 160, 170, 230], ["glow", 790, 170, 250]], "hp": 2.0, "road": 1.2, "cannon": Vector2(1411, 800),
 		"props": [["prop_oven.glb", 160, 62, 1.40], ["prop_pot.glb", 445, 50, 0.95], ["prop_stove.glb", 790, 62, 1.60], ["prop_pot.glb", 1062, 55, 1.00], ["prop_grinder.glb", 1300, 66, 1.10], ["prop_freezer.glb", 1560, 72, 1.20], ["prop_planter.glb", 52, 470, 1.6, 0.45], ["prop_planter.glb", 157, 470, 1.6, 0.45], ["prop_planter.glb", 52, 553, 1.6, 0.45], ["prop_planter.glb", 157, 553, 1.6, 0.45], ["prop_planter.glb", 52, 635, 1.6, 0.45], ["prop_planter.glb", 470, 718, 1.6, 0.45], ["prop_planter.glb", 575, 718, 1.6, 0.45], ["prop_planter.glb", 679, 718, 1.6, 0.45], ["prop_planter.glb", 470, 800, 1.6, 0.45], ["prop_planter.glb", 575, 800, 1.6, 0.45], ["prop_planter.glb", 679, 800, 1.6, 0.45], ["prop_planter.glb", 1411, 470, 1.6, 0.45], ["prop_planter.glb", 1515, 470, 1.6, 0.45], ["prop_planter.glb", 1620, 470, 1.6, 0.45], ["prop_planter.glb", 1515, 553, 1.6, 0.45], ["prop_planter.glb", 1620, 553, 1.6, 0.45], ["prop_crate.glb", 575, 306, 1.6, 0.45], ["prop_crate.glb", 575, 388, 1.6, 0.45], ["prop_crate.glb", 679, 388, 1.6, 0.45], ["prop_crate.glb", 993, 388, 1.6, 0.45], ["prop_crate.glb", 993, 470, 1.6, 0.45], ["prop_crate.glb", 1097, 470, 1.6, 0.45], ["prop_crate.glb", 1411, 223, 1.6, 0.45], ["prop_crate.glb", 1515, 223, 1.6, 0.45], ["prop_crate.glb", 1515, 306, 1.6, 0.45], ["prop_counter.glb", 888, 718, 1.6, 0.45], ["prop_counter.glb", 993, 718, 1.6, 0.45], ["prop_counter.glb", 993, 800, 1.6, 0.45], ["prop_mousehole.glb", -62, 306, 2.3, 0.45, 90.0]],
 		"lanes": [[Vector2(-10, 306), Vector2(9, 306), Vector2(33, 306), Vector2(74, 306), Vector2(98, 306), Vector2(320, 306), Vector2(340, 314), Vector2(357, 331), Vector2(366, 352), Vector2(366, 507), Vector2(374, 527), Vector2(391, 544), Vector2(412, 553), Vector2(738, 553), Vector2(758, 544), Vector2(775, 527), Vector2(784, 507), Vector2(784, 269), Vector2(792, 249), Vector2(809, 232), Vector2(830, 223), Vector2(1156, 223), Vector2(1176, 232), Vector2(1193, 249), Vector2(1202, 269), Vector2(1202, 672), Vector2(1210, 692), Vector2(1227, 709), Vector2(1248, 718), Vector2(1574, 718), Vector2(1598, 718), Vector2(1639, 718), Vector2(1663, 718), Vector2(1682, 718)]],
 		"blocks": [Rect2(0, 0, 1672, 100)],
@@ -328,10 +328,16 @@ uniform float sat = 0.72;
 uniform float hl = 0.0;
 uniform float cool = 0.0;
 uniform float soft = 0.0;
+uniform float comic = 0.0;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 void fragment() {
 	// the clean look reads the texture slightly blurred, so busy painted detail settles into flat colour areas
-	vec3 c = texture(tex, UV, soft * 1.6).rgb * 1.12 * tint;
+	vec3 c = texture(tex, UV, max(soft * 1.6, comic * 1.3)).rgb * 1.12 * tint;
+	if (comic > 0.5) {
+		// drawn-cartoon look: the painted texture is cut down to a few flat steps of brightness, like inked colour fills
+		float l0 = max(dot(c, vec3(0.3, 0.59, 0.11)), 0.04);
+		c *= (floor(l0 * 4.0 + 0.6) / 4.0 + 0.06) / l0;
+	}
 	// pull the colours toward the muted, inked look of the painted rooms
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	c = mix(vec3(lum), c, sat) * room;
@@ -349,6 +355,8 @@ void fragment() {
 void light() {
 	// hard two-tone step for the inked look, a soft rounded falloff for the clean toy look
 	float band = mix(smoothstep(0.08, 0.2, dot(NORMAL, LIGHT)), smoothstep(-0.35, 0.8, dot(NORMAL, LIGHT)), soft);
+	// one hard edge between lit and shaded, with no blend, when drawn as a cartoon
+	band = mix(band, step(0.1, dot(NORMAL, LIGHT)), comic);
 	DIFFUSE_LIGHT += vec3(0.36, 0.345, 0.32) * band * mix(0.4, 1.0, ATTENUATION);
 	// the shaded side leans cool purple-brown instead of going grey
 	DIFFUSE_LIGHT += vec3(0.05, 0.035, 0.11) * cool * (1.0 - band);
@@ -511,6 +519,16 @@ func skin(inst: Node3D, shade: Vector3 = Vector3.ONE, world_scale: float = 0.4) 
 		om.set_shader_parameter("col", INK_COL)
 		om.set_shader_parameter("own", 1.0)
 	vm.next_pass = om
+	if lv.get("comic", false):
+		# drawn-cartoon look: thick dark outline, flat colour steps, one hard shadow edge that falls to purple
+		om.set_shader_parameter("width", 0.034 / maxf(world_scale, 0.05))
+		om.set_shader_parameter("col", Color("2B1430"))
+		om.set_shader_parameter("own", 1.0)
+		vm.set_shader_parameter("sat", 1.25)
+		vm.set_shader_parameter("hl", 0.3)
+		vm.set_shader_parameter("cool", 1.8)
+		vm.set_shader_parameter("comic", 1.0)
+		vm.set_shader_parameter("room", Vector3(1.0, 0.97, 0.95))
 	if lv.get("clean", false):
 		# clean toy look: no ink line, fuller colour, soft shading
 		vm.next_pass = null
@@ -714,7 +732,7 @@ func _props() -> void:
 		skin(inst, Vector3.ONE, sc * 3.2)
 		if str(pd[0]).contains("stove"):
 			_flame(inst.position + Vector3(0.45 * sc, 0.3 * sc, 0.05), 0.7 * sc)
-		if str(pd[0]).contains("planter"):
+		if str(pd[0]).contains("planter") and not lv.get("comic", false):
 			# leaves overlap each other: a dark outline shell would show through the gaps
 			for mi in inst.find_children("*", "MeshInstance3D", true, false):
 				if mi.material_override != null:
