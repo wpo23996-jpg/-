@@ -68,6 +68,9 @@ const C_BLUE: Color = Color("2F6FED")
 const SKIN: Dictionary = {"btn_yellow": [Color("FFC629"), 18], "skill": [Color("E8452C"), -1], "ring_btn": [Color("E8452C"), -1],
 	"card_bronze": [Color("E8452C"), 16], "card_silver": [Color("2F6FED"), 16], "card_gold": [Color("FF8A1F"), 16]}
 static var shot: String = ""
+# level 1 as a built 3D room instead of the painted map; "--paint" brings the painting back for comparison
+static var paint: bool = false
+var stage: bool = false
 var blob_mesh: PlaneMesh
 var blob_sh: Shader
 # "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
@@ -199,6 +202,8 @@ func _ready() -> void:
 			dress = true
 		if a.begins_with("--shot="):
 			shot = a.substr(7)
+		if a == "--paint":
+			paint = true
 		if a == "--demo":
 			demo = true
 		elif a.begins_with("--fast="):
@@ -246,9 +251,15 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	var gm := ShaderMaterial.new()
 	gm.shader = gs
 	gm.set_shader_parameter("tex", load("res://assets/kitchen/" + lv["map"]))
+	stage = level == 1 and not paint
+	if stage:
+		# the painted map's steam and door glow belong to the painting
+		lv = lv.duplicate()
+		lv["fx"] = []
+		gm = _stage_floor()
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(19.2, 10.8 * zs)
+	pm.size = Vector2(19.2 + (8.0 if stage else 0.0), (10.8 + (4.0 if stage else 0.0)) * zs)
 	ground.mesh = pm
 	ground.material_override = gm
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -588,6 +599,65 @@ func _ribbon(pts: Array, width: float, y: float, col: Color, sh: Shader) -> void
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+func _stage_floor() -> ShaderMaterial:
+	# level 1 floor: warm orange tiles drawn on their own mesh, and the cream trail as a raised strip along the real lane
+	var fs := Shader.new()
+	fs.code = """shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled;
+varying vec3 wp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 g = vec2(wp.x, wp.z * 0.79) / 1.02;
+	vec2 id = floor(g);
+	vec2 f = fract(g);
+	float r = h(id);
+	vec3 a = vec3(0.93, 0.56, 0.17);
+	vec3 b = vec3(0.98, 0.67, 0.22);
+	vec3 c = mix(a, b, step(0.5, r));
+	c = mix(c, vec3(0.86, 0.47, 0.15), step(0.86, r));
+	// a lighter lip on the upper left of every tile and a darker one lower right, like chunky painted stone
+	float lip = step(f.x, 0.07) + step(f.y, 0.07);
+	float low = step(0.93, f.x) + step(0.93, f.y);
+	c = mix(c, c * 1.12 + 0.03, clamp(lip, 0.0, 1.0) * 0.8);
+	c = mix(c, vec3(0.62, 0.26, 0.2), clamp(low, 0.0, 1.0) * 0.55);
+	float grout = step(f.x, 0.022) + step(f.y, 0.022);
+	c = mix(c, vec3(0.42, 0.16, 0.2), clamp(grout, 0.0, 1.0));
+	// the room falls off into purple-red shade toward its edges
+	float edge = smoothstep(7.5, 12.5, abs(wp.x - 9.6)) + smoothstep(5.2, 8.6, abs(wp.z * 0.79 - 5.4));
+	c = mix(c, vec3(0.36, 0.13, 0.24), clamp(edge, 0.0, 1.0) * 0.8);
+	ALBEDO = c * 0.8;
+	EMISSION = c * 0.4;
+	ROUGHNESS = 1.0;
+}
+void light() { DIFFUSE_LIGHT += vec3(0.4, 0.32, 0.36) * ATTENUATION; }
+"""
+	var rs := Shader.new()
+	rs.code = """shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled, cull_disabled;
+uniform vec3 col = vec3(1.0);
+varying vec3 wp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	// flour: a few paler and a few toastier flecks so the strip does not read as flat paint
+	float n = h(floor(wp.xz * 9.0));
+	vec3 c = col * (1.0 + 0.05 * step(0.9, n) - 0.07 * step(n, 0.06));
+	ALBEDO = c * 0.8;
+	EMISSION = c * 0.42;
+	ROUGHNESS = 1.0;
+}
+void light() { DIFFUSE_LIGHT += vec3(0.4, 0.32, 0.36) * ATTENUATION; }
+"""
+	for pts in lanes:
+		_ribbon(pts, road_w + 0.2, 0.012, Color("7A3524"), rs)
+		_ribbon(pts, road_w + 0.06, 0.02, Color("E9C489"), rs)
+		_ribbon(pts, road_w - 0.1, 0.028, Color("FFE9BE"), rs)
+	var m := ShaderMaterial.new()
+	m.shader = fs
+	return m
 
 
 func can_place(p: Vector3) -> bool:
