@@ -43,6 +43,16 @@ for tag in off on; do
   rm -f preview/rawp.avi
   tail -c 3000 preview/log_phone_$tag.txt > preview/log.tmp && mv preview/log.tmp preview/log_phone_$tag.txt
 done
+for sh in ring end versus; do
+  extra="--shot=$sh"; [ "$sh" = versus ] && extra="--mode=versus"
+  xvfb-run -a -s "-screen 0 2000x1200x24" timeout 200 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+    --resolution 1920x1080 --fixed-fps 30 --write-movie preview/raws.avi --quit-after 240 res://kitchen3d.tscn -- --demo --level=1 --dress $extra > preview/log_shot_$sh.txt 2>&1
+  if [ -s preview/raws.avi ]; then
+    ffmpeg -loglevel error -y -ss 6 -i preview/raws.avi -frames:v 1 -q:v 2 preview/ui_$sh.jpg
+  fi
+  rm -f preview/raws.avi
+  tail -c 3000 preview/log_shot_$sh.txt > preview/log.tmp && mv preview/log.tmp preview/log_shot_$sh.txt
+done
 tail -c 6000 preview/log_3d5.txt > preview/log.tmp && mv preview/log.tmp preview/log_3d5.txt
 tail -c 6000 preview/log_3d.txt > preview/log.tmp && mv preview/log.tmp preview/log_3d.txt
 wait

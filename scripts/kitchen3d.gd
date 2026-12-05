@@ -59,6 +59,15 @@ static var cur_level: int = 1
 # The camera, the map, lanes, blocks, road width and the cannon position are the same either way.
 static var dress: bool = false
 const INK_COL: Color = Color("2A1810")
+const C_CHEESE: Color = Color("FFC629")
+const C_TOMATO: Color = Color("E8452C")
+const C_CREAM: Color = Color("FFF4DC")
+const C_ORANGE: Color = Color("FF8A1F")
+const C_BLUE: Color = Color("2F6FED")
+# with the switch on, these pieces of interface art are drawn by the program instead: [face colour, corner radius (-1 = round)]
+const SKIN: Dictionary = {"btn_yellow": [Color("FFC629"), 18], "skill": [Color("E8452C"), -1], "ring_btn": [Color("E8452C"), -1],
+	"card_bronze": [Color("E8452C"), 16], "card_silver": [Color("2F6FED"), 16], "card_gold": [Color("FF8A1F"), 16]}
+static var shot: String = ""
 var blob_mesh: PlaneMesh
 var blob_sh: Shader
 # "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
@@ -188,6 +197,8 @@ func _ready() -> void:
 			hard = a.substr(7).to_float()
 		if a == "--dress":
 			dress = true
+		if a.begins_with("--shot="):
+			shot = a.substr(7)
 		if a == "--demo":
 			demo = true
 		elif a.begins_with("--fast="):
@@ -1501,16 +1512,63 @@ func _num(parent: Control, txt: String, rect: Rect2, size: int, col: Color = Col
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.04))
+	l.add_theme_color_override("font_outline_color", INK_COL if dress else Color(0.2, 0.1, 0.04))
 	l.add_theme_constant_override("outline_size", 8)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
 
 
+func _box(parent: Control, rect: Rect2, fill: Color, radius: int, edge: int) -> Panel:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(edge)
+	sb.border_color = INK_COL
+	sb.anti_aliasing_size = 1.2
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = rect.position
+	p.size = rect.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	return p
+
+
+func _plate(parent: Control, rect: Rect2, fill: Color, radius: int = 18, drop: float = 5.0) -> Control:
+	# the house look for every panel and button: flat colour, thick dark outline, a hard shadow straight below, one lighter band on top
+	var r: int = radius if radius >= 0 else int(minf(rect.size.x, rect.size.y) * 0.5)
+	var root := Control.new()
+	root.position = rect.position
+	root.size = rect.size
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(root)
+	_box(root, Rect2(0, drop, rect.size.x, rect.size.y), INK_COL, r, 0)
+	var face: Panel = _box(root, Rect2(Vector2.ZERO, rect.size), fill, r, 4)
+	face.name = "face"
+	if radius >= 0 and rect.size.y >= 40.0:
+		var hl: Panel = _box(face, Rect2(8, 8, rect.size.x - 16, rect.size.y * 0.3), fill.lightened(0.3), maxi(r - 8, 4), 0)
+		hl.modulate.a = 0.75
+	return root
+
+
+func _lite(c: Color) -> Color:
+	# label colour on a coloured plate: cream with the dark outline when the switch is on
+	return C_CREAM if dress else c
+
+
 func _btn(parent: Control, n: String, rect: Rect2, cb: Callable) -> TextureButton:
 	var b := TextureButton.new()
-	b.texture_normal = _tex(n)
+	if dress and SKIN.has(n):
+		var sk: Array = SKIN[n]
+		var pl: Control = _plate(b, Rect2(0, 0, rect.size.x, rect.size.y - 6.0), sk[0], sk[1])
+		var face: Control = pl.get_node("face")
+		b.button_down.connect(func() -> void: face.position.y = 4.0)
+		b.button_up.connect(func() -> void: face.position.y = 0.0)
+		if n.begins_with("card_"):
+			_box(face, Rect2(12, 20, rect.size.x - 24, 72), C_CREAM, 12, 3)
+	else:
+		b.texture_normal = _tex(n)
 	b.ignore_texture_size = true
 	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	b.position = rect.position
@@ -1539,10 +1597,14 @@ func _build_hud() -> void:
 	# status plank: cheese left, gold, wave
 	ui = tr
 	var bx: float = vw - 394.0
-	_img(ui, "bar", Rect2(bx, 6, 380, 127))
+	if not dress:
+		_img(ui, "bar", Rect2(bx, 6, 380, 127))
 	var slots: Array = [["ic_cheese", "life"], ["ic_coin", "coin"], ["ic_skull", "wave"]]
+	var chip: Array = [C_CHEESE, C_ORANGE, C_TOMATO]
 	for i in slots.size():
 		var cx: float = bx + 380.0 * (0.262 + i * 0.238)
+		if dress:
+			_plate(ui, Rect2(cx - 42, 10, 84, 100), chip[i], 18)
 		_img(ui, slots[i][0], Rect2(cx - 28, 18, 56, 56))
 		hud[slots[i][1]] = _num(ui, "", Rect2(cx - 50, 72, 100, 36), 23)
 	# ingredient cards: tap a card, then tap the road
@@ -1551,21 +1613,27 @@ func _build_hud() -> void:
 		var x: float = 12.0 + i * 102.0
 		_btn(ui, CARDS[i][1], Rect2(x, 572, 96, 142), _on_card.bind(i))
 		_img(ui, CARDS[i][2], Rect2(x + 20, 600, 56, 56))
-		hud["card%d" % i] = _num(ui, "", Rect2(x + 8, 660, 80, 34), 22, Color(0.35, 0.2, 0.1))
+		hud["card%d" % i] = _num(ui, "", Rect2(x + 8, 660, 80, 34), 22, _lite(Color(0.35, 0.2, 0.1)))
 	# chef skill and the hand-fired cannon
 	ui = br
 	_btn(ui, "skill", Rect2(vw - 140, 575, 126, 130), use_skill)
 	hud["skill"] = _num(ui, "", Rect2(vw - 140, 620, 126, 40), 30)
 	_btn(ui, "btn_yellow", Rect2(vw - 320, 640, 170, 68), fire_cannon)
-	hud["cannon"] = _num(ui, "主炮", Rect2(vw - 320, 640, 170, 64), 26, Color(0.35, 0.2, 0.05))
+	hud["cannon"] = _num(ui, "主炮", Rect2(vw - 320, 640, 170, 64), 26, _lite(Color(0.35, 0.2, 0.05)))
 	ui = full
 	_btn(ui, "btn_yellow", Rect2(12, 10, 104, 46), _on_speed)
 	hud["speed"] = _num(ui, "x1", Rect2(12, 10, 104, 42), 22)
 	_btn(ui, "btn_yellow", Rect2(122, 10, 96, 46), _to_menu)
-	_num(ui, "菜单", Rect2(122, 10, 96, 42), 20, Color(0.35, 0.2, 0.05))
+	_num(ui, "菜单", Rect2(122, 10, 96, 42), 20, _lite(Color(0.35, 0.2, 0.05)))
 	hud["next"] = _num(ui, "", Rect2(226, 12, 220, 40), 22)
 	# the order ticket for this wave
-	hud["ticket"] = _img(ui, "ticket", Rect2(6, 140, 170, 300))
+	if dress:
+		var tk: Control = _plate(ui, Rect2(14, 168, 154, 208), C_CREAM, 16)
+		_box(tk, Rect2(0, 0, 154, 40), C_TOMATO, 14, 4)
+		_num(tk, "订单", Rect2(0, 0, 154, 38), 20)
+		hud["ticket"] = tk
+	else:
+		hud["ticket"] = _img(ui, "ticket", Rect2(6, 140, 170, 300))
 	hud["order"] = _num(ui, "", Rect2(30, 215, 122, 110), 16, Color(0.3, 0.17, 0.06))
 	hud["order"].autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	hud["order"].remove_theme_constant_override("outline_size")
@@ -1638,6 +1706,13 @@ func _build_hud() -> void:
 	ring = Control.new()
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(ring)
+	# recorded checks only: hold a menu or the result panel open for a still picture
+	if shot == "ring" and spots.size() > 0:
+		get_tree().create_timer(4.0).timeout.connect(func() -> void: _open_ring(spots.size() - 1))
+	elif shot == "end":
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			state = "won"
+			_end_screen(true))
 
 
 func _corner(at: Vector2) -> Control:
@@ -1683,7 +1758,7 @@ func _sync_hud() -> void:
 			hud["rat%d" % i].modulate = Color(1, 1, 1) if can else Color(0.55, 0.55, 0.55)
 	for i in 3:
 		hud["card%d" % i].text = "" if card_cd[i] <= 0.0 else str(int(ceil(card_cd[i])))
-	hud["skill"].text = "" if skill_cd <= 0.0 else str(int(ceil(skill_cd)))
+	hud["skill"].text = (("震锅" if mode == "solo" else "开工") if dress else "") if skill_cd <= 0.0 else str(int(ceil(skill_cd)))
 	hud["cannon"].text = "主炮" if cannon_cd <= 0.0 else "%d 秒" % int(ceil(cannon_cd))
 	hud["next"].text = ("下一波 %d 秒" % int(ceil(wave_wait))) if state == "build" and not duel else ""
 	hud["ticket"].visible = not order.is_empty()
@@ -1777,8 +1852,12 @@ func _end_screen(won: bool) -> void:
 	shade.color = Color(0, 0, 0, 0.55)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(shade)
-	_img(ui, "panel", Rect2(vw * 0.5 - 230, 150, 460, 480))
-	_img(ui, "ribbon", Rect2(vw * 0.5 - 250, 110, 500, 150))
+	if dress:
+		_plate(ui, Rect2(vw * 0.5 - 240, 176, 480, 420), C_CREAM, 28, 8.0)
+		_plate(ui, Rect2(vw * 0.5 - 210, 132, 420, 84), C_TOMATO, 22, 6.0)
+	else:
+		_img(ui, "panel", Rect2(vw * 0.5 - 230, 150, 460, 480))
+		_img(ui, "ribbon", Rect2(vw * 0.5 - 250, 110, 500, 150))
 	var stars: int = 0
 	if won:
 		stars = 3 if cheese >= 18 else (2 if cheese >= 10 else 1)
@@ -1818,9 +1897,9 @@ func _end_screen(won: bool) -> void:
 	_num(ui, line, Rect2(vw * 0.5 - 200, 390, 400, 50), 28, Color(0.35, 0.2, 0.1))
 	var onward: bool = mode == "story" and won and level < LEVELS.size()
 	_btn(ui, "btn_yellow", Rect2(vw * 0.5 - 205, 480, 200, 82), _next_level if onward else _restart)
-	_num(ui, "下一关" if onward else "再来一局", Rect2(vw * 0.5 - 205, 480, 200, 76), 26, Color(0.1, 0.25, 0.05))
+	_num(ui, "下一关" if onward else "再来一局", Rect2(vw * 0.5 - 205, 480, 200, 76), 26, _lite(Color(0.1, 0.25, 0.05)))
 	_btn(ui, "btn_yellow", Rect2(vw * 0.5 + 5, 480, 200, 82), _to_menu)
-	_num(ui, "回菜单", Rect2(vw * 0.5 + 5, 480, 200, 76), 26, Color(0.35, 0.2, 0.05))
+	_num(ui, "回菜单", Rect2(vw * 0.5 + 5, 480, 200, 76), 26, _lite(Color(0.35, 0.2, 0.05)))
 
 
 func _to_menu() -> void:
