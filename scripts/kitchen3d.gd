@@ -71,6 +71,14 @@ static var shot: String = ""
 # level 1 as a built 3D room instead of the painted map; "--paint" brings the painting back for comparison
 static var paint: bool = false
 var stage: bool = false
+var stage_t: float = 0.0
+var hummers: Array = []
+# level 1 furniture: [model, map x, map y, size, turn in degrees, runs like a machine]. Each stands inside an area that was already closed to building.
+const PROPS1: Array = [["prop_oven.glb", 425, 118, 1.5, 0.0, false], ["prop_stove.glb", 868, 122, 1.7, 0.0, false], ["prop_freezer.glb", 1290, 112, 1.3, 0.0, false],
+	["prop_chicken.glb", 545, 400, 1.3, 0.0, false], ["prop_pot.glb", 1105, 305, 1.3, 0.0, false], ["prop_grinder.glb", 1078, 612, 1.1, 0.0, true], ["prop_fishcrate.glb", 297, 672, 1.1, 0.0, false]]
+# moving parts on top of them: [kind, map x, map y, height, size]
+const LIVE1: Array = [["flame", 935, 122, 1.95, 1.0], ["flame", 425, 172, 0.75, 1.0], ["steam", 800, 122, 2.1, 0], ["steam", 1105, 305, 1.25, 0], ["bubble", 1105, 305, 1.08, 0.5],
+	["glow", 425, 235, 230], ["glow", 868, 232, 250]]
 var blob_mesh: PlaneMesh
 var blob_sh: Shader
 # "story": ten waves in one room. "endless": waves never stop. "challenge": six waves for points against three rivals.
@@ -255,8 +263,9 @@ void light() { DIFFUSE_LIGHT += vec3(0.36) * ATTENUATION; }
 	if stage:
 		# the painted map's steam and door glow belong to the painting
 		lv = lv.duplicate()
-		lv["fx"] = []
+		lv["fx"] = LIVE1.filter(func(f: Array) -> bool: return f[0] != "flame")
 		gm = _stage_floor()
+		call_deferred("_stage_props")
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(19.2 + (8.0 if stage else 0.0), (10.8 + (4.0 if stage else 0.0)) * zs)
@@ -601,6 +610,66 @@ func _ribbon(pts: Array, width: float, y: float, col: Color, sh: Shader) -> void
 	add_child(mi)
 
 
+func _stage_props() -> void:
+	for pd in PROPS1:
+		if not ResourceLoader.exists(M + pd[0]):
+			push_warning("missing prop " + str(pd[0]))
+			continue
+		var inst: Node3D = load(M + pd[0]).instantiate()
+		add_child(inst)
+		var sc: float = pd[3]
+		inst.scale = Vector3.ONE * sc
+		inst.rotation.y = deg_to_rad(pd[4])
+		# stand it on the floor: lift by however far the model reaches below its own centre
+		var low: float = 0.0
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh != null:
+				low = minf(low, mi.mesh.get_aabb().position.y)
+		inst.position = Vector3(pd[1] * s, -low * sc, pd[2] * s * zs)
+		skin(inst, Vector3.ONE, sc * 3.2)
+		if pd[5]:
+			hummers.append([inst, inst.scale])
+	var fl := Shader.new()
+	fl.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float ph = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	float y = 1.0 - UV.y;
+	float t = TIME * 2.4 + ph;
+	float w = n(vec2(UV.x * 3.0 + ph, y * 2.6 - t)) * 0.6 + n(vec2(UV.x * 6.5 - ph, y * 5.0 - t * 1.8)) * 0.4;
+	float x = abs(UV.x - 0.5 + (w - 0.5) * 0.16 * y) * 2.0;
+	float f = 1.0 - x / max(1.0 - y * 0.82, 0.02) + (w - 0.5) * 1.3 * y - y * 0.35;
+	// three flat bands like painted fire, not a soft gradient
+	vec3 c = vec3(1.0, 0.3, 0.05);
+	c = mix(c, vec3(1.0, 0.72, 0.12), step(0.3, f));
+	c = mix(c, vec3(1.0, 0.96, 0.7), step(0.62, f));
+	ALBEDO = c;
+	ALPHA = step(0.02, f) * step(0.02, y) * 0.92;
+}
+"""
+	for f in LIVE1:
+		if f[0] != "flame":
+			continue
+		for k in 2:
+			var q := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(0.95 - k * 0.3, 1.25 - k * 0.3) * float(f[4])
+			q.mesh = qm
+			var fm := ShaderMaterial.new()
+			fm.shader = fl
+			fm.set_shader_parameter("ph", float(f[1]) * 0.37 + k * 2.1)
+			q.material_override = fm
+			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			q.rotation.x = -deg_to_rad(lean)
+			q.position = Vector3(f[1] * s, f[3] + qm.size.y * 0.4, f[2] * s * zs + 0.02 * k)
+			add_child(q)
+
+
 func _stage_floor() -> ShaderMaterial:
 	# level 1 floor: warm orange tiles drawn on their own mesh, and the cream trail as a raised strip along the real lane
 	var fs := Shader.new()
@@ -617,7 +686,7 @@ void fragment() {
 	vec3 a = vec3(0.93, 0.56, 0.17);
 	vec3 b = vec3(0.98, 0.67, 0.22);
 	vec3 c = mix(a, b, step(0.5, r));
-	c = mix(c, vec3(0.86, 0.47, 0.15), step(0.86, r));
+	c = mix(c, vec3(0.9, 0.52, 0.16), step(0.86, r));
 	// a lighter lip on the upper left of every tile and a darker one lower right, like chunky painted stone
 	float lip = step(f.x, 0.07) + step(f.y, 0.07);
 	float low = step(0.93, f.x) + step(0.93, f.y);
@@ -1051,12 +1120,24 @@ func _mote(pos: Vector3, vel: Vector3, life: float, sz: float, col: Color, grow:
 
 
 func _ambient(dt: float) -> void:
+	if stage:
+		stage_t += dt
+		for hm in hummers:
+			# a running machine: a quick small shudder
+			hm[0].scale = hm[1] * Vector3(1.0 + 0.01 * sin(stage_t * 23.0), 1.0 + 0.018 * sin(stage_t * 17.0), 1.0)
 	fx_t -= dt
 	if fx_t <= 0.0:
 		fx_t = 0.22
 		for f in lv.get("fx", []):
 			var at_p: Vector3 = Vector3(f[1] * s, 0.0, f[2] * s * zs) + front
-			if f[0] == "steam":
+			if stage and f[0] != "glow":
+				at_p = Vector3(f[1] * s, f[3], f[2] * s * zs)
+			if f[0] == "bubble":
+				# soup surface: small pale rings that swell and go
+				for _b in 2:
+					var off := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * float(f[4])
+					_mote(at_p + Vector3(off.x, 0.0, off.y * 0.6), Vector3.ZERO, 0.7, 0.45, Color(1.0, 0.86, 0.55, 0.8), 1.4)
+			elif f[0] == "steam":
 				_mote(at_p + Vector3(randf_range(-0.12, 0.12), 0, 0), Vector3(randf_range(-0.05, 0.05), 0.42, 0), 2.4, 3.2, Color(1, 1, 1, 0.34), 2.2)
 			elif f[0] == "smoke":
 				_mote(at_p + Vector3(randf_range(-0.15, 0.15), 0, 0), Vector3(randf_range(0.02, 0.14), 0.5, 0), 3.0, 4.0, Color(0.75, 0.73, 0.7, 0.3), 2.6)
