@@ -732,7 +732,7 @@ func _props() -> void:
 		skin(inst, Vector3.ONE, sc * 3.2)
 		if str(pd[0]).contains("stove"):
 			_flame(inst.position + Vector3(0.45 * sc, 0.3 * sc, 0.05), 0.7 * sc)
-		if str(pd[0]).contains("planter") and not lv.get("comic", false):
+		if str(pd[0]).contains("planter"):
 			# leaves overlap each other: a dark outline shell would show through the gaps
 			for mi in inst.find_children("*", "MeshInstance3D", true, false):
 				if mi.material_override != null:
