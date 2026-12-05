@@ -31,10 +31,11 @@ const HS: float = 0.78
 # every level: its painting (1672 x 941), the roads rats follow, furniture nobody can build on,
 # where the hand-fired cannon stands, road width in world units, and build points for self-play
 const LEVELS: Array = [
-	{"map": "map_k2.png", "tint": Color(1.0, 0.97, 0.9), "air": "dust", "fx": [["steam", 835, 55, 0], ["steam", 935, 60, 0], ["glow", 1610, 470, 260]], "hp": 1.7, "road": 0.86, "cannon": Vector2(1385, 530),
-		"lanes": [[Vector2(160, 240), Vector2(173, 267), Vector2(190, 300), Vector2(220, 350), Vector2(248, 367), Vector2(280, 375), Vector2(311, 367), Vector2(340, 350), Vector2(366, 326), Vector2(390, 300), Vector2(413, 278), Vector2(440, 260), Vector2(477, 250), Vector2(520, 245), Vector2(552, 242), Vector2(586, 240), Vector2(620, 240), Vector2(654, 243), Vector2(689, 248), Vector2(720, 255), Vector2(758, 270), Vector2(790, 290), Vector2(816, 313), Vector2(835, 340), Vector2(846, 369), Vector2(850, 400), Vector2(848, 431), Vector2(840, 460), Vector2(824, 487), Vector2(800, 510), Vector2(768, 529), Vector2(730, 545), Vector2(690, 558), Vector2(650, 570), Vector2(613, 584), Vector2(580, 600), Vector2(551, 619), Vector2(530, 640), Vector2(525, 690), Vector2(560, 735), Vector2(592, 748), Vector2(630, 755), Vector2(670, 754), Vector2(710, 745), Vector2(747, 726), Vector2(780, 700), Vector2(807, 672), Vector2(830, 640), Vector2(850, 606), Vector2(870, 570), Vector2(894, 533), Vector2(920, 500), Vector2(948, 477), Vector2(980, 460), Vector2(1019, 449), Vector2(1060, 445), Vector2(1101, 447), Vector2(1140, 455), Vector2(1172, 470), Vector2(1200, 490), Vector2(1222, 514), Vector2(1240, 540), Vector2(1270, 590), Vector2(1310, 630), Vector2(1339, 641), Vector2(1370, 645), Vector2(1400, 638), Vector2(1430, 625), Vector2(1460, 606), Vector2(1490, 585), Vector2(1519, 567), Vector2(1550, 550), Vector2(1589, 535), Vector2(1620, 525)]],
-		"blocks": [Rect2(0, 0, 1672, 215), Rect2(0, 0, 140, 330), Rect2(0, 330, 80, 300), Rect2(390, 275, 310, 245), Rect2(965, 205, 280, 190), Rect2(1340, 350, 140, 125), Rect2(1500, 215, 172, 400), Rect2(975, 505, 205, 200), Rect2(185, 575, 225, 190), Rect2(40, 385, 130, 215), Rect2(1160, 725, 90, 65)],
-		"demo": [Vector2(300, 460), Vector2(770, 410), Vector2(600, 660), Vector2(690, 650), Vector2(910, 660), Vector2(1330, 720), Vector2(450, 640), Vector2(880, 250)]},
+	# level 1: the painted orange kitchen. The old level 1 (map_k2.png and its lane) stays in the stable branch and in assets.
+	{"map": "map_n1.png", "tint": Color(1.0, 0.93, 0.84), "air": "dust", "fx": [["steam", 150, 70, 0], ["steam", 255, 150, 0], ["steam", 1290, 40, 0], ["bubble", 257, 196, 0, 0.45], ["flame", 1517, 232, 215], ["glow", 1517, 330, 330], ["glow", 760, 60, 200]], "hp": 1.7, "road": 1.2, "cannon": Vector2(1255, 730),
+		"lanes": [[Vector2(0, 418), Vector2(75, 418), Vector2(225, 418), Vector2(355, 418), Vector2(465, 418), Vector2(539, 414), Vector2(576, 404), Vector2(603, 388), Vector2(620, 362), Vector2(629, 338), Vector2(631, 312), Vector2(636, 290), Vector2(646, 272), Vector2(662, 258), Vector2(688, 249), Vector2(745, 245), Vector2(835, 245), Vector2(892, 248), Vector2(918, 255), Vector2(936, 268), Vector2(949, 290), Vector2(956, 345), Vector2(957, 435), Vector2(962, 496), Vector2(971, 529), Vector2(989, 553), Vector2(1016, 570), Vector2(1060, 578), Vector2(1120, 580), Vector2(1165, 575), Vector2(1195, 565), Vector2(1220, 545), Vector2(1240, 515), Vector2(1262, 490), Vector2(1288, 472), Vector2(1320, 460), Vector2(1360, 458), Vector2(1408, 457), Vector2(1462, 459), Vector2(1504, 468), Vector2(1531, 482), Vector2(1550, 508), Vector2(1560, 542), Vector2(1568, 580), Vector2(1572, 620), Vector2(1582, 654), Vector2(1598, 681), Vector2(1616, 701), Vector2(1639, 712), Vector2(1650, 718)]],
+		"blocks": [Rect2(0, 0, 1672, 150), Rect2(0, 0, 560, 360), Rect2(560, 0, 600, 175), Rect2(1150, 0, 522, 365), Rect2(1595, 330, 80, 230), Rect2(0, 340, 60, 150), Rect2(0, 525, 515, 416), Rect2(515, 740, 445, 201), Rect2(1390, 740, 282, 201)],
+		"demo": [Vector2(790, 400), Vector2(790, 520), Vector2(560, 540), Vector2(700, 640), Vector2(880, 690), Vector2(1100, 700), Vector2(1110, 420), Vector2(1420, 610)]},
 	{"map": "map_k3.png", "tint": Color(0.86, 0.93, 1.02), "air": "snow", "fx": [["glow", 1590, 240, 220]], "hp": 1.42, "road": 0.8, "cannon": Vector2(1330, 400),
 		"lanes": [[Vector2(110, 290), Vector2(126, 312), Vector2(150, 340), Vector2(178, 365), Vector2(210, 385), Vector2(245, 394), Vector2(280, 395), Vector2(311, 386), Vector2(340, 370), Vector2(366, 346), Vector2(390, 320), Vector2(414, 298), Vector2(440, 280), Vector2(469, 268), Vector2(500, 262), Vector2(535, 263), Vector2(570, 270), Vector2(600, 282), Vector2(625, 300), Vector2(655, 350), Vector2(656, 380), Vector2(650, 410), Vector2(620, 460), Vector2(602, 485), Vector2(585, 510), Vector2(570, 560), Vector2(590, 610), Vector2(640, 640), Vector2(670, 644), Vector2(700, 640), Vector2(725, 624), Vector2(745, 600), Vector2(759, 572), Vector2(770, 540), Vector2(780, 506), Vector2(790, 470), Vector2(799, 434), Vector2(810, 400), Vector2(823, 370), Vector2(840, 345), Vector2(890, 315), Vector2(924, 308), Vector2(960, 305), Vector2(996, 308), Vector2(1030, 315), Vector2(1080, 345), Vector2(1100, 368), Vector2(1115, 395), Vector2(1125, 450), Vector2(1121, 480), Vector2(1115, 510), Vector2(1110, 560), Vector2(1130, 600), Vector2(1180, 620), Vector2(1209, 616), Vector2(1240, 605), Vector2(1271, 590), Vector2(1300, 570), Vector2(1326, 545), Vector2(1350, 520), Vector2(1374, 498), Vector2(1400, 480), Vector2(1429, 470), Vector2(1460, 465), Vector2(1491, 465), Vector2(1520, 470), Vector2(1570, 490)]],
 		"blocks": [Rect2(0, 0, 1672, 235), Rect2(0, 0, 230, 250), Rect2(0, 340, 80, 420), Rect2(40, 590, 260, 270), Rect2(330, 355, 250, 190), Rect2(855, 355, 200, 180), Rect2(915, 570, 200, 220), Rect2(1500, 215, 172, 400), Rect2(1600, 600, 72, 341)],
@@ -268,6 +269,8 @@ void fragment() {
 }
 """
 	for f in lv.get("fx", []):
+		if f[0] == "flame":
+			_flame(Vector3(f[1] * s, 0.0, f[2] * s * zs) + front, f[3] * s)
 		if f[0] != "glow":
 			continue
 		var gmm := ShaderMaterial.new()
@@ -588,6 +591,45 @@ func _ribbon(pts: Array, width: float, y: float, col: Color, sh: Shader) -> void
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+func _flame(base: Vector3, w: float) -> void:
+	# moving fire over a painted flame: two upright sheets facing the camera, drawn in three flat bands like the painting
+	var fl := Shader.new()
+	fl.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float ph = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	float y = 1.0 - UV.y;
+	float t = TIME * 2.2 + ph;
+	float w = n(vec2(UV.x * 4.0 + ph, y * 3.0 - t)) * 0.6 + n(vec2(UV.x * 8.0 - ph, y * 6.0 - t * 1.8)) * 0.4;
+	float x = abs(UV.x - 0.5 + (w - 0.5) * 0.18 * y) * 2.0;
+	float f = 1.0 - x / max(1.0 - y * 0.7, 0.02) + (w - 0.5) * 1.5 * y - y * 0.45;
+	vec3 c = vec3(1.0, 0.28, 0.04);
+	c = mix(c, vec3(1.0, 0.66, 0.1), step(0.3, f));
+	c = mix(c, vec3(1.0, 0.93, 0.6), step(0.66, f));
+	ALBEDO = c;
+	ALPHA = step(0.02, f) * step(0.02, y) * 0.55;
+}
+"""
+	for k in 2:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(w * (1.0 - k * 0.3), w * (0.95 - k * 0.25))
+		q.mesh = qm
+		var fm := ShaderMaterial.new()
+		fm.shader = fl
+		fm.set_shader_parameter("ph", base.x * 3.7 + k * 2.1)
+		q.material_override = fm
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q.rotation.x = -deg_to_rad(lean)
+		q.position = base + Vector3(0.0, qm.size.y * 0.5 * cos(deg_to_rad(lean)), -qm.size.y * 0.5 * sin(deg_to_rad(lean)) + 0.02 * k)
+		add_child(q)
 
 
 func can_place(p: Vector3) -> bool:
@@ -986,7 +1028,11 @@ func _ambient(dt: float) -> void:
 		fx_t = 0.22
 		for f in lv.get("fx", []):
 			var at_p: Vector3 = Vector3(f[1] * s, 0.0, f[2] * s * zs) + front
-			if f[0] == "steam":
+			if f[0] == "bubble":
+				# soup surface: small pale rings that swell and go
+				var off := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * float(f[4])
+				_mote(at_p + Vector3(off.x, 0.0, off.y * 0.6), Vector3.ZERO, 0.7, 0.4, Color(1.0, 0.86, 0.6, 0.8), 1.4)
+			elif f[0] == "steam":
 				_mote(at_p + Vector3(randf_range(-0.12, 0.12), 0, 0), Vector3(randf_range(-0.05, 0.05), 0.42, 0), 2.4, 3.2, Color(1, 1, 1, 0.34), 2.2)
 			elif f[0] == "smoke":
 				_mote(at_p + Vector3(randf_range(-0.15, 0.15), 0, 0), Vector3(randf_range(0.02, 0.14), 0.5, 0), 3.0, 4.0, Color(0.75, 0.73, 0.7, 0.3), 2.6)
