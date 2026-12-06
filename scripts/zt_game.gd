@@ -131,6 +131,25 @@ func _shadow(parent: Node3D, r: float) -> void:
 	parent.add_child(s)
 
 
+func _matte(n: Node) -> void:
+	# the turret models carry metal and normal maps that turn them black without reflections; light them as plain painted surfaces
+	if n is MeshInstance3D:
+		var mi: MeshInstance3D = n
+		for i in mi.mesh.get_surface_count():
+			var mat: Material = mi.mesh.surface_get_material(i)
+			if mat is BaseMaterial3D:
+				var m2: BaseMaterial3D = mat.duplicate()
+				m2.metallic = 0.0
+				m2.metallic_texture = null
+				m2.roughness = 0.85
+				m2.roughness_texture = null
+				m2.normal_enabled = false
+				m2.ao_enabled = false
+				mi.set_surface_override_material(i, m2)
+	for c in n.get_children():
+		_matte(c)
+
+
 func _anims(inst: Node3D) -> AnimationPlayer:
 	var anim: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
 	if anim != null:
@@ -243,6 +262,7 @@ func _build(kind: String, p: Vector3) -> bool:
 	_shadow(holder, 1.1)
 	var base: Node3D = load(A + "base.glb").instantiate()
 	holder.add_child(base)
+	_matte(base)
 	base.scale = Vector3.ONE * 2.0
 	base.position.y = 0.121 * 2.0
 	var top := Node3D.new()
@@ -250,6 +270,7 @@ func _build(kind: String, p: Vector3) -> bool:
 	top.position.y = 0.4
 	var m: Node3D = load(A + kind + ".glb").instantiate()
 	top.add_child(m)
+	_matte(m)
 	var ms: float = 2.1 if kind == "chili" else 2.3
 	m.scale = Vector3.ONE * ms
 	m.position.y = (0.404 if kind == "chili" else 0.355) * ms
