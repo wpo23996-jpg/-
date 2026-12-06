@@ -4,7 +4,7 @@ set -x
 GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview/lv
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
-  ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 5200 res://zt_game.tscn -- --demo --fast=4 --level=$n 2>&1 | grep -a "ZTGAME\|ERROR\|SCRIPT\|at:" | grep -a -v "wave=\|Parameter \"m\"\|mesh_storage" | tail -n 12 > preview/lv/sim_$n.txt; echo "exit ${PIPESTATUS[0]}" >> preview/lv/sim_$n.txt ) &
+  ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 6500 res://zt_game.tscn -- --demo --fast=4 --level=$n 2>&1 | grep -a "ZTGAME\|ERROR\|SCRIPT\|at:" | grep -a -v "wave=\|Parameter \"m\"\|mesh_storage" | tail -n 12 > preview/lv/sim_$n.txt; echo "exit ${PIPESTATUS[0]}" >> preview/lv/sim_$n.txt ) &
   if (( n % 4 == 0 )); then wait; fi
 done
 wait

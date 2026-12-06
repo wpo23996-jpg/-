@@ -28,22 +28,30 @@ for key in sorted(SPEC):
     if n: sz=ndi.sum(er,lab,range(1,n+1)); er=np.isin(lab,1+np.nonzero(sz>sp.get('area',5000))[0])
     mask=ndi.binary_dilation(er,iterations=5); print(key,'raw %.3f kept %.3f'%(raw,mask.mean())); small=mask[::4,::4]; dt=ndi.distance_transform_edt(small)
     cost=np.where(small,1.0+12.0/(dt+1.0),sp.get('off',80.0))
-    pts=[sp['start']]+sp.get('via',[])+[sp['end']]; cells=[]
-    for x,y in pts:
-        c=(y//4,x//4)
-        if not small[c] and small.any():
-            ys,xs=np.nonzero(small); k=np.argmin((ys-c[0])**2+(xs-c[1])**2)
-            if (ys[k]-c[0])**2+(xs[k]-c[1])**2<30**2 and (x,y) not in (tuple(sp['start']),tuple(sp['end'])): c=(int(ys[k]),int(xs[k]))
-        cells.append(c)
-    path=[]
-    for u,v in zip(cells[:-1],cells[1:]): path+=route(cost,u,v)[(1 if path else 0):]
-    P=np.array([(x*4+2,y*4+2) for y,x in path],float)
-    for _ in range(3): P[1:-1]=(P[:-2]+P[1:-1]*2+P[2:])/4
-    keep=list(range(0,len(P),7)); keep=keep if keep[-1]==len(P)-1 else keep+[len(P)-1]; P=P[keep]
-    off=float((~small[tuple(np.array(path).T)]).mean()); OUT[key]=[[int(x),int(y)] for x,y in P]
-    ov=im.copy(); m2=Image.fromarray((mask*110).astype(np.uint8)); ov.paste(Image.new('RGB',im.size,(0,255,255)),(0,0),m2); d=ImageDraw.Draw(ov); d.line([tuple(p) for p in P],fill=(255,0,0),width=7)
-    for x,y in pts: d.ellipse([x-12,y-12,x+12,y+12],outline=(255,255,0),width=4)
-    d.text((20,20),'%s off-road %.0f%%'%(key,off*100),fill=(255,255,255)); sheets.append(ov.resize((688,384))); print(key,'points',len(P),'off-road %.0f%%'%(off*100))
+    # where towers may stand: flat, lit floor (few edges), not road, inside the arena
+    g=np.asarray(im.convert('L')).astype(float); gm=np.maximum(np.abs(np.diff(g,axis=1,prepend=g[:,:1])),np.abs(np.diff(g,axis=0,prepend=g[:1])))>22
+    dens=ndi.uniform_filter(gm.astype(float),size=56); bright=ndi.uniform_filter(g,size=40)
+    okb=(dens<sp.get('dens',0.15))&(bright>sp.get('bright',70))&~ndi.binary_dilation(mask,iterations=10)
+    okb=ndi.binary_opening(okb,iterations=6); grid=okb[8::16,8::16]; rows=[''.join('1' if v else '0' for v in r) for r in grid]
+    ov=im.copy(); ov.paste(Image.new('RGB',im.size,(0,255,255)),(0,0),Image.fromarray((mask*110).astype(np.uint8))); ov.paste(Image.new('RGB',im.size,(60,255,60)),(0,0),Image.fromarray((okb*90).astype(np.uint8))); d=ImageDraw.Draw(ov)
+    routes=[]; offs=[]
+    for ri,rt in enumerate(sp.get('routes',[])):
+        pts=[rt['start']]+rt.get('via',[])+[rt['end']]; cells=[]
+        for x,y in pts:
+            c=(min(y//4,small.shape[0]-1),min(x//4,small.shape[1]-1))
+            if not small[c] and small.any() and (x,y) not in (tuple(rt['start']),tuple(rt['end'])):
+                ys,xs=np.nonzero(small); k=np.argmin((ys-c[0])**2+(xs-c[1])**2)
+                if (ys[k]-c[0])**2+(xs[k]-c[1])**2<30**2: c=(int(ys[k]),int(xs[k]))
+            cells.append(c)
+        path=[]
+        for u,v in zip(cells[:-1],cells[1:]): path+=route(cost,u,v)[(1 if path else 0):]
+        P=np.array([(x*4+2,y*4+2) for y,x in path],float)
+        for _ in range(3): P[1:-1]=(P[:-2]+P[1:-1]*2+P[2:])/4
+        keep=list(range(0,len(P),7)); keep=keep if keep[-1]==len(P)-1 else keep+[len(P)-1]; P=P[keep]
+        offs.append(float((~small[tuple(np.array(path).T)]).mean())); routes.append([[int(x),int(y)] for x,y in P])
+        d.line([tuple(q) for q in P],fill=((255,0,0),(255,0,255),(255,140,0))[ri%3],width=7)
+        for x,y in pts: d.ellipse([x-12,y-12,x+12,y+12],outline=(255,255,0),width=4)
+    OUT[key]={'routes':routes,'mask':rows}; sheets.append(ov.resize((688,384))); print(key,'routes',len(routes),'off-road',['%.0f%%'%(o*100) for o in offs],'buildable %.0f%%'%(grid.mean()*100))
 json.dump(OUT,open(sys.argv[2],'w'))
 for i in range(0,len(sheets),4):
     s=Image.new('RGB',(1376,768))
