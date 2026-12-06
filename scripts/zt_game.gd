@@ -5,7 +5,24 @@ const A: String = "res://assets/zt/"
 const W: float = 32.0
 const PITCH: float = 50.0
 # road centre line traced on the 1376x768 map picture
-const PATH_PX: Array = [[150, 420], [240, 420], [262, 465], [265, 545], [300, 582], [350, 585], [385, 555], [390, 470], [390, 372], [410, 330], [470, 315],
+# map picture, name, road centre line in 1376x768 picture pixels (level 1 traced by hand, the rest found along the painted road by tools/zt/trace.py)
+const LEVELS: Array = [
+	["map01.jpg", "前厅入门竞技场", [[150, 420], [240, 420], [262, 465], [265, 545], [300, 582], [350, 585], [385, 555], [390, 470], [390, 372], [410, 330], [470, 315],],
+	["map02.jpg", "烈焰烧烤竞技场", [[150,410],[178,410],[206,410],[234,408],[262,417],[290,418],[318,420],[346,418],[373,426],[382,454],[382,482],[381,510],[378,538],[386,565],[414,573],[442,574],[470,574],[498,574],[526,574],[554,574],[582,570],[610,570],[638,574],[666,574],[694,574],[722,574],[750,568],[778,542],[806,522],[834,520],[862,518],[890,518],[918,518],[946,518],[974,513],[998,486],[1026,458],[1054,430],[1082,418],[1110,418],[1138,418],[1166,418],[1194,416],[1202,410]]],
+	["map03.jpg", "食材加工工坊", [[150,410],[150,438],[166,466],[192,494],[218,522],[246,550],[274,573],[302,574],[330,568],[354,542],[367,514],[381,486],[398,458],[422,434],[438,406],[466,387],[494,368],[522,366],[550,354],[577,326],[598,298],[622,270],[645,255],[654,282],[664,310],[666,338],[690,365],[718,378],[746,371],[774,373],[802,376],[830,366],[858,377],[886,371],[914,370],[942,365],[961,338],[968,310],[981,282],[983,254],[1010,238],[1038,238],[1066,240],[1094,242],[1122,246],[1150,246],[1178,246],[1206,258],[1234,286],[1250,302]]],
+	["map04.jpg", "冰霜冷库竞技场", [[190,290],[203,318],[230,346],[258,354],[286,342],[302,314],[306,286],[310,258],[338,238],[366,238],[392,258],[398,286],[402,314],[398,342],[398,370],[406,397],[434,406],[462,410],[490,406],[518,410],[546,414],[574,414],[602,414],[630,414],[658,402],[686,378],[714,371],[742,370],[770,370],[798,370],[826,370],[854,370],[882,370],[910,370],[938,377],[966,370],[994,377],[1022,395],[1050,409],[1078,414],[1106,410],[1134,390],[1162,362],[1182,350]]],
+	["map05.jpg", "中央料理竞技场", [[150,422],[178,410],[206,410],[234,410],[261,426],[273,454],[274,482],[274,510],[275,538],[302,564],[330,565],[354,546],[366,518],[377,490],[379,462],[387,434],[394,406],[406,378],[434,370],[462,370],[490,368],[514,342],[542,314],[570,286],[598,258],[625,245],[650,218],[678,191],[706,191],[734,194],[762,198],[790,198],[818,198],[846,198],[874,198],[902,198],[930,198],[958,197],[986,190],[1014,193],[1041,210],[1050,238],[1073,266],[1076,294],[1081,322],[1094,350],[1122,370],[1150,383],[1178,404],[1206,404],[1234,402],[1250,402]]],
+	["map06.jpg", "地下酒窖迷宫", [[262,482],[262,510],[262,538],[263,566],[290,578],[318,578],[346,578],[374,576],[402,574],[430,575],[458,580],[486,578],[514,578],[542,598],[570,622],[598,626],[626,622],[654,622],[682,633],[710,633],[738,629],[766,606],[778,578],[778,550],[802,523],[830,522],[858,522],[886,522],[914,522],[942,521],[961,498],[962,470],[961,442],[946,414],[938,386],[962,359],[990,342],[1017,346],[1030,374],[1050,402],[1078,416],[1106,418],[1134,420],[1162,425],[1190,422],[1218,422],[1222,422]]],
+	["map07.jpg", "焦糖甜品熔炉", [[270,362],[283,390],[310,409],[338,406],[366,404],[394,393],[422,375],[450,374],[478,374],[506,374],[534,374],[562,375],[590,378],[618,378],[646,378],[674,378],[702,376],[730,369],[758,366],[786,370],[814,370],[842,370],[870,370],[898,368],[926,362],[954,360],[982,346],[1010,339],[1029,366],[1042,394],[1070,414],[1098,417],[1126,414],[1154,425],[1182,410],[1202,390]]],
+	["map08.jpg", "机械传送厨房", [[190,382],[218,382],[246,382],[274,382],[302,382],[330,382],[358,382],[386,382],[414,386],[442,414],[470,442],[498,470],[526,498],[554,514],[582,514],[610,514],[638,514],[666,514],[694,514],[722,514],[750,514],[778,526],[806,522],[834,522],[862,522],[890,522],[918,522],[946,522],[974,522],[1002,522],[1030,522],[1058,522],[1086,522],[1114,517],[1142,490],[1170,462],[1198,434],[1202,430]]],
+	["map09.jpg", "终极御膳大殿", [[230,222],[258,222],[286,226],[314,242],[342,238],[370,242],[393,266],[401,294],[401,322],[394,350],[418,372],[446,374],[473,379],[477,406],[470,434],[470,462],[490,490],[517,518],[538,546],[558,574],[566,602],[590,623],[618,619],[646,620],[674,623],[702,638],[730,634],[758,618],[777,590],[779,562],[806,534],[834,522],[862,522],[890,522],[918,522],[945,513],[954,486],[954,458],[953,430],[938,402],[946,374],[974,356],[1002,342],[1029,362],[1038,390],[1062,416],[1090,418],[1118,418],[1146,425],[1172,414],[1194,386],[1210,358],[1234,330],[1242,322]]],
+	["map10.jpg", "首领挑战：鼠王角斗场", [[302,230],[302,258],[302,286],[302,314],[302,342],[314,370],[342,389],[370,390],[398,390],[426,390],[454,390],[482,390],[510,390],[538,390],[566,390],[594,390],[622,390],[650,390],[678,390],[706,390],[734,390],[762,390],[790,389],[818,386],[846,387],[873,414],[882,442],[882,470],[883,498],[910,515],[938,518],[966,518],[994,534],[1006,562],[1006,590],[1022,617],[1050,629],[1078,622],[1106,614],[1129,602],[1130,574],[1146,546],[1150,542]]],
+	["map11.jpg", "中央抢奶酪 + 跨服偷袭", [[1290,570],[1262,570],[1234,570],[1206,582],[1178,608],[1150,617],[1122,618],[1094,615],[1066,629],[1038,626],[1011,602],[1006,574],[1004,546],[978,522],[950,522],[922,521],[894,518],[866,509],[838,506],[810,506],[782,505],[754,482],[726,454],[698,426],[670,398],[642,374],[614,374],[586,374],[558,374],[530,374],[502,374],[474,371],[446,370],[418,370],[390,393],[362,402],[334,402],[306,402],[278,402],[250,402],[222,402]]],
+	["map12.jpg", "主厨自由颠勺（厨神反击）", [[1150,182],[1122,206],[1094,233],[1066,240],[1038,238],[1010,238],[982,250],[974,278],[986,306],[1012,334],[1028,362],[1031,390],[1058,414],[1086,418],[1114,424],[1137,438],[1138,466],[1138,494],[1138,522],[1138,550],[1158,578],[1186,606],[1202,622]]],
+	["map13.jpg", "无尽鼠潮 + 全球榜冲分", [[1250,422],[1222,422],[1194,420],[1166,409],[1138,409],[1110,413],[1082,414],[1054,405],[1030,378],[1021,350],[994,343],[966,358],[938,369],[910,381],[882,382],[854,382],[826,382],[798,382],[770,382],[742,382],[714,382],[686,382],[658,382],[630,373],[602,362],[574,362],[546,362],[518,373],[490,374],[462,375],[434,398],[410,426],[387,454],[381,482],[368,510],[342,529],[314,530],[286,531],[258,542],[230,542],[202,542],[174,542],[162,542]]],
+]
+# model, height, ground per walk cycle (model units), health, pace, cheese paid, hearts taken, bite on the chef
+const KINDS: Dictionary = {"rat": ["rat.glb", 0.85, 0.832, 80.0, 0.75, 14, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 110.0, 0.55, 20, 2, 7.0], "king": ["king.glb", 2.0, 0.481, 1200.0, 0.38, 150, 5, 22.0]}
 	[530, 330], [555, 380], [556, 470], [575, 510], [640, 526], [700, 515], [735, 470], [740, 370], [760, 302], [820, 275], [960, 275], [1010, 300],
 	[1035, 350], [1050, 400], [1100, 420], [1200, 420], [1235, 420]]
 const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
@@ -17,8 +34,6 @@ const NAMES: Dictionary = {"chili": "辣椒喷射器", "honey": "蜂蜜罐"}
 const TOWER_H: Array = [1.1, 1.28, 1.5]
 const DEMO_STEPS: Array = [["build", "chili", 325, 430], ["build", "honey", 648, 455], ["up", 0], ["build", "chili", 880, 335], ["up", 1], ["up", 0], ["up", 2]]
 const CHEF_H: float = 1.7
-const RAT_H: float = 0.85
-const RAT_SPEED: float = 0.75
 const CHEF_SPEED: float = 1.9
 const WAVES: int = 6
 
@@ -33,6 +48,9 @@ var shots: Array = []
 var crates: Array = []
 var chef: Dictionary = {}
 var gold: int = 150
+var level: int = 1
+var queue: Array = []
+var demo_steps: Array = []
 var lives: int = 20
 var wave: int = 0
 var to_spawn: int = 0
@@ -80,6 +98,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--demo":
 			demo = true
+		elif a.begins_with("--level="):
+			level = clampi(a.substr(8).to_int(), 1, LEVELS.size())
+		elif a.begins_with("--fast="):
+			Engine.time_scale = clampf(a.substr(7).to_float(), 1.0, 8.0)
 	D = 18.0 / sin(deg_to_rad(PITCH))
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var gr := Gradient.new()
@@ -111,7 +133,7 @@ func _ready() -> void:
 	floor_mesh.mesh = pm
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_texture = load(A + "map01.jpg")
+	fm.albedo_texture = load(A + String(LEVELS[level - 1][0]))
 	floor_mesh.material_override = fm
 	add_child(floor_mesh)
 	cam = Camera3D.new()
@@ -124,13 +146,13 @@ func _ready() -> void:
 	cam.position = Vector3(0.0, 40.0 * sin(pr), 40.0 * cos(pr))
 	cam.rotation = Vector3(-pr, 0.0, 0.0)
 	cam.current = true
-	for p in PATH_PX:
+	for p in LEVELS[level - 1][2]:
 		path.append(px(p))
 	cum.append(0.0)
 	for i in range(1, path.size()):
 		total += path[i].distance_to(path[i - 1])
 		cum.append(total)
-	for c in CRATES_PX:
+	for c in (CRATES_PX if level == 1 else []):
 		var holder := Node3D.new()
 		add_child(holder)
 		holder.position = px(c)
@@ -139,11 +161,12 @@ func _ready() -> void:
 		m.scale = Vector3.ONE * 0.95
 		m.position.y = 0.02
 		m.rotation.y = randf() * 0.6
-		crates.append({"node": holder, "pos": holder.position, "hp": 2})
+		crates.append({"node": holder, "pos": holder.position, "hp": 6})
 	mark = _disc(0.75, Color(1.0, 0.9, 0.3, 0.4))
 	range_disc = _disc(1.0, Color(1.0, 1.0, 1.0, 0.16))
 	_make_chef()
 	_build_hud()
+	_plan_demo()
 	_refresh()
 
 
@@ -205,31 +228,48 @@ func _make_chef() -> void:
 	if anim != null and anim.has_animation("walk"):
 		wl = anim.get_animation("walk").length
 	holder.position = px([1080, 520])
-	chef = {"node": holder, "turn": turn, "anim": anim, "pos": holder.position, "state": "idle", "t": 0.0, "hit": false, "nat": 0.791 * sc / wl, "yaw": 0.0}
+	chef = {"node": holder, "turn": turn, "anim": anim, "pos": holder.position, "state": "idle", "t": 0.0, "hit": false, "hp": 100.0, "max": 100.0, "down": 0.0, "calm": 9.0, "home": holder.position, "nat": 0.791 * sc / wl, "yaw": 0.0}
+	var bar := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.1, 0.13)
+	bar.mesh = qm
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	bm.billboard_keep_scale = true
+	bm.no_depth_test = true
+	bm.albedo_color = Color(0.35, 0.9, 0.35)
+	bar.material_override = bm
+	bar.position.y = CHEF_H + 0.3
+	bar.visible = false
+	holder.add_child(bar)
+	chef["bar"] = bar
 	if anim != null:
 		anim.play("idle")
 
 
-func _spawn_rat() -> void:
+func _spawn_rat(kind: String) -> void:
+	var kd: Array = KINDS[kind]
 	var holder := Node3D.new()
 	add_child(holder)
-	_shadow(holder, 0.25)
+	var hgt: float = float(kd[1])
+	_shadow(holder, hgt * 0.3)
 	var turn := Node3D.new()
 	holder.add_child(turn)
-	var inst: Node3D = load(A + "rat.glb").instantiate()
+	var inst: Node3D = load(A + String(kd[0])).instantiate()
 	turn.add_child(inst)
-	var sz: float = randf_range(0.93, 1.08)
-	var sc: float = RAT_H / 1.7 * sz
+	var sz: float = randf_range(0.93, 1.08) if kind == "rat" else 1.0
+	var sc: float = hgt / 1.7 * sz
 	inst.scale = Vector3.ONE * sc
 	var anim: AnimationPlayer = _anims(inst)
-	var wl: float = 0.767
+	var wl: float = 1.0
 	if anim != null and anim.has_animation("walk"):
 		wl = anim.get_animation("walk").length
 		anim.play("walk")
 		anim.seek(randf() * wl, true)
 	var bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.7, 0.1)
+	qm.size = Vector2(0.7 if kind != "king" else 1.6, 0.1 if kind != "king" else 0.16)
 	bar.mesh = qm
 	var bm := StandardMaterial3D.new()
 	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -238,13 +278,14 @@ func _spawn_rat() -> void:
 	bm.no_depth_test = true
 	bm.albedo_color = Color(0.95, 0.25, 0.2)
 	bar.material_override = bm
-	bar.position.y = RAT_H * sz + 0.28
+	bar.position.y = hgt * sz + 0.28
 	bar.visible = false
 	holder.add_child(bar)
-	var hp: float = 80.0 * (1.0 + 0.18 * float(wave - 1))
+	var hp: float = float(kd[3]) * (1.0 + 0.18 * float(wave - 1)) * (1.0 + 0.08 * float(level - 1))
 	holder.position = path[0]
-	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
-		"nat": 0.832 * sc / wl, "slowf": 0.5, "pos": path[0], "side": randf_range(-0.28, 0.28), "sc": sc})
+	rats.append({"k": kind, "node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
+		"nat": float(kd[2]) * sc / wl, "slowf": 0.5, "pos": path[0], "side": randf_range(-0.28, 0.28) if kind != "king" else 0.0, "sc": sc,
+		"spd": float(kd[4]), "reward": int(kd[5]), "lives": int(kd[6]), "dmg": float(kd[7]), "bite": randf(), "reach": hgt * 0.35})
 
 
 func _along(d: float) -> Array:
@@ -480,7 +521,7 @@ func _damage(r: Dictionary, dmg: float, slowf: float, col: Color = Color(1.0, 0.
 		r["dead"] = true
 		r["t"] = 0.0
 		r["bar"].visible = false
-		gold += 14
+		gold += int(r["reward"])
 		_burst(r["pos"] + Vector3(0, 0.4, 0), Color(1.0, 0.85, 0.3), 8, 3.0)
 		if r["anim"] != null and r["anim"].has_animation("die"):
 			r["anim"].speed_scale = 1.0
@@ -532,12 +573,11 @@ func _process(dt: float) -> void:
 
 
 func _waves(dt: float) -> void:
-	if to_spawn > 0:
+	if not queue.is_empty():
 		spawn_t -= dt
 		if spawn_t <= 0.0:
 			spawn_t = 1.5
-			to_spawn -= 1
-			_spawn_rat()
+			_spawn_rat(String(queue.pop_front()))
 	elif rats.is_empty():
 		if wave >= WAVES:
 			_finish(true)
@@ -545,8 +585,17 @@ func _waves(dt: float) -> void:
 		gap_t -= dt
 		if gap_t <= 0.0:
 			gap_t = 4.0
+			if wave > 0:
+				gold += 20
+				_say("第 %d 波守住，奶酪 +20" % wave)
 			wave += 1
-			to_spawn = 5 + wave * 2
+			# level 1 is rats only; cheese carriers join from level 2; the rat king closes levels 9, 10 and 13
+			for i in 5 + wave * 2:
+				queue.append("cheese" if level >= 2 and i % 3 == 2 else "rat")
+			if (level == 9 or level == 13) and wave == WAVES:
+				queue.append("king")
+			if level == 10 and wave % 2 == 0:
+				queue.append("king")
 			spawn_t = 0.2
 			_refresh()
 
@@ -559,13 +608,13 @@ func _rats(dt: float) -> void:
 				r["node"].queue_free()
 				rats.erase(r)
 			continue
-		var sp: float = RAT_SPEED
+		var sp: float = float(r["spd"])
 		if r["slow"] > 0.0:
 			r["slow"] -= dt
 			sp *= float(r["slowf"])
 		r["d"] += sp * dt
 		if r["d"] >= total:
-			lives -= 1
+			lives -= int(r["lives"])
 			r["node"].queue_free()
 			rats.erase(r)
 			_refresh()
@@ -581,6 +630,14 @@ func _rats(dt: float) -> void:
 		turn.rotation.y = lerp_angle(turn.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 6.0))
 		if r["anim"] != null:
 			r["anim"].speed_scale = clampf(sp / r["nat"], 0.3, 1.8)
+		# rats snap at the chef when they pass him
+		r["bite"] -= dt
+		if chef["down"] <= 0.0 and r["bite"] <= 0.0 and pos.distance_to(chef["pos"]) < 0.75 + float(r["reach"]):
+			r["bite"] = 1.0
+			chef["hp"] -= float(r["dmg"])
+			chef["calm"] = 0.0
+			_number(chef["pos"] + Vector3(0, 0.6, 0), r["dmg"], Color(1.0, 0.3, 0.3), false)
+			_flash(chef["pos"] + Vector3(0, 0.8, 0), Color(1.0, 0.3, 0.2), 1.2, 0.14)
 
 
 func _towers(dt: float) -> void:
@@ -643,6 +700,34 @@ func _shots(dt: float) -> void:
 func _chef(dt: float) -> void:
 	var anim: AnimationPlayer = chef["anim"]
 	var turn: Node3D = chef["turn"]
+	# health: bitten by passing rats, knocked out at zero for six seconds, heals when left alone
+	if chef["down"] > 0.0:
+		chef["down"] -= dt
+		if chef["down"] <= 0.0:
+			chef["hp"] = chef["max"]
+			chef["pos"] = chef["home"]
+			chef["node"].position = chef["home"]
+			chef["state"] = "idle"
+			chef["bar"].visible = false
+			_ring(chef["pos"], Color(0.5, 1.0, 0.5), 1.8)
+			if anim != null:
+				anim.speed_scale = 1.0
+				anim.play("idle", 0.1)
+		return
+	if chef["hp"] <= 0.0:
+		chef["down"] = 6.0
+		chef["bar"].visible = false
+		joy = Vector2.ZERO
+		_say("主厨被咬晕了，6 秒后回到门口")
+		if anim != null and anim.has_animation("die"):
+			anim.speed_scale = 1.0
+			anim.play("die", 0.1)
+		return
+	chef["calm"] += dt
+	if chef["calm"] > 4.0:
+		chef["hp"] = minf(chef["max"], chef["hp"] + 5.0 * dt)
+	chef["bar"].visible = chef["hp"] < chef["max"] - 0.5
+	chef["bar"].scale.x = clampf(chef["hp"] / chef["max"], 0.02, 1.0)
 	if chef["state"] == "attack":
 		chef["t"] += dt
 		if chef["t"] > 0.42 and not chef["hit"]:
@@ -668,7 +753,7 @@ func _chef(dt: float) -> void:
 					tw.tween_property(cn, "rotation:z", -0.2, 0.08)
 					tw.tween_property(cn, "rotation:z", 0.0, 0.08)
 					if c["hp"] <= 0:
-						gold += 30
+						gold += 40
 						crates.erase(c)
 						var tw2 := create_tween()
 						tw2.tween_interval(0.2)
@@ -718,11 +803,39 @@ func _chef(dt: float) -> void:
 			anim.play("idle", 0.2)
 
 
+func _plan_demo() -> void:
+	# level 1 uses hand-picked spots; other levels look for free ground beside the road at four points along it
+	if level == 1:
+		for st in DEMO_STEPS:
+			demo_steps.append(["build", st[1], px([st[2], st[3]])] if st[0] == "build" else ["up", st[1]])
+		return
+	var spots: Array = []
+	for f in [0.16, 0.38, 0.6, 0.82]:
+		var pd: Array = _along(total * f)
+		var side := Vector3(pd[1].z, 0.0, -pd[1].x)
+		var found: bool = false
+		for off in [1.6, -1.6, 2.2, -2.2, 3.0, -3.0]:
+			var p: Vector3 = pd[0] + side * off
+			var clash: bool = false
+			for q in spots:
+				if q.distance_to(p) < 2.0:
+					clash = true
+			if not found and not clash and _can_build(p):
+				spots.append(p)
+				found = true
+	var kinds: Array = ["chili", "honey", "chili", "chili"]
+	for i in spots.size():
+		demo_steps.append(["build", kinds[i], spots[i]])
+		if i >= 1:
+			demo_steps.append(["up", i - 1])
+	print("ZTGAME level=", level, " ", LEVELS[level - 1][1], " road=", int(total), "m build spots=", spots.size())
+
+
 func _demo(dt: float) -> void:
 	# the auto-player: taps a spot, picks from the wheel, confirms, upgrades as gold allows, and sends the chef at rats that get far
 	demo_wait -= dt
-	if demo_i < DEMO_STEPS.size() and demo_wait <= 0.0:
-		var st: Array = DEMO_STEPS[demo_i]
+	if demo_i < demo_steps.size() and demo_wait <= 0.0:
+		var st: Array = demo_steps[demo_i]
 		var cost: int = 0
 		var tw = null
 		var id: String = "up"
@@ -735,7 +848,7 @@ func _demo(dt: float) -> void:
 		if demo_stage == 0:
 			if gold >= cost:
 				if st[0] == "build":
-					_open_menu(px([st[2], st[3]]), null)
+					_open_menu(st[2], null)
 				else:
 					_open_menu(tw["pos"], tw)
 				demo_stage = 1
@@ -750,6 +863,8 @@ func _demo(dt: float) -> void:
 			demo_stage = 0
 			demo_i += 1
 			demo_wait = 1.0
+	if chef["down"] > 0.0:
+		return
 	var goal = null
 	for r in rats:
 		if not r["dead"] and r["d"] > total * 0.55 and (goal == null or r["d"] > goal["d"]):
@@ -779,7 +894,7 @@ func _demo(dt: float) -> void:
 
 func _finish(won: bool) -> void:
 	over = true
-	print("ZTGAME ", "WON" if won else "LOST", " clock=", int(clock), " lives=", lives, " gold=", gold, " towers=", towers.size())
+	print("ZTGAME level=", level, " ", "WON" if won else "LOST", " clock=", int(clock), " lives=", lives, " gold=", gold, " towers=", towers.size())
 	banner.text = "守住了！" if won else "奶酪被偷光了"
 	banner.visible = true
 	again.visible = true
