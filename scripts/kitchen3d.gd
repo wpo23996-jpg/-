@@ -7,13 +7,13 @@ const Save = preload("res://scripts/save.gd")
 const M: String = "res://assets/kitchen/m/"
 # model, world scale, ground per walk cycle (model units), x offset of the feet, pace, body radius, health, hit strength, gold, cheese bitten
 const KINDS: Dictionary = {
-	"grunt": ["rat_walk.glb", 0.365, 1.465, 0.115, 0.55, 0.2, 16.0, 1.0, 6, 1],
+	"grunt": ["zt_rat.glb", 0.4, 1.021, 0.0, 0.55, 0.2, 16.0, 1.0, 6, 1],
 	"shield": ["shield_walk.glb", 0.40, 0.922, 0.0, 0.42, 0.24, 38.0, 1.5, 10, 1],
-	"fat": ["fat_walk.glb", 0.52, 0.535, 0.0, 0.27, 0.36, 80.0, 3.0, 16, 2],
+	"fat": ["zt_cheese.glb", 0.5, 0.353, 0.0, 0.27, 0.36, 80.0, 3.0, 16, 2],
 	"bomber": ["bomber_walk.glb", 0.3, 0.916, 0.0, 0.68, 0.17, 11.0, 1.0, 8, 1],
-	"king": ["king_walk.glb", 0.62, 0.473, 0.0, 0.22, 0.42, 620.0, 8.0, 120, 10],
+	"king": ["zt_king.glb", 0.62, 0.56, 0.0, 0.22, 0.42, 620.0, 8.0, 120, 10],
 	"cat": ["cat_walk.glb", 0.365, 0.627, 0.0, 0.5, 0.18, 45.0, 2.4, 0, 0],
-	"chef": ["chef_walk.glb", 0.47, 0.553, 0.0, 0.6, 0.22, 150.0, 5.0, 0, 0],
+	"chef": ["zt_chef.glb", 0.47, 0.5, 0.0, 0.6, 0.22, 150.0, 5.0, 0, 0],
 }
 # model, scale, range, seconds between shots, shot colour, turns to aim, damage, splash radius, cost, name
 const TOWERS: Dictionary = {
