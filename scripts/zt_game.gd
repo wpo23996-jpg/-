@@ -172,7 +172,7 @@ func _ready() -> void:
 	elif level == 13:
 		waves_n = 9999
 	elif level == 12:
-		chef_dmg = 80.0
+		chef_dmg = 90.0
 		chef_spd = 2.3
 	for c in (CRATES_PX if level == 1 else []):
 		var holder := Node3D.new()
@@ -308,7 +308,7 @@ func _spawn_rat(kind: String) -> void:
 	bar.position.y = hgt * sz + 0.28
 	bar.visible = false
 	holder.add_child(bar)
-	var hp: float = float(kd[3]) * (1.0 + 0.25 * float(wave - 1)) * (1.0 + 0.15 * float(int([1, 2, 3, 4, 5, 6, 7, 8, 9, 4, 6, 3, 5][level - 1]) - 1))
+	var hp: float = float(kd[3]) * (1.0 + 0.3 * float(wave - 1)) * (1.0 + 0.22 * float(int([1, 2, 3, 4, 5, 6, 7, 8, 9, 4, 6, 3, 5][level - 1]) - 1)) * clampf(float(routes[0][2]) / 34.0, 0.55, 1.2)
 	var ri: int = spawn_n % routes.size()
 	spawn_n += 1
 	holder.position = routes[ri][0][0]
@@ -730,7 +730,7 @@ func _waves(dt: float) -> void:
 	if not queue.is_empty():
 		spawn_t -= dt
 		if spawn_t <= 0.0:
-			spawn_t = 1.15
+			spawn_t = 1.0
 			_spawn_rat(String(queue.pop_front()))
 	elif rats.is_empty():
 		if wave >= waves_n:
