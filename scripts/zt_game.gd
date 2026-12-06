@@ -8,8 +8,8 @@ const PITCH: float = 50.0
 const PATH_PX: Array = [[150, 420], [240, 420], [262, 465], [265, 545], [300, 582], [350, 585], [385, 555], [390, 470], [390, 372], [410, 330], [470, 315],
 	[530, 330], [555, 380], [556, 470], [575, 510], [640, 526], [700, 515], [735, 470], [740, 370], [760, 302], [820, 275], [960, 275], [1010, 300],
 	[1035, 350], [1050, 400], [1100, 420], [1200, 420], [1235, 420]]
-const CRATES_PX: Array = [[470, 430], [640, 400], [900, 380]]
-const DEMO_SPOTS: Array = [["chili", 325, 470], ["honey", 470, 400], ["chili", 648, 440], ["chili", 890, 345], ["honey", 1040, 480], ["chili", 200, 520]]
+const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
+const DEMO_SPOTS: Array = [["chili", 325, 430], ["honey", 475, 385], ["chili", 648, 455], ["chili", 880, 335], ["honey", 1040, 480], ["chili", 200, 520]]
 # cost, damage, seconds between shots, range, slow factor
 const TOWERS: Dictionary = {"chili": [70, 24.0, 0.42, 5.2, 1.0, "辣椒喷射器"], "honey": [80, 14.0, 0.75, 5.7, 0.5, "蜂蜜罐"]}
 const CHEF_H: float = 3.0
@@ -221,13 +221,13 @@ func _path_dist(p: Vector3) -> float:
 func _can_build(p: Vector3) -> bool:
 	if absf(p.x) > 12.6 or absf(p.z) > D * 0.36:
 		return false
-	if _path_dist(p) < 1.9:
+	if _path_dist(p) < 1.35:
 		return false
 	for t in towers:
-		if t["pos"].distance_to(p) < 2.6:
+		if t["pos"].distance_to(p) < 2.2:
 			return false
 	for c in crates:
-		if c["pos"].distance_to(p) < 1.8:
+		if c["pos"].distance_to(p) < 1.3:
 			return false
 	return true
 
@@ -240,17 +240,17 @@ func _build(kind: String, p: Vector3) -> bool:
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = p
-	_shadow(holder, 1.35)
+	_shadow(holder, 1.1)
 	var base: Node3D = load(A + "base.glb").instantiate()
 	holder.add_child(base)
-	base.scale = Vector3.ONE * 2.5
-	base.position.y = 0.121 * 2.5
+	base.scale = Vector3.ONE * 2.0
+	base.position.y = 0.121 * 2.0
 	var top := Node3D.new()
 	holder.add_child(top)
-	top.position.y = 0.5
+	top.position.y = 0.4
 	var m: Node3D = load(A + kind + ".glb").instantiate()
 	top.add_child(m)
-	var ms: float = 2.6 if kind == "chili" else 2.9
+	var ms: float = 2.1 if kind == "chili" else 2.3
 	m.scale = Vector3.ONE * ms
 	m.position.y = (0.404 if kind == "chili" else 0.355) * ms
 	holder.scale = Vector3.ONE * 0.2
@@ -421,7 +421,7 @@ func _chef(dt: float) -> void:
 			for r in rats:
 				var dv: Vector3 = r["pos"] - chef["pos"]
 				if not r["dead"] and dv.length() < 2.9 and (dv.length() < 1.2 or dv.normalized().dot(fw) > 0.1):
-					_damage(r, 45.0, 1.0)
+					_damage(r, 34.0, 1.0)
 			for c in crates.duplicate():
 				if c["pos"].distance_to(chef["pos"]) < 2.9:
 					c["hp"] -= 1
@@ -485,7 +485,7 @@ func _demo() -> void:
 				towers.append({"kind": "chili", "node": Node3D.new(), "top": Node3D.new(), "pos": Vector3(99, 0, 99), "cd": 9e9, "yaw": 0.0})
 	var goal = null
 	for r in rats:
-		if not r["dead"] and (goal == null or r["d"] > goal["d"]):
+		if not r["dead"] and r["d"] > total * 0.55 and (goal == null or r["d"] > goal["d"]):
 			goal = r
 	var gp: Vector3 = chef["pos"]
 	var reach: float = 2.0
@@ -494,8 +494,11 @@ func _demo() -> void:
 	elif not crates.is_empty():
 		gp = crates[0]["pos"]
 	else:
-		joy = Vector2.ZERO
-		return
+		gp = px([1080, 520])
+		if gp.distance_to(chef["pos"]) < 0.4:
+			joy = Vector2.ZERO
+			return
+		reach = 0.0
 	var dv: Vector3 = gp - chef["pos"]
 	if dv.length() < reach:
 		joy = Vector2.ZERO
