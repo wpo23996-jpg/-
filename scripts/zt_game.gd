@@ -9,9 +9,13 @@ const PATH_PX: Array = [[150, 420], [240, 420], [262, 465], [265, 545], [300, 58
 	[530, 330], [555, 380], [556, 470], [575, 510], [640, 526], [700, 515], [735, 470], [740, 370], [760, 302], [820, 275], [960, 275], [1010, 300],
 	[1035, 350], [1050, 400], [1100, 420], [1200, 420], [1235, 420]]
 const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
-const DEMO_SPOTS: Array = [["chili", 325, 430], ["honey", 648, 455], ["chili", 880, 335]]
-# cost, damage, seconds between shots, range, slow factor
-const TOWERS: Dictionary = {"chili": [70, 24.0, 0.42, 4.6, 1.0, "辣椒喷射器"], "honey": [80, 14.0, 0.75, 5.0, 0.5, "蜂蜜罐"]}
+# per level: cost (build or upgrade), damage, seconds between shots, range, speed left to a slowed rat
+const STATS: Dictionary = {
+	"chili": [[70, 24.0, 0.42, 4.6, 1.0], [65, 38.0, 0.36, 5.2, 1.0], [95, 58.0, 0.3, 5.9, 1.0]],
+	"honey": [[80, 14.0, 0.75, 5.0, 0.5], [70, 22.0, 0.65, 5.5, 0.42], [105, 34.0, 0.55, 6.2, 0.35]]}
+const NAMES: Dictionary = {"chili": "辣椒喷射器", "honey": "蜂蜜罐"}
+const TOWER_H: Array = [1.1, 1.28, 1.5]
+const DEMO_STEPS: Array = [["build", "chili", 325, 430], ["build", "honey", 648, 455], ["up", 0], ["build", "chili", 880, 335], ["up", 1], ["up", 0], ["up", 2]]
 const CHEF_H: float = 1.7
 const RAT_H: float = 0.85
 const RAT_SPEED: float = 0.75
@@ -38,7 +42,19 @@ var over: bool = false
 var demo: bool = false
 var clock: float = 0.0
 var log_t: float = 0.0
-var placing: String = ""
+var ui: Control
+var menu: Control = null
+var menu_tower = null
+var menu_pos: Vector3 = Vector3.ZERO
+var mark: MeshInstance3D
+var range_disc: MeshInstance3D
+var glow_tex: GradientTexture2D
+var tip_t: float = 0.0
+var touch_from: Dictionary = {}
+var joy_live: bool = false
+var demo_i: int = 0
+var demo_wait: float = 0.0
+var demo_open: bool = false
 var joy_id: int = -1
 var joy_from: Vector2 = Vector2.ZERO
 var joy: Vector2 = Vector2.ZERO
@@ -52,8 +68,6 @@ var banner: Label
 var again: Button
 var joy_base: Panel
 var joy_knob: Panel
-var btns: Dictionary = {}
-var rings: Dictionary = {}
 
 
 func px(p: Array) -> Vector3:
@@ -65,6 +79,17 @@ func _ready() -> void:
 		if a == "--demo":
 			demo = true
 	D = 18.0 / sin(deg_to_rad(PITCH))
+	get_viewport().msaa_3d = Viewport.MSAA_4X
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1, 1, 1, 1))
+	gr.set_color(1, Color(1, 1, 1, 0))
+	glow_tex = GradientTexture2D.new()
+	glow_tex.gradient = gr
+	glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	glow_tex.fill_from = Vector2(0.5, 0.5)
+	glow_tex.fill_to = Vector2(1.0, 0.5)
+	glow_tex.width = 64
+	glow_tex.height = 64
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -113,6 +138,8 @@ func _ready() -> void:
 		m.position.y = 0.02
 		m.rotation.y = randf() * 0.6
 		crates.append({"node": holder, "pos": holder.position, "hp": 2})
+	mark = _disc(0.75, Color(1.0, 0.9, 0.3, 0.4))
+	range_disc = _disc(1.0, Color(1.0, 1.0, 1.0, 0.16))
 	_make_chef()
 	_build_hud()
 	_refresh()
@@ -215,7 +242,7 @@ func _spawn_rat() -> void:
 	var hp: float = 80.0 * (1.0 + 0.18 * float(wave - 1))
 	holder.position = path[0]
 	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
-		"nat": 0.832 * sc / wl, "pos": path[0], "side": randf_range(-0.28, 0.28), "sc": sc})
+		"nat": 0.832 * sc / wl, "slowf": 0.5, "pos": path[0], "side": randf_range(-0.28, 0.28), "sc": sc})
 
 
 func _along(d: float) -> Array:
@@ -252,11 +279,30 @@ func _can_build(p: Vector3) -> bool:
 	return true
 
 
+func _disc(r: float, col: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = 0.02
+	cm.radial_segments = 48
+	m.mesh = cm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = col
+	m.material_override = sm
+	m.position.y = 0.05
+	m.visible = false
+	add_child(m)
+	return m
+
+
 func _build(kind: String, p: Vector3) -> bool:
-	var td: Array = TOWERS[kind]
-	if gold < int(td[0]) or not _can_build(p):
+	var cost: int = int(STATS[kind][0][0])
+	if gold < cost or not _can_build(p):
 		return false
-	gold -= int(td[0])
+	gold -= cost
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = p
@@ -269,37 +315,171 @@ func _build(kind: String, p: Vector3) -> bool:
 	var top := Node3D.new()
 	holder.add_child(top)
 	top.position.y = 0.25
-	var m: Node3D = load(A + kind + ".glb").instantiate()
-	top.add_child(m)
-	_matte(m)
-	var ms: float = 1.35 if kind == "chili" else 1.5
-	m.scale = Vector3.ONE * ms
-	m.position.y = (0.404 if kind == "chili" else 0.355) * ms
-	holder.scale = Vector3.ONE * 0.2
-	var tw := create_tween()
-	tw.tween_property(holder, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	towers.append({"kind": kind, "node": holder, "top": top, "pos": p, "cd": 0.3, "yaw": 0.0})
+	var t: Dictionary = {"kind": kind, "lv": 1, "spent": cost, "node": holder, "top": top, "model": null, "pos": p, "cd": 0.3, "kick": 0.0}
+	towers.append(t)
+	_set_model(t)
+	_burst(p + Vector3(0, 0.3, 0), Color(1.0, 0.9, 0.6), 14, 3.0)
 	_refresh()
 	return true
 
 
-func _damage(r: Dictionary, dmg: float, slow: float) -> void:
+func _set_model(t: Dictionary) -> void:
+	if t["model"] != null:
+		t["model"].queue_free()
+	var m: Node3D = load(A + String(t["kind"]) + ("_b" if int(t["lv"]) == 3 else "_a") + ".glb").instantiate()
+	t["top"].add_child(m)
+	m.scale = Vector3.ONE * float(TOWER_H[int(t["lv"]) - 1])
+	t["model"] = m
+	var top: Node3D = t["top"]
+	top.scale = Vector3.ONE * 0.3
+	var tw := create_tween()
+	tw.tween_property(top, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _upgrade(t: Dictionary) -> bool:
+	if int(t["lv"]) >= 3:
+		return false
+	var cost: int = int(STATS[t["kind"]][int(t["lv"])][0])
+	if gold < cost:
+		return false
+	gold -= cost
+	t["spent"] += cost
+	t["lv"] += 1
+	_set_model(t)
+	_ring(t["pos"], Color(0.5, 1.0, 0.4), 2.2)
+	_burst(t["pos"] + Vector3(0, 0.8, 0), Color(0.6, 1.0, 0.5), 18, 3.5)
+	_refresh()
+	return true
+
+
+func _sell(t: Dictionary) -> void:
+	gold += int(float(t["spent"]) * 0.6)
+	_burst(t["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.85, 0.3), 16, 3.0)
+	t["node"].queue_free()
+	towers.erase(t)
+	_refresh()
+
+
+func _fx_mat(col: Color, add: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = col
+	if add:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	return m
+
+
+func _flash(p: Vector3, col: Color, size: float, life: float) -> void:
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	q.mesh = qm
+	var m: StandardMaterial3D = _fx_mat(col, true)
+	m.albedo_texture = glow_tex
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	m.no_depth_test = true
+	q.material_override = m
+	add_child(q)
+	q.position = p
+	q.scale = Vector3.ONE * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(q, "scale", Vector3.ONE * 1.25, life)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(q.queue_free)
+
+
+func _burst(p: Vector3, col: Color, n: int, speed: float) -> void:
+	var ps := CPUParticles3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.14
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = _fx_mat(col, false)
+	ps.mesh = sm
+	ps.amount = n
+	ps.lifetime = 0.4
+	ps.one_shot = true
+	ps.explosiveness = 1.0
+	ps.direction = Vector3(0, 1, 0)
+	ps.spread = 75.0
+	ps.initial_velocity_min = speed * 0.5
+	ps.initial_velocity_max = speed
+	ps.gravity = Vector3(0, -11.0, 0)
+	ps.scale_amount_min = 0.5
+	ps.scale_amount_max = 1.2
+	add_child(ps)
+	ps.position = p
+	ps.emitting = true
+	var tw := create_tween()
+	tw.tween_interval(0.9)
+	tw.tween_callback(ps.queue_free)
+
+
+func _ring(p: Vector3, col: Color, r: float) -> void:
+	var q := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.82
+	tm.outer_radius = 1.0
+	tm.rings = 40
+	tm.ring_segments = 6
+	q.mesh = tm
+	var m: StandardMaterial3D = _fx_mat(col, false)
+	q.material_override = m
+	add_child(q)
+	q.position = Vector3(p.x, 0.08, p.z)
+	q.scale = Vector3(0.3, 0.1, 0.3)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(q, "scale", Vector3(r, 0.1, r), 0.35).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.35)
+	tw.chain().tween_callback(q.queue_free)
+
+
+func _number(p: Vector3, v: float, col: Color, big: bool) -> void:
+	var l := Label3D.new()
+	l.text = str(int(v))
+	l.font = font
+	l.font_size = 72 if big else 48
+	l.pixel_size = 0.008
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.modulate = col
+	l.outline_size = 16
+	l.outline_modulate = Color(0.15, 0.06, 0.04)
+	add_child(l)
+	l.position = p + Vector3(randf_range(-0.2, 0.2), 1.0, 0.0)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y + 0.9, 0.55).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.55).set_ease(Tween.EASE_IN)
+	tw.tween_property(l, "outline_modulate:a", 0.0, 0.55).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func _damage(r: Dictionary, dmg: float, slowf: float, col: Color = Color(1.0, 0.95, 0.8), big: bool = false) -> void:
 	if r["dead"]:
 		return
 	r["hp"] -= dmg
-	if slow < 1.0:
+	if slowf < 1.0:
 		r["slow"] = 1.5
+		r["slowf"] = slowf
 	r["bar"].visible = true
 	r["bar"].scale.x = clampf(r["hp"] / r["max"], 0.02, 1.0)
+	_number(r["pos"], dmg, col, big)
 	var inst: Node3D = r["inst"]
 	var tw := create_tween()
-	tw.tween_property(inst, "scale", Vector3.ONE * r["sc"] * 1.18, 0.06)
+	tw.tween_property(inst, "scale", Vector3.ONE * r["sc"] * 1.2, 0.05)
 	tw.tween_property(inst, "scale", Vector3.ONE * r["sc"], 0.1)
 	if r["hp"] <= 0.0:
 		r["dead"] = true
 		r["t"] = 0.0
 		r["bar"].visible = false
 		gold += 14
+		_burst(r["pos"] + Vector3(0, 0.4, 0), Color(1.0, 0.85, 0.3), 8, 3.0)
 		if r["anim"] != null and r["anim"].has_animation("die"):
 			r["anim"].speed_scale = 1.0
 			r["anim"].play("die", 0.1)
@@ -307,23 +487,26 @@ func _damage(r: Dictionary, dmg: float, slow: float) -> void:
 
 
 func _fire(t: Dictionary, r: Dictionary) -> void:
-	var td: Array = TOWERS[t["kind"]]
+	var st: Array = STATS[t["kind"]][int(t["lv"]) - 1]
+	var h: float = float(TOWER_H[int(t["lv"]) - 1])
+	var dv: Vector3 = r["pos"] - t["pos"]
+	dv.y = 0.0
+	var dir: Vector3 = dv.normalized()
+	var muzzle: Vector3 = t["pos"] + Vector3(0.0, 0.25 + h * 0.62, 0.0) + dir * h * 0.6
+	var chili: bool = t["kind"] == "chili"
 	var s := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.16 if t["kind"] == "chili" else 0.22
+	sm.radius = 0.1 if chili else 0.17
 	sm.height = sm.radius * 2.0
 	s.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.42, 0.1) if t["kind"] == "chili" else Color(1.0, 0.8, 0.15)
-	s.material_override = mat
+	s.material_override = _fx_mat(Color(1.0, 0.5, 0.12) if chili else Color(1.0, 0.78, 0.12), false)
 	add_child(s)
-	s.position = t["pos"] + Vector3(0.0, 1.1, 0.0)
-	shots.append({"node": s, "target": r, "dmg": float(td[1]), "slow": float(td[4])})
-	var top: Node3D = t["top"]
-	var tw := create_tween()
-	tw.tween_property(top, "scale", Vector3(1.08, 0.9, 1.08), 0.05)
-	tw.tween_property(top, "scale", Vector3.ONE, 0.12)
+	s.position = muzzle
+	if chili:
+		s.scale = Vector3(0.8, 0.8, 3.2)
+	shots.append({"node": s, "kind": t["kind"], "target": r, "dmg": float(st[1]), "slowf": float(st[4]), "from": muzzle, "u": 0.0, "dur": maxf(dv.length() / 9.0, 0.25)})
+	_flash(muzzle, Color(1.0, 0.62, 0.2) if chili else Color(1.0, 0.85, 0.3), 1.1 if chili else 0.8, 0.12)
+	t["kick"] = 1.0
 
 
 func _process(dt: float) -> void:
@@ -334,8 +517,12 @@ func _process(dt: float) -> void:
 	_towers(dt)
 	_shots(dt)
 	_chef(dt)
+	if tip_t > 0.0:
+		tip_t -= dt
+		if tip_t <= 0.0:
+			tip.visible = false
 	if demo:
-		_demo()
+		_demo(dt)
 		log_t -= dt
 		if log_t <= 0.0:
 			log_t = 5.0
@@ -373,7 +560,7 @@ func _rats(dt: float) -> void:
 		var sp: float = RAT_SPEED
 		if r["slow"] > 0.0:
 			r["slow"] -= dt
-			sp *= 0.5
+			sp *= float(r["slowf"])
 		r["d"] += sp * dt
 		if r["d"] >= total:
 			lives -= 1
@@ -397,20 +584,22 @@ func _rats(dt: float) -> void:
 func _towers(dt: float) -> void:
 	for t in towers:
 		t["cd"] -= dt
-		var td: Array = TOWERS[t["kind"]]
+		t["kick"] = maxf(0.0, t["kick"] - dt * 6.0)
+		var m: Node3D = t["model"]
+		# recoil: the gun slides back along its own barrel (the models face -Z) and eases forward again
+		m.position.z = 0.16 * t["kick"] * t["kick"]
+		var st: Array = STATS[t["kind"]][int(t["lv"]) - 1]
 		var best = null
 		for r in rats:
-			if not r["dead"] and r["pos"].distance_to(t["pos"]) < float(td[3]) and (best == null or r["d"] > best["d"]):
+			if not r["dead"] and r["pos"].distance_to(t["pos"]) < float(st[3]) and (best == null or r["d"] > best["d"]):
 				best = r
 		if best == null:
 			continue
 		var dv: Vector3 = best["pos"] - t["pos"]
-		# the chili nozzle points along the model's -Z, the honey spout along its +X
-		var want: float = atan2(-dv.x, -dv.z) if t["kind"] == "chili" else atan2(-dv.z, dv.x)
 		var top: Node3D = t["top"]
-		top.rotation.y = lerp_angle(top.rotation.y, want, minf(1.0, dt * 8.0))
+		top.rotation.y = lerp_angle(top.rotation.y, atan2(-dv.x, -dv.z), minf(1.0, dt * 9.0))
 		if t["cd"] <= 0.0:
-			t["cd"] = float(td[2])
+			t["cd"] = float(st[2])
 			_fire(t, best)
 
 
@@ -418,18 +607,35 @@ func _shots(dt: float) -> void:
 	for s in shots.duplicate():
 		var r: Dictionary = s["target"]
 		var node: MeshInstance3D = s["node"]
-		if r["dead"] or not is_instance_valid(r["node"]):
+		if not is_instance_valid(r["node"]):
 			node.queue_free()
 			shots.erase(s)
 			continue
 		var goal: Vector3 = r["pos"] + Vector3(0.0, 0.4, 0.0)
-		var step: float = 20.0 * dt
-		if node.position.distance_to(goal) <= step:
-			_damage(r, s["dmg"], s["slow"])
+		var hit: bool = false
+		if s["kind"] == "chili":
+			var step: float = 26.0 * dt
+			if node.position.distance_to(goal) <= step:
+				hit = true
+			else:
+				node.look_at(goal, Vector3.UP)
+				node.position = node.position.move_toward(goal, step)
+		else:
+			s["u"] += dt / s["dur"]
+			var u: float = minf(s["u"], 1.0)
+			node.position = s["from"].lerp(goal, u) + Vector3(0.0, sin(u * PI) * 1.7, 0.0)
+			hit = u >= 1.0
+		if hit:
+			if s["kind"] == "chili":
+				_flash(goal, Color(1.0, 0.5, 0.15), 1.0, 0.14)
+				_burst(goal, Color(1.0, 0.6, 0.15), 6, 3.2)
+				_damage(r, s["dmg"], 1.0, Color(1.0, 0.75, 0.35))
+			else:
+				_ring(goal, Color(1.0, 0.8, 0.15), 1.3)
+				_burst(goal, Color(1.0, 0.82, 0.2), 9, 2.6)
+				_damage(r, s["dmg"], s["slowf"], Color(1.0, 0.9, 0.3))
 			node.queue_free()
 			shots.erase(s)
-		else:
-			node.position = node.position.move_toward(goal, step)
 
 
 func _chef(dt: float) -> void:
@@ -440,13 +646,20 @@ func _chef(dt: float) -> void:
 		if chef["t"] > 0.42 and not chef["hit"]:
 			chef["hit"] = true
 			var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
+			var shake: bool = false
+			_ring(chef["pos"] + fw * 1.0, Color(1.0, 0.75, 0.3), 1.5)
 			for r in rats:
 				var dv: Vector3 = r["pos"] - chef["pos"]
 				if not r["dead"] and dv.length() < 1.9 and (dv.length() < 0.8 or dv.normalized().dot(fw) > 0.1):
-					_damage(r, 34.0, 1.0)
+					_damage(r, 34.0, 1.0, Color(1.0, 0.55, 0.2), true)
+					_flash(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.7, 0.3), 1.6, 0.16)
+					_burst(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 8, 4.0)
+					shake = true
 			for c in crates.duplicate():
 				if c["pos"].distance_to(chef["pos"]) < 1.9:
 					c["hp"] -= 1
+					shake = true
+					_burst(c["pos"] + Vector3(0, 0.6, 0), Color(0.8, 0.55, 0.3), 10, 3.5)
 					var cn: Node3D = c["node"]
 					var tw := create_tween()
 					tw.tween_property(cn, "rotation:z", 0.25, 0.06)
@@ -460,6 +673,11 @@ func _chef(dt: float) -> void:
 						tw2.tween_property(cn, "scale", Vector3.ONE * 0.05, 0.2)
 						tw2.tween_callback(cn.queue_free)
 						_refresh()
+			if shake:
+				var sk := create_tween()
+				sk.tween_property(cam, "h_offset", 0.12, 0.04)
+				sk.tween_property(cam, "h_offset", -0.08, 0.05)
+				sk.tween_property(cam, "h_offset", 0.0, 0.06)
 		if chef["t"] > 0.85:
 			chef["state"] = "idle"
 			if anim != null:
@@ -498,14 +716,35 @@ func _chef(dt: float) -> void:
 			anim.play("idle", 0.2)
 
 
-func _demo() -> void:
-	# the auto-player: builds on fixed spots as gold allows and sends the chef at the leading rat
-	if towers.size() < DEMO_SPOTS.size():
-		var sp: Array = DEMO_SPOTS[towers.size()]
-		if gold >= int(TOWERS[sp[0]][0]):
-			if not _build(String(sp[0]), px([sp[1], sp[2]])):
-				print("ZTGAME could not build at ", sp)
-				towers.append({"kind": "chili", "node": Node3D.new(), "top": Node3D.new(), "pos": Vector3(99, 0, 99), "cd": 9e9, "yaw": 0.0})
+func _demo(dt: float) -> void:
+	# the auto-player: taps a spot, picks from the wheel, upgrades as gold allows, and sends the chef at rats that get far
+	demo_wait -= dt
+	if demo_i < DEMO_STEPS.size() and demo_wait <= 0.0:
+		var st: Array = DEMO_STEPS[demo_i]
+		var cost: int = 0
+		var tw = null
+		if st[0] == "build":
+			cost = int(STATS[st[1]][0][0])
+		else:
+			tw = towers[int(st[1])] if int(st[1]) < towers.size() else null
+			cost = int(STATS[tw["kind"]][int(tw["lv"])][0]) if tw != null and int(tw["lv"]) < 3 else 99999
+		if demo_open:
+			if st[0] == "build":
+				if not _build(String(st[1]), menu_pos):
+					print("ZTGAME could not build at ", st)
+			elif tw != null:
+				_upgrade(tw)
+			_close_menu()
+			demo_open = false
+			demo_i += 1
+			demo_wait = 1.2
+		elif gold >= cost:
+			if st[0] == "build":
+				_open_menu(px([st[2], st[3]]), null)
+			else:
+				_open_menu(tw["pos"], tw)
+			demo_open = true
+			demo_wait = 1.3
 	var goal = null
 	for r in rats:
 		if not r["dead"] and r["d"] > total * 0.55 and (goal == null or r["d"] > goal["d"]):
@@ -547,11 +786,6 @@ func _refresh() -> void:
 	info.text = "第 %d/%d 波" % [maxi(wave, 1), WAVES]
 	gold_lab.text = str(gold)
 	life_fill.size.x = 196.0 * clampf(float(lives) / 20.0, 0.0, 1.0)
-	for k in btns:
-		var can: bool = gold >= int(TOWERS[k][0])
-		btns[k].disabled = not can
-		btns[k].modulate = Color.WHITE if can else Color(0.5, 0.5, 0.55)
-		rings[k].visible = placing == k
 
 
 func _flat(col: Color, radius: int, border: Color, bw: int) -> StyleBoxFlat:
@@ -611,7 +845,7 @@ func _build_hud() -> void:
 	var cream := Color(0.96, 0.9, 0.72)
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var ui := Control.new()
+	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
@@ -649,26 +883,6 @@ func _build_hud() -> void:
 	tip.offset_top = 84
 	tip.visible = false
 	ui.add_child(tip)
-	var slots: Dictionary = {"chili": 338.0, "honey": 200.0}
-	for k in ["chili", "honey"]:
-		var b := TextureButton.new()
-		b.texture_normal = load(A + "ui/card_" + k + ".png")
-		b.ignore_texture_size = true
-		b.stretch_mode = TextureButton.STRETCH_SCALE
-		b.focus_mode = Control.FOCUS_NONE
-		_corner(b, slots[k], 12.0, 132.0, 158.0)
-		ui.add_child(b)
-		_press_fx(b)
-		b.pressed.connect(_pick.bind(k))
-		var ring := TextureRect.new()
-		ring.texture = load(A + "ui/card_sel.png")
-		ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ring.set_anchors_preset(Control.PRESET_FULL_RECT)
-		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ring.visible = false
-		b.add_child(ring)
-		btns[k] = b
-		rings[k] = ring
 	var atk := TextureButton.new()
 	atk.texture_normal = load(A + "ui/pan.png")
 	atk.ignore_texture_size = true
@@ -718,11 +932,132 @@ func _build_hud() -> void:
 	ui.add_child(again)
 
 
-func _pick(k: String) -> void:
-	placing = "" if placing == k else k
-	tip.text = ("点一下路边的空地放置" + String(TOWERS[k][5])) if placing != "" else ""
-	tip.visible = placing != ""
-	_refresh()
+func _say(msg: String) -> void:
+	tip.text = msg
+	tip.visible = true
+	tip_t = 1.4
+
+
+func _close_menu() -> void:
+	if menu != null:
+		menu.queue_free()
+		menu = null
+	menu_tower = null
+	mark.visible = false
+	range_disc.visible = false
+
+
+func _opt(tex: String, at: Vector2, price: String, ok: bool, act: Callable) -> void:
+	var b := TextureButton.new()
+	b.texture_normal = load(A + "ui/" + tex + ".png")
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_SCALE
+	b.focus_mode = Control.FOCUS_NONE
+	b.size = Vector2(104, 104)
+	b.position = at - b.size * 0.5
+	b.pivot_offset = b.size * 0.5
+	if not ok:
+		b.modulate = Color(0.55, 0.55, 0.6)
+	menu.add_child(b)
+	b.button_down.connect(func() -> void: b.scale = Vector2(0.9, 0.9))
+	b.button_up.connect(func() -> void: b.scale = Vector2.ONE)
+	b.pressed.connect(act)
+	if price != "":
+		var pill := TextureRect.new()
+		pill.texture = load(A + "ui/pill.png")
+		pill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pill.size = Vector2(88, 32)
+		pill.position = Vector2(8, 84)
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pill)
+		var l := _text(19, Color(0.96, 0.9, 0.72) if ok else Color(1.0, 0.45, 0.4), 4)
+		l.text = price
+		l.position = Vector2(32, 0)
+		l.size = Vector2(50, 26)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pill.add_child(l)
+
+
+func _open_menu(world: Vector3, tower) -> void:
+	_close_menu()
+	menu_pos = world
+	menu_tower = tower
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var c: Vector2 = cam.unproject_position(world + Vector3(0.0, 0.4 if tower != null else 0.0, 0.0))
+	c.x = clampf(c.x, 170.0, vs.x - 170.0)
+	c.y = clampf(c.y, 200.0, vs.y - 175.0)
+	menu = Control.new()
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(menu)
+	menu.position = c
+	var wheel := TextureRect.new()
+	wheel.texture = load(A + "ui/wheel.png")
+	wheel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wheel.size = Vector2(260, 260)
+	wheel.position = Vector2(-130, -130)
+	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(wheel)
+	if tower == null:
+		mark.position = Vector3(world.x, 0.05, world.z)
+		mark.visible = true
+		for it in [["chili", Vector2(-82, -64)], ["honey", Vector2(82, -64)]]:
+			var k: String = it[0]
+			var cost: int = int(STATS[k][0][0])
+			_opt("opt_" + k, it[1], str(cost), gold >= cost, _menu_build.bind(k))
+	else:
+		var lv: int = int(tower["lv"])
+		range_disc.position = Vector3(world.x, 0.05, world.z)
+		range_disc.scale = Vector3.ONE * float(STATS[tower["kind"]][lv - 1][3])
+		range_disc.scale.y = 1.0
+		range_disc.visible = true
+		var plate := TextureRect.new()
+		plate.texture = load(A + "ui/plate.png")
+		plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		plate.size = Vector2(200, 42)
+		plate.position = Vector2(-100, -190)
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(plate)
+		var nm := _text(20, Color(0.3, 0.16, 0.1), 0)
+		nm.text = "%s Lv.%d" % [NAMES[tower["kind"]], lv]
+		nm.size = Vector2(200, 34)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		plate.add_child(nm)
+		if lv < 3:
+			var uc: int = int(STATS[tower["kind"]][lv][0])
+			_opt("opt_up", Vector2(0, -102), str(uc), gold >= uc, _menu_upgrade)
+		else:
+			_opt("opt_max", Vector2(0, -102), "", true, _close_menu)
+		_opt("opt_sell", Vector2(0, 102), "+%d" % int(float(tower["spent"]) * 0.6), true, _menu_sell)
+	menu.scale = Vector2(0.4, 0.4)
+	menu.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(menu, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(menu, "modulate:a", 1.0, 0.12)
+
+
+func _menu_build(k: String) -> void:
+	if gold < int(STATS[k][0][0]):
+		_say("奶酪不够")
+		return
+	_build(k, menu_pos)
+	_close_menu()
+
+
+func _menu_upgrade() -> void:
+	if menu_tower == null:
+		return
+	if not _upgrade(menu_tower):
+		_say("奶酪不够")
+		return
+	_close_menu()
+
+
+func _menu_sell() -> void:
+	if menu_tower != null:
+		_sell(menu_tower)
+	_close_menu()
 
 
 func _ground(sp: Vector2) -> Vector3:
@@ -731,32 +1066,55 @@ func _ground(sp: Vector2) -> Vector3:
 	return o + n * (-o.y / n.y)
 
 
+func _tap(sp: Vector2) -> void:
+	if menu != null:
+		_close_menu()
+		return
+	if over:
+		return
+	var w: Vector3 = _ground(sp)
+	for t in towers:
+		# a tap on the tower's body lands a little behind its foot on the floor
+		if minf(t["pos"].distance_to(w), t["pos"].distance_to(w + Vector3(0, 0, 0.8))) < 1.15:
+			_open_menu(t["pos"], t)
+			return
+	if _can_build(w):
+		_open_menu(w, null)
+	else:
+		_say("这里不能建塔，点路边的空地")
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		var vs: Vector2 = get_viewport().get_visible_rect().size
 		if ev.pressed:
-			if placing != "":
-				if _build(placing, _ground(ev.position)):
-					placing = ""
-					tip.visible = false
-					_refresh()
-				else:
-					tip.text = "这里放不了，换个靠路边的空地" if gold >= int(TOWERS[placing][0]) else "金币不够"
-			elif joy_id < 0 and ev.position.x < vs.x * 0.5:
+			touch_from[ev.index] = [ev.position, Time.get_ticks_msec()]
+			if joy_id < 0 and ev.position.x < vs.x * 0.5:
 				joy_id = ev.index
 				joy_from = ev.position
-				joy_base.position = joy_from - joy_base.size * 0.5
-				joy_knob.position = joy_from - joy_knob.size * 0.5
-				joy_base.visible = true
-				joy_knob.visible = true
-		elif ev.index == joy_id:
-			joy_id = -1
-			joy = Vector2.ZERO
-			joy_base.visible = false
-			joy_knob.visible = false
+				joy_live = false
+		else:
+			if ev.index == joy_id:
+				joy_id = -1
+				joy = Vector2.ZERO
+				joy_live = false
+				joy_base.visible = false
+				joy_knob.visible = false
+			if touch_from.has(ev.index):
+				var tf: Array = touch_from[ev.index]
+				touch_from.erase(ev.index)
+				if ev.position.distance_to(tf[0]) < 16.0 and Time.get_ticks_msec() - int(tf[1]) < 450:
+					_tap(ev.position)
 	elif ev is InputEventScreenDrag and ev.index == joy_id:
-		var v: Vector2 = (ev.position - joy_from) / 80.0
-		if v.length() > 1.0:
-			v = v.normalized()
-		joy = v
-		joy_knob.position = joy_from + v * 80.0 - joy_knob.size * 0.5
+		var v: Vector2 = ev.position - joy_from
+		if not joy_live and v.length() > 16.0:
+			joy_live = true
+			joy_base.position = joy_from - joy_base.size * 0.5
+			joy_base.visible = true
+			joy_knob.visible = true
+		if joy_live:
+			v /= 80.0
+			if v.length() > 1.0:
+				v = v.normalized()
+			joy = v
+			joy_knob.position = joy_from + v * 80.0 - joy_knob.size * 0.5
