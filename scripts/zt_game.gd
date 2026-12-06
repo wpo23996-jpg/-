@@ -45,6 +45,8 @@ var log_t: float = 0.0
 var ui: Control
 var menu: Control = null
 var menu_tower = null
+var menu_sel: String = ""
+var menu_opts: Dictionary = {}
 var menu_pos: Vector3 = Vector3.ZERO
 var mark: MeshInstance3D
 var range_disc: MeshInstance3D
@@ -54,7 +56,7 @@ var touch_from: Dictionary = {}
 var joy_live: bool = false
 var demo_i: int = 0
 var demo_wait: float = 0.0
-var demo_open: bool = false
+var demo_stage: int = 0
 var joy_id: int = -1
 var joy_from: Vector2 = Vector2.ZERO
 var joy: Vector2 = Vector2.ZERO
@@ -717,34 +719,37 @@ func _chef(dt: float) -> void:
 
 
 func _demo(dt: float) -> void:
-	# the auto-player: taps a spot, picks from the wheel, upgrades as gold allows, and sends the chef at rats that get far
+	# the auto-player: taps a spot, picks from the wheel, confirms, upgrades as gold allows, and sends the chef at rats that get far
 	demo_wait -= dt
 	if demo_i < DEMO_STEPS.size() and demo_wait <= 0.0:
 		var st: Array = DEMO_STEPS[demo_i]
 		var cost: int = 0
 		var tw = null
+		var id: String = "up"
 		if st[0] == "build":
+			id = String(st[1])
 			cost = int(STATS[st[1]][0][0])
 		else:
 			tw = towers[int(st[1])] if int(st[1]) < towers.size() else null
 			cost = int(STATS[tw["kind"]][int(tw["lv"])][0]) if tw != null and int(tw["lv"]) < 3 else 99999
-		if demo_open:
-			if st[0] == "build":
-				if not _build(String(st[1]), menu_pos):
-					print("ZTGAME could not build at ", st)
-			elif tw != null:
-				_upgrade(tw)
+		if demo_stage == 0:
+			if gold >= cost:
+				if st[0] == "build":
+					_open_menu(px([st[2], st[3]]), null)
+				else:
+					_open_menu(tw["pos"], tw)
+				demo_stage = 1
+				demo_wait = 0.8
+		elif demo_stage == 1:
+			_opt_press(id)
+			demo_stage = 2
+			demo_wait = 0.7
+		else:
+			_opt_press(id)
 			_close_menu()
-			demo_open = false
+			demo_stage = 0
 			demo_i += 1
-			demo_wait = 1.2
-		elif gold >= cost:
-			if st[0] == "build":
-				_open_menu(px([st[2], st[3]]), null)
-			else:
-				_open_menu(tw["pos"], tw)
-			demo_open = true
-			demo_wait = 1.3
+			demo_wait = 1.0
 	var goal = null
 	for r in rats:
 		if not r["dead"] and r["d"] > total * 0.55 and (goal == null or r["d"] > goal["d"]):
@@ -940,42 +945,79 @@ func _say(msg: String) -> void:
 
 func _close_menu() -> void:
 	if menu != null:
-		menu.queue_free()
+		var old: Control = menu
 		menu = null
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(old, "scale", Vector2(0.7, 0.7), 0.1)
+		tw.tween_property(old, "modulate:a", 0.0, 0.1)
+		tw.chain().tween_callback(old.queue_free)
 	menu_tower = null
+	menu_sel = ""
+	menu_opts.clear()
 	mark.visible = false
 	range_disc.visible = false
 
 
-func _opt(tex: String, at: Vector2, price: String, ok: bool, act: Callable) -> void:
+func _opt(id: String, tex: String, at: Vector2, price: String, ok: bool, act: Callable) -> void:
 	var b := TextureButton.new()
 	b.texture_normal = load(A + "ui/" + tex + ".png")
 	b.ignore_texture_size = true
 	b.stretch_mode = TextureButton.STRETCH_SCALE
 	b.focus_mode = Control.FOCUS_NONE
-	b.size = Vector2(104, 104)
+	b.size = Vector2(78, 78)
 	b.position = at - b.size * 0.5
 	b.pivot_offset = b.size * 0.5
 	if not ok:
 		b.modulate = Color(0.55, 0.55, 0.6)
 	menu.add_child(b)
-	b.button_down.connect(func() -> void: b.scale = Vector2(0.9, 0.9))
-	b.button_up.connect(func() -> void: b.scale = Vector2.ONE)
-	b.pressed.connect(act)
+	b.pressed.connect(_opt_press.bind(id))
 	if price != "":
-		var pill := TextureRect.new()
-		pill.texture = load(A + "ui/pill.png")
-		pill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pill.size = Vector2(88, 32)
-		pill.position = Vector2(8, 84)
-		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(pill)
-		var l := _text(19, Color(0.96, 0.9, 0.72) if ok else Color(1.0, 0.45, 0.4), 4)
+		var tag := TextureRect.new()
+		tag.texture = load(A + "ui/tag.png")
+		tag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tag.size = Vector2(58, 23)
+		tag.position = Vector2(10, 62)
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tag)
+		var l := _text(15, Color(1.0, 0.84, 0.35) if ok else Color(1.0, 0.45, 0.4), 3)
 		l.text = price
-		l.position = Vector2(32, 0)
-		l.size = Vector2(50, 26)
+		l.size = Vector2(58, 19)
+		l.position = Vector2(0, -1)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pill.add_child(l)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag.add_child(l)
+	menu_opts[id] = {"btn": b, "tex": tex, "ok": ok, "act": act}
+
+
+func _opt_press(id: String) -> void:
+	# first tap picks the option and shows what it will do, second tap on the tick confirms
+	if menu == null or not menu_opts.has(id):
+		return
+	var o: Dictionary = menu_opts[id]
+	if not o["ok"]:
+		_say("奶酪不够")
+		return
+	var b: TextureButton = o["btn"]
+	if menu_sel != id and id != "max":
+		if menu_opts.has(menu_sel):
+			menu_opts[menu_sel]["btn"].texture_normal = load(A + "ui/" + String(menu_opts[menu_sel]["tex"]) + ".png")
+		menu_sel = id
+		b.texture_normal = load(A + "ui/opt_ok.png")
+		b.scale = Vector2(0.8, 0.8)
+		var tw := create_tween()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var rg: float = 0.0
+		if STATS.has(id):
+			rg = float(STATS[id][0][3])
+		elif id == "up" and menu_tower != null:
+			rg = float(STATS[menu_tower["kind"]][int(menu_tower["lv"])][3])
+		if rg > 0.0:
+			range_disc.position = Vector3(menu_pos.x, 0.05, menu_pos.z)
+			range_disc.scale = Vector3(rg, 1.0, rg)
+			range_disc.visible = true
+		return
+	o["act"].call()
 
 
 func _open_menu(world: Vector3, tower) -> void:
@@ -983,9 +1025,9 @@ func _open_menu(world: Vector3, tower) -> void:
 	menu_pos = world
 	menu_tower = tower
 	var vs: Vector2 = get_viewport().get_visible_rect().size
-	var c: Vector2 = cam.unproject_position(world + Vector3(0.0, 0.4 if tower != null else 0.0, 0.0))
-	c.x = clampf(c.x, 170.0, vs.x - 170.0)
-	c.y = clampf(c.y, 200.0, vs.y - 175.0)
+	var c: Vector2 = cam.unproject_position(world + Vector3(0.0, 0.45 if tower != null else 0.0, 0.0))
+	c.x = clampf(c.x, 110.0, vs.x - 110.0)
+	c.y = clampf(c.y, 120.0, vs.y - 125.0)
 	menu = Control.new()
 	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(menu)
@@ -993,48 +1035,35 @@ func _open_menu(world: Vector3, tower) -> void:
 	var wheel := TextureRect.new()
 	wheel.texture = load(A + "ui/wheel.png")
 	wheel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	wheel.size = Vector2(260, 260)
-	wheel.position = Vector2(-130, -130)
+	wheel.size = Vector2(170, 170)
+	wheel.position = Vector2(-85, -85)
 	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(wheel)
 	if tower == null:
 		mark.position = Vector3(world.x, 0.05, world.z)
 		mark.visible = true
-		for it in [["chili", Vector2(-82, -64)], ["honey", Vector2(82, -64)]]:
+		for it in [["chili", Vector2(-54, -54)], ["honey", Vector2(54, -54)]]:
 			var k: String = it[0]
 			var cost: int = int(STATS[k][0][0])
-			_opt("opt_" + k, it[1], str(cost), gold >= cost, _menu_build.bind(k))
+			_opt(k, "opt_" + k, it[1], str(cost), gold >= cost, _menu_build.bind(k))
 	else:
 		var lv: int = int(tower["lv"])
 		range_disc.position = Vector3(world.x, 0.05, world.z)
-		range_disc.scale = Vector3.ONE * float(STATS[tower["kind"]][lv - 1][3])
-		range_disc.scale.y = 1.0
+		var rg: float = float(STATS[tower["kind"]][lv - 1][3])
+		range_disc.scale = Vector3(rg, 1.0, rg)
 		range_disc.visible = true
-		var plate := TextureRect.new()
-		plate.texture = load(A + "ui/plate.png")
-		plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		plate.size = Vector2(200, 42)
-		plate.position = Vector2(-100, -190)
-		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		menu.add_child(plate)
-		var nm := _text(20, Color(0.3, 0.16, 0.1), 0)
-		nm.text = "%s Lv.%d" % [NAMES[tower["kind"]], lv]
-		nm.size = Vector2(200, 34)
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		plate.add_child(nm)
 		if lv < 3:
 			var uc: int = int(STATS[tower["kind"]][lv][0])
-			_opt("opt_up", Vector2(0, -102), str(uc), gold >= uc, _menu_upgrade)
+			_opt("up", "opt_up", Vector2(0, -76), str(uc), gold >= uc, _menu_upgrade)
 		else:
-			_opt("opt_max", Vector2(0, -102), "", true, _close_menu)
-		_opt("opt_sell", Vector2(0, 102), "+%d" % int(float(tower["spent"]) * 0.6), true, _menu_sell)
-	menu.scale = Vector2(0.4, 0.4)
+			_opt("max", "opt_max", Vector2(0, -76), "", true, _close_menu)
+		_opt("sell", "opt_sell", Vector2(0, 76), "+%d" % int(float(tower["spent"]) * 0.6), true, _menu_sell)
+	menu.scale = Vector2(0.5, 0.5)
 	menu.modulate.a = 0.0
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(menu, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(menu, "modulate:a", 1.0, 0.12)
+	tw.tween_property(menu, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(menu, "modulate:a", 1.0, 0.08)
 
 
 func _menu_build(k: String) -> void:

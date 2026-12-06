@@ -40,11 +40,7 @@ def ring(out):
     o=im.filter(ImageFilter.GaussianBlur(9*S)); o.alpha_composite(im); o.resize((W,H),Image.LANCZOS).save(out)
 def pan(out):
     W=380; S=SS; N=W*S; c=N/2; R=N*0.40; im=Image.new('RGBA',(N,N),(0,0,0,0))
-    fl=Image.new('RGBA',(N,N),(0,0,0,0)); d=ImageDraw.Draw(fl)
-    for i in range(16):
-        a=i/16*2*math.pi; r2=R*(1.2 if i%2 else 1.1); w=0.2
-        d.polygon([(c+R*0.95*math.cos(a-w),c+R*0.95*math.sin(a-w)),(c+r2*math.cos(a+0.12),c+r2*math.sin(a+0.12)),(c+R*0.95*math.cos(a+w),c+R*0.95*math.sin(a+w))],fill=(255,120,30,255))
-    im.alpha_composite(fl.filter(ImageFilter.GaussianBlur(10*S))); im.alpha_composite(fl.filter(ImageFilter.GaussianBlur(2*S)))
+    gm=Image.new('L',(N,N),0); ImageDraw.Draw(gm).ellipse([c-R*1.04,c-R*1.04,c+R*1.04,c+R*1.04],fill=255); gl=Image.new('RGBA',(N,N),(0,0,0,0)); gl.paste(Image.new('RGBA',(N,N),(255,150,40,170)),(0,0),gm.filter(ImageFilter.GaussianBlur(9*S))); im.alpha_composite(gl); im.alpha_composite(shadow(gm,6*S,(0,8*S),130))
     d=ImageDraw.Draw(im); d.ellipse([c-R,c-R,c+R,c+R],fill=INK)
     yy,xx=np.mgrid[0:N,0:N]; rad=np.hypot(xx-c,yy-c)/R; t=np.clip((rad-0.55)/0.4,0,1)[...,None]; col=np.array([255,226,96])*(1-t)+np.array([255,84,26])*t
     g=Image.fromarray(np.concatenate([col,np.full((N,N,1),255.0)],2).astype(np.uint8),'RGBA'); m=Image.new('L',(N,N),0); ImageDraw.Draw(m).ellipse([c-R*0.94,c-R*0.94,c+R*0.94,c+R*0.94],fill=255); im.paste(g,(0,0),m)
