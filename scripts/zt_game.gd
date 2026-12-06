@@ -12,10 +12,10 @@ const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
 const DEMO_SPOTS: Array = [["chili", 325, 430], ["honey", 648, 455], ["chili", 880, 335]]
 # cost, damage, seconds between shots, range, slow factor
 const TOWERS: Dictionary = {"chili": [70, 24.0, 0.42, 4.6, 1.0, "辣椒喷射器"], "honey": [80, 14.0, 0.75, 5.0, 0.5, "蜂蜜罐"]}
-const CHEF_H: float = 2.2
-const RAT_H: float = 1.15
-const RAT_SPEED: float = 0.9
-const CHEF_SPEED: float = 2.1
+const CHEF_H: float = 1.7
+const RAT_H: float = 0.85
+const RAT_SPEED: float = 0.75
+const CHEF_SPEED: float = 1.9
 const WAVES: int = 6
 
 var D: float = 0.0
@@ -53,6 +53,7 @@ var again: Button
 var joy_base: Panel
 var joy_knob: Panel
 var btns: Dictionary = {}
+var rings: Dictionary = {}
 
 
 func px(p: Array) -> Vector3:
@@ -108,7 +109,7 @@ func _ready() -> void:
 		holder.position = px(c)
 		var m: Node3D = load(A + "crate.glb").instantiate()
 		holder.add_child(m)
-		m.scale = Vector3.ONE * 1.1
+		m.scale = Vector3.ONE * 0.95
 		m.position.y = 0.02
 		m.rotation.y = randf() * 0.6
 		crates.append({"node": holder, "pos": holder.position, "hp": 2})
@@ -163,7 +164,7 @@ func _anims(inst: Node3D) -> AnimationPlayer:
 func _make_chef() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
-	_shadow(holder, 0.55)
+	_shadow(holder, 0.42)
 	var turn := Node3D.new()
 	holder.add_child(turn)
 	var inst: Node3D = load(A + "chef.glb").instantiate()
@@ -183,7 +184,7 @@ func _make_chef() -> void:
 func _spawn_rat() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
-	_shadow(holder, 0.33)
+	_shadow(holder, 0.25)
 	var turn := Node3D.new()
 	holder.add_child(turn)
 	var inst: Node3D = load(A + "rat.glb").instantiate()
@@ -199,7 +200,7 @@ func _spawn_rat() -> void:
 		anim.seek(randf() * wl, true)
 	var bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.9, 0.12)
+	qm.size = Vector2(0.7, 0.1)
 	bar.mesh = qm
 	var bm := StandardMaterial3D.new()
 	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -208,13 +209,13 @@ func _spawn_rat() -> void:
 	bm.no_depth_test = true
 	bm.albedo_color = Color(0.95, 0.25, 0.2)
 	bar.material_override = bm
-	bar.position.y = RAT_H * sz + 0.35
+	bar.position.y = RAT_H * sz + 0.28
 	bar.visible = false
 	holder.add_child(bar)
 	var hp: float = 80.0 * (1.0 + 0.18 * float(wave - 1))
 	holder.position = path[0]
 	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
-		"nat": 0.832 * sc / wl, "pos": path[0], "side": randf_range(-0.3, 0.3), "sc": sc})
+		"nat": 0.832 * sc / wl, "pos": path[0], "side": randf_range(-0.28, 0.28), "sc": sc})
 
 
 func _along(d: float) -> Array:
@@ -259,19 +260,19 @@ func _build(kind: String, p: Vector3) -> bool:
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = p
-	_shadow(holder, 0.85)
+	_shadow(holder, 0.72)
 	var base: Node3D = load(A + "base.glb").instantiate()
 	holder.add_child(base)
 	_matte(base)
-	base.scale = Vector3.ONE * 1.5
-	base.position.y = 0.121 * 1.5
+	base.scale = Vector3.ONE * 1.25
+	base.position.y = 0.121 * 1.25
 	var top := Node3D.new()
 	holder.add_child(top)
-	top.position.y = 0.3
+	top.position.y = 0.25
 	var m: Node3D = load(A + kind + ".glb").instantiate()
 	top.add_child(m)
 	_matte(m)
-	var ms: float = 1.6 if kind == "chili" else 1.75
+	var ms: float = 1.35 if kind == "chili" else 1.5
 	m.scale = Vector3.ONE * ms
 	m.position.y = (0.404 if kind == "chili" else 0.355) * ms
 	holder.scale = Vector3.ONE * 0.2
@@ -317,7 +318,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 	mat.albedo_color = Color(1.0, 0.42, 0.1) if t["kind"] == "chili" else Color(1.0, 0.8, 0.15)
 	s.material_override = mat
 	add_child(s)
-	s.position = t["pos"] + Vector3(0.0, 1.35, 0.0)
+	s.position = t["pos"] + Vector3(0.0, 1.1, 0.0)
 	shots.append({"node": s, "target": r, "dmg": float(td[1]), "slow": float(td[4])})
 	var top: Node3D = t["top"]
 	var tw := create_tween()
@@ -421,7 +422,7 @@ func _shots(dt: float) -> void:
 			node.queue_free()
 			shots.erase(s)
 			continue
-		var goal: Vector3 = r["pos"] + Vector3(0.0, 0.55, 0.0)
+		var goal: Vector3 = r["pos"] + Vector3(0.0, 0.4, 0.0)
 		var step: float = 20.0 * dt
 		if node.position.distance_to(goal) <= step:
 			_damage(r, s["dmg"], s["slow"])
@@ -441,10 +442,10 @@ func _chef(dt: float) -> void:
 			var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
 			for r in rats:
 				var dv: Vector3 = r["pos"] - chef["pos"]
-				if not r["dead"] and dv.length() < 2.2 and (dv.length() < 0.9 or dv.normalized().dot(fw) > 0.1):
+				if not r["dead"] and dv.length() < 1.9 and (dv.length() < 0.8 or dv.normalized().dot(fw) > 0.1):
 					_damage(r, 34.0, 1.0)
 			for c in crates.duplicate():
-				if c["pos"].distance_to(chef["pos"]) < 2.2:
+				if c["pos"].distance_to(chef["pos"]) < 1.9:
 					c["hp"] -= 1
 					var cn: Node3D = c["node"]
 					var tw := create_tween()
@@ -488,7 +489,7 @@ func _chef(dt: float) -> void:
 		if anim != null:
 			if chef["state"] != "walk":
 				anim.play("walk", 0.15)
-			anim.speed_scale = clampf(sp / chef["nat"], 0.5, 1.8)
+			anim.speed_scale = clampf(sp / chef["nat"], 0.5, 1.9)
 		chef["state"] = "walk"
 	elif chef["state"] == "walk":
 		chef["state"] = "idle"
@@ -510,7 +511,7 @@ func _demo() -> void:
 		if not r["dead"] and r["d"] > total * 0.55 and (goal == null or r["d"] > goal["d"]):
 			goal = r
 	var gp: Vector3 = chef["pos"]
-	var reach: float = 1.6
+	var reach: float = 1.35
 	if goal != null:
 		gp = goal["pos"]
 	elif not crates.is_empty():
@@ -549,7 +550,8 @@ func _refresh() -> void:
 	for k in btns:
 		var can: bool = gold >= int(TOWERS[k][0])
 		btns[k].disabled = not can
-		btns[k].modulate = Color(1.25, 1.25, 1.1) if placing == k else (Color.WHITE if can else Color(0.5, 0.5, 0.55))
+		btns[k].modulate = Color.WHITE if can else Color(0.5, 0.5, 0.55)
+		rings[k].visible = placing == k
 
 
 func _flat(col: Color, radius: int, border: Color, bw: int) -> StyleBoxFlat:
@@ -647,53 +649,35 @@ func _build_hud() -> void:
 	tip.offset_top = 84
 	tip.visible = false
 	ui.add_child(tip)
-	var slots: Dictionary = {"chili": [196.0, 34.0], "honey": [52.0, 196.0]}
+	var slots: Dictionary = {"chili": 338.0, "honey": 200.0}
 	for k in ["chili", "honey"]:
 		var b := TextureButton.new()
 		b.texture_normal = load(A + "ui/card_" + k + ".png")
 		b.ignore_texture_size = true
 		b.stretch_mode = TextureButton.STRETCH_SCALE
 		b.focus_mode = Control.FOCUS_NONE
-		_corner(b, slots[k][0], slots[k][1], 118.0, 108.0)
+		_corner(b, slots[k], 12.0, 132.0, 158.0)
 		ui.add_child(b)
 		_press_fx(b)
 		b.pressed.connect(_pick.bind(k))
-		var tag := Panel.new()
-		tag.add_theme_stylebox_override("panel", _flat(slate, 13, ink, 4))
-		tag.position = Vector2(20, 88)
-		tag.size = Vector2(78, 32)
-		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(tag)
-		tag.add_child(_icon("cheese.png", Vector2(6, 3), 26))
-		var cost := _text(21, cream, 5)
-		cost.text = str(TOWERS[k][0])
-		cost.position = Vector2(36, 1)
-		tag.add_child(cost)
+		var ring := TextureRect.new()
+		ring.texture = load(A + "ui/card_sel.png")
+		ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.visible = false
+		b.add_child(ring)
 		btns[k] = b
-	var glow := Panel.new()
-	var gs := _flat(Color(1.0, 0.5, 0.1), 84, Color(0.25, 0.1, 0.05), 5)
-	gs.shadow_color = Color(1.0, 0.45, 0.05, 0.55)
-	gs.shadow_size = 14
-	glow.add_theme_stylebox_override("panel", gs)
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_corner(glow, 26.0, 26.0, 160.0, 160.0)
-	ui.add_child(glow)
+		rings[k] = ring
 	var atk := TextureButton.new()
 	atk.texture_normal = load(A + "ui/pan.png")
 	atk.ignore_texture_size = true
 	atk.stretch_mode = TextureButton.STRETCH_SCALE
 	atk.focus_mode = Control.FOCUS_NONE
-	_corner(atk, 33.0, 33.0, 146.0, 146.0)
+	_corner(atk, 8.0, 4.0, 186.0, 186.0)
 	ui.add_child(atk)
 	_press_fx(atk)
 	atk.button_down.connect(func() -> void: want_attack = true)
-	var al := _text(26, Color(1.0, 0.9, 0.45), 9)
-	al.text = "挥锅"
-	al.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	al.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	al.offset_top = -30
-	al.offset_bottom = 8
-	atk.add_child(al)
 	joy_base = Panel.new()
 	joy_base.add_theme_stylebox_override("panel", _flat(Color(0.1, 0.1, 0.15, 0.35), 80, Color(1, 1, 1, 0.5), 4))
 	joy_base.size = Vector2(160, 160)
