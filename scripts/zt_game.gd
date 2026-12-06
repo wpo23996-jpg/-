@@ -26,7 +26,7 @@ const LEVELS: Array = [
 const MECH: Dictionary = {1: ["crate"], 2: ["barrel", "pan"], 3: ["gear"], 4: ["spring"], 5: ["altar", "spring"], 6: ["barrel", "crate"], 7: ["pan", "lift"], 8: ["gear", "lift"],
 	9: ["barrel", "pan", "gear", "spring", "lift", "crate"], 10: ["barrel", "pan"], 11: ["altar", "spring"], 12: ["spring", "barrel"], 13: ["barrel", "pan", "gear", "spring", "crate"]}
 # model, height, ground per walk cycle (model units), health, pace, cheese paid, hearts taken, bite on the chef
-const KINDS: Dictionary = {"rat": ["rat.glb", 0.85, 0.832, 115.0, 0.85, 8, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 180.0, 0.62, 12, 2, 7.0], "king": ["king.glb", 2.0, 0.481, 1900.0, 0.4, 100, 5, 22.0]}
+const KINDS: Dictionary = {"rat": ["rat.glb", 0.85, 0.832, 150.0, 0.85, 8, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 240.0, 0.62, 12, 2, 7.0], "king": ["king.glb", 2.0, 0.481, 1900.0, 0.4, 100, 5, 22.0]}
 const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
 # per level: cost (build or upgrade), damage, seconds between shots, range, speed left to a slowed rat
 const STATS: Dictionary = {
@@ -49,7 +49,7 @@ var props: Array = []
 var waves_n: int = 6
 var spawn_n: int = 0
 var kills: int = 0
-var chef_dmg: float = 28.0
+var chef_dmg: float = 24.0
 var chef_spd: float = 1.9
 var rats: Array = []
 var towers: Array = []
@@ -172,7 +172,7 @@ func _ready() -> void:
 	elif level == 13:
 		waves_n = 9999
 	elif level == 12:
-		chef_dmg = 62.0
+		chef_dmg = 80.0
 		chef_spd = 2.3
 	for c in (CRATES_PX if level == 1 else []):
 		var holder := Node3D.new()
@@ -308,7 +308,7 @@ func _spawn_rat(kind: String) -> void:
 	bar.position.y = hgt * sz + 0.28
 	bar.visible = false
 	holder.add_child(bar)
-	var hp: float = float(kd[3]) * (1.0 + 0.2 * float(wave - 1)) * (1.0 + 0.12 * float(mini(level, 9) - 1))
+	var hp: float = float(kd[3]) * (1.0 + 0.25 * float(wave - 1)) * (1.0 + 0.15 * float(int([1, 2, 3, 4, 5, 6, 7, 8, 9, 4, 6, 3, 5][level - 1]) - 1))
 	var ri: int = spawn_n % routes.size()
 	spawn_n += 1
 	holder.position = routes[ri][0][0]
@@ -748,7 +748,7 @@ func _waves(dt: float) -> void:
 			if level == 10:
 				count = 4 + wave * 2
 			elif level == 12:
-				count = 4 + wave * 2
+				count = 3 + wave * 2
 			elif level == 13:
 				count = 6 + wave * 2
 			for i in count:
@@ -977,19 +977,30 @@ func _plan_demo() -> void:
 		for st in DEMO_STEPS:
 			if st[0] == "build":
 				spots.append(px([st[2], st[3]]))
-	var fr: Array = [0.2, 0.45, 0.7, 0.32, 0.58, 0.85]
-	for i in fr.size():
+	# every free floor cell close to a road is a candidate; take the ones that cover the most road, spread apart
+	var cands: Array = []
+	for row in mask_rows.size():
+		for col in range(0, 86):
+			var p := Vector3(((float(col) + 0.5) / 86.0 - 0.5) * W, 0.0, ((float(row) + 0.5) / 48.0 - 0.5) * D)
+			if _can_build(p):
+				var pdist: float = _path_dist(p)
+				if pdist < 2.4:
+					var cover: int = 0
+					for rt in routes:
+						for q in rt[0]:
+							if q.distance_to(p) < 4.6:
+								cover += 1
+					cands.append([cover, p])
+	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for c in cands:
 		if spots.size() >= 6:
 			break
-		var p = _beside(i % routes.size(), fr[i], 1.6)
-		if p == null:
-			continue
 		var clash: bool = false
 		for q in spots:
-			if q.distance_to(p) < 2.0:
+			if q.distance_to(c[1]) < 3.2:
 				clash = true
 		if not clash:
-			spots.append(p)
+			spots.append(c[1])
 	var kinds: Array = ["chili", "honey", "chili", "chili", "honey", "chili"]
 	for i in spots.size():
 		demo_steps.append(["build", kinds[i], spots[i]])
