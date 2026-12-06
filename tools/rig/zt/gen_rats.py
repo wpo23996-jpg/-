@@ -15,7 +15,7 @@ limb(c,'R','leg',[-0.2,0.38,-0.05],[-0.27,0.24,-0.15],[-0.3,0.1,-0.25],None,0.15
 limb(c,'L','leg',[0.2,0.38,0.05],[0.28,0.22,0.15],[0.33,0.07,0.22],None,0.15)
 c['force']=[{"box":[[-0.9,1.02,-0.6],[0.9,1.8,1.2]],"to":"head"},{"box":[[-0.5,0.9,0.3],[0.6,1.8,1.2]],"to":"head"}]
 for k in ('armL','foreL','handL','armR','foreR','handR'): del c['map'][k]
-c['extra']={'walk':{'armL':{'axis':'X','keys':[[0,-10],[0.5,12],[1,-10]]},'armR':{'axis':'X','keys':[[0,12],[0.5,-10],[1,12]]}},
+c['extra']={'walk':{'armL':{'axis':'X','keys':[[0,-30],[0.5,28],[1,-30]]},'armR':{'axis':'X','keys':[[0,28],[0.5,-30],[1,28]]}},
             'attack':{'armL':{'axis':'X','keys':[[0,0],[0.3,-40],[0.5,25],[0.7,20],[1,0]]},'armR':{'axis':'Y','keys':[[0,0],[0.5,-25],[1,0]]}}}
 c['clips']=CL; json.dump(c,open('rat.json','w'))
 # ---- cheese carrier: everything above the waist is one block under the cheese

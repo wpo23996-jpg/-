@@ -9,13 +9,13 @@ const PATH_PX: Array = [[150, 420], [240, 420], [262, 465], [265, 545], [300, 58
 	[530, 330], [555, 380], [556, 470], [575, 510], [640, 526], [700, 515], [735, 470], [740, 370], [760, 302], [820, 275], [960, 275], [1010, 300],
 	[1035, 350], [1050, 400], [1100, 420], [1200, 420], [1235, 420]]
 const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
-const DEMO_SPOTS: Array = [["chili", 325, 430], ["honey", 475, 385], ["chili", 648, 455], ["chili", 880, 335], ["honey", 1040, 480], ["chili", 200, 520]]
+const DEMO_SPOTS: Array = [["chili", 325, 430], ["honey", 648, 455], ["chili", 880, 335]]
 # cost, damage, seconds between shots, range, slow factor
-const TOWERS: Dictionary = {"chili": [70, 24.0, 0.42, 5.2, 1.0, "辣椒喷射器"], "honey": [80, 14.0, 0.75, 5.7, 0.5, "蜂蜜罐"]}
-const CHEF_H: float = 3.0
-const RAT_H: float = 1.5
-const RAT_SPEED: float = 1.1
-const CHEF_SPEED: float = 2.8
+const TOWERS: Dictionary = {"chili": [70, 24.0, 0.42, 4.6, 1.0, "辣椒喷射器"], "honey": [80, 14.0, 0.75, 5.0, 0.5, "蜂蜜罐"]}
+const CHEF_H: float = 2.2
+const RAT_H: float = 1.15
+const RAT_SPEED: float = 0.9
+const CHEF_SPEED: float = 2.1
 const WAVES: int = 6
 
 var D: float = 0.0
@@ -45,6 +45,8 @@ var joy: Vector2 = Vector2.ZERO
 var want_attack: bool = false
 var font: Font
 var info: Label
+var gold_lab: Label
+var life_fill: Panel
 var tip: Label
 var banner: Label
 var again: Button
@@ -106,8 +108,8 @@ func _ready() -> void:
 		holder.position = px(c)
 		var m: Node3D = load(A + "crate.glb").instantiate()
 		holder.add_child(m)
-		m.scale = Vector3.ONE * 1.5
-		m.position.y = 0.03
+		m.scale = Vector3.ONE * 1.1
+		m.position.y = 0.02
 		m.rotation.y = randf() * 0.6
 		crates.append({"node": holder, "pos": holder.position, "hp": 2})
 	_make_chef()
@@ -154,14 +156,14 @@ func _anims(inst: Node3D) -> AnimationPlayer:
 	var anim: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
 	if anim != null:
 		for an in anim.get_animation_list():
-			anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if an == "walk" else Animation.LOOP_NONE
+			anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if (an == "walk" or an == "idle") else Animation.LOOP_NONE
 	return anim
 
 
 func _make_chef() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
-	_shadow(holder, 0.75)
+	_shadow(holder, 0.55)
 	var turn := Node3D.new()
 	holder.add_child(turn)
 	var inst: Node3D = load(A + "chef.glb").instantiate()
@@ -175,15 +177,13 @@ func _make_chef() -> void:
 	holder.position = px([1080, 520])
 	chef = {"node": holder, "turn": turn, "anim": anim, "pos": holder.position, "state": "idle", "t": 0.0, "hit": false, "nat": 0.791 * sc / wl, "yaw": 0.0}
 	if anim != null:
-		anim.play("walk")
-		anim.seek(0.0, true)
-		anim.pause()
+		anim.play("idle")
 
 
 func _spawn_rat() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
-	_shadow(holder, 0.42)
+	_shadow(holder, 0.33)
 	var turn := Node3D.new()
 	holder.add_child(turn)
 	var inst: Node3D = load(A + "rat.glb").instantiate()
@@ -192,14 +192,14 @@ func _spawn_rat() -> void:
 	var sc: float = RAT_H / 1.7 * sz
 	inst.scale = Vector3.ONE * sc
 	var anim: AnimationPlayer = _anims(inst)
-	var wl: float = 1.3
+	var wl: float = 0.767
 	if anim != null and anim.has_animation("walk"):
 		wl = anim.get_animation("walk").length
 		anim.play("walk")
 		anim.seek(randf() * wl, true)
 	var bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(1.1, 0.14)
+	qm.size = Vector2(0.9, 0.12)
 	bar.mesh = qm
 	var bm := StandardMaterial3D.new()
 	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -214,7 +214,7 @@ func _spawn_rat() -> void:
 	var hp: float = 80.0 * (1.0 + 0.18 * float(wave - 1))
 	holder.position = path[0]
 	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
-		"nat": 1.021 * sc / wl, "pos": path[0], "side": randf_range(-0.35, 0.35), "sc": sc})
+		"nat": 0.832 * sc / wl, "pos": path[0], "side": randf_range(-0.3, 0.3), "sc": sc})
 
 
 func _along(d: float) -> Array:
@@ -240,13 +240,13 @@ func _path_dist(p: Vector3) -> float:
 func _can_build(p: Vector3) -> bool:
 	if absf(p.x) > 12.6 or absf(p.z) > D * 0.36:
 		return false
-	if _path_dist(p) < 1.35:
+	if _path_dist(p) < 1.15:
 		return false
 	for t in towers:
-		if t["pos"].distance_to(p) < 2.2:
+		if t["pos"].distance_to(p) < 1.8:
 			return false
 	for c in crates:
-		if c["pos"].distance_to(p) < 1.3:
+		if c["pos"].distance_to(p) < 1.1:
 			return false
 	return true
 
@@ -259,19 +259,19 @@ func _build(kind: String, p: Vector3) -> bool:
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = p
-	_shadow(holder, 1.1)
+	_shadow(holder, 0.85)
 	var base: Node3D = load(A + "base.glb").instantiate()
 	holder.add_child(base)
 	_matte(base)
-	base.scale = Vector3.ONE * 2.0
-	base.position.y = 0.121 * 2.0
+	base.scale = Vector3.ONE * 1.5
+	base.position.y = 0.121 * 1.5
 	var top := Node3D.new()
 	holder.add_child(top)
-	top.position.y = 0.4
+	top.position.y = 0.3
 	var m: Node3D = load(A + kind + ".glb").instantiate()
 	top.add_child(m)
 	_matte(m)
-	var ms: float = 2.1 if kind == "chili" else 2.3
+	var ms: float = 1.6 if kind == "chili" else 1.75
 	m.scale = Vector3.ONE * ms
 	m.position.y = (0.404 if kind == "chili" else 0.355) * ms
 	holder.scale = Vector3.ONE * 0.2
@@ -309,7 +309,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 	var td: Array = TOWERS[t["kind"]]
 	var s := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.22 if t["kind"] == "chili" else 0.3
+	sm.radius = 0.16 if t["kind"] == "chili" else 0.22
 	sm.height = sm.radius * 2.0
 	s.mesh = sm
 	var mat := StandardMaterial3D.new()
@@ -317,7 +317,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 	mat.albedo_color = Color(1.0, 0.42, 0.1) if t["kind"] == "chili" else Color(1.0, 0.8, 0.15)
 	s.material_override = mat
 	add_child(s)
-	s.position = t["pos"] + Vector3(0.0, 1.9, 0.0)
+	s.position = t["pos"] + Vector3(0.0, 1.35, 0.0)
 	shots.append({"node": s, "target": r, "dmg": float(td[1]), "slow": float(td[4])})
 	var top: Node3D = t["top"]
 	var tw := create_tween()
@@ -421,7 +421,7 @@ func _shots(dt: float) -> void:
 			node.queue_free()
 			shots.erase(s)
 			continue
-		var goal: Vector3 = r["pos"] + Vector3(0.0, 0.8, 0.0)
+		var goal: Vector3 = r["pos"] + Vector3(0.0, 0.55, 0.0)
 		var step: float = 20.0 * dt
 		if node.position.distance_to(goal) <= step:
 			_damage(r, s["dmg"], s["slow"])
@@ -441,10 +441,10 @@ func _chef(dt: float) -> void:
 			var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
 			for r in rats:
 				var dv: Vector3 = r["pos"] - chef["pos"]
-				if not r["dead"] and dv.length() < 2.9 and (dv.length() < 1.2 or dv.normalized().dot(fw) > 0.1):
+				if not r["dead"] and dv.length() < 2.2 and (dv.length() < 0.9 or dv.normalized().dot(fw) > 0.1):
 					_damage(r, 34.0, 1.0)
 			for c in crates.duplicate():
-				if c["pos"].distance_to(chef["pos"]) < 2.9:
+				if c["pos"].distance_to(chef["pos"]) < 2.2:
 					c["hp"] -= 1
 					var cn: Node3D = c["node"]
 					var tw := create_tween()
@@ -462,8 +462,8 @@ func _chef(dt: float) -> void:
 		if chef["t"] > 0.85:
 			chef["state"] = "idle"
 			if anim != null:
-				anim.play("walk", 0.1)
-				anim.pause()
+				anim.speed_scale = 1.0
+				anim.play("idle", 0.15)
 		return
 	if want_attack:
 		want_attack = false
@@ -487,13 +487,14 @@ func _chef(dt: float) -> void:
 		turn.rotation.y = chef["yaw"]
 		if anim != null:
 			if chef["state"] != "walk":
-				anim.play("walk", 0.1)
+				anim.play("walk", 0.15)
 			anim.speed_scale = clampf(sp / chef["nat"], 0.5, 1.8)
 		chef["state"] = "walk"
 	elif chef["state"] == "walk":
 		chef["state"] = "idle"
 		if anim != null:
-			anim.pause()
+			anim.speed_scale = 1.0
+			anim.play("idle", 0.2)
 
 
 func _demo() -> void:
@@ -509,7 +510,7 @@ func _demo() -> void:
 		if not r["dead"] and r["d"] > total * 0.55 and (goal == null or r["d"] > goal["d"]):
 			goal = r
 	var gp: Vector3 = chef["pos"]
-	var reach: float = 2.0
+	var reach: float = 1.6
 	if goal != null:
 		gp = goal["pos"]
 	elif not crates.is_empty():
@@ -542,119 +543,188 @@ func _finish(won: bool) -> void:
 func _refresh() -> void:
 	if info == null:
 		return
-	info.text = "奶酪 %d    金币 %d    第 %d/%d 波" % [lives, gold, maxi(wave, 1), WAVES]
+	info.text = "第 %d/%d 波" % [maxi(wave, 1), WAVES]
+	gold_lab.text = str(gold)
+	life_fill.size.x = 196.0 * clampf(float(lives) / 20.0, 0.0, 1.0)
 	for k in btns:
-		btns[k].disabled = gold < int(TOWERS[k][0])
+		var can: bool = gold >= int(TOWERS[k][0])
+		btns[k].disabled = not can
+		btns[k].modulate = Color(1.25, 1.25, 1.1) if placing == k else (Color.WHITE if can else Color(0.5, 0.5, 0.55))
 
 
-func _style(col: Color, radius: int) -> StyleBoxFlat:
+func _flat(col: Color, radius: int, border: Color, bw: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col
 	sb.set_corner_radius_all(radius)
-	sb.border_color = Color(0.2, 0.1, 0.05)
-	sb.set_border_width_all(4)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.anti_aliasing_size = 1.5
 	return sb
 
 
-func _button(text: String, col: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_override("font", font)
-	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_color_override("font_color", Color.WHITE)
-	b.add_theme_stylebox_override("normal", _style(col, 18))
-	b.add_theme_stylebox_override("hover", _style(col, 18))
-	b.add_theme_stylebox_override("pressed", _style(col.darkened(0.25), 18))
-	b.add_theme_stylebox_override("disabled", _style(Color(0.4, 0.4, 0.4, 0.8), 18))
-	b.focus_mode = Control.FOCUS_NONE
-	return b
+func _text(size: int, col: Color, outline: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.16, 0.1, 0.08))
+	l.add_theme_constant_override("outline_size", outline)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _icon(file: String, pos: Vector2, size: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load(A + "ui/" + file)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.position = pos
+	t.size = Vector2(size, size)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+func _corner(c: Control, right: float, bottom: float, w: float, h: float) -> void:
+	c.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	c.offset_left = -right - w
+	c.offset_right = -right
+	c.offset_top = -bottom - h
+	c.offset_bottom = -bottom
+
+
+func _press_fx(b: BaseButton) -> void:
+	b.pivot_offset = b.size * 0.5
+	b.button_down.connect(func() -> void: b.scale = Vector2(0.92, 0.92))
+	b.button_up.connect(func() -> void: b.scale = Vector2.ONE)
 
 
 func _build_hud() -> void:
+	# laid out after the pack's 战斗界面HUD picture; the turret cards, pan, heart and cheese are cut from it
 	var sf := SystemFont.new()
 	sf.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "sans-serif"])
-	sf.font_weight = 700
+	sf.font_weight = 800
 	font = sf
+	var slate := Color(0.23, 0.24, 0.3)
+	var ink := Color(0.11, 0.11, 0.15)
+	var cream := Color(0.96, 0.9, 0.72)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var ui := Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
-	info = Label.new()
-	info.add_theme_font_override("font", font)
-	info.add_theme_font_size_override("font_size", 28)
-	info.add_theme_color_override("font_color", Color.WHITE)
-	info.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.05))
-	info.add_theme_constant_override("outline_size", 8)
-	info.position = Vector2(24, 14)
-	ui.add_child(info)
-	tip = Label.new()
-	tip.add_theme_font_override("font", font)
-	tip.add_theme_font_size_override("font_size", 24)
-	tip.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6))
-	tip.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.05))
-	tip.add_theme_constant_override("outline_size", 8)
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel", _flat(slate, 23, ink, 5))
+	bar.position = Vector2(34, 20)
+	bar.size = Vector2(250, 46)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bar)
+	life_fill = Panel.new()
+	life_fill.add_theme_stylebox_override("panel", _flat(cream, 12, Color(0.8, 0.72, 0.5), 2))
+	life_fill.position = Vector2(42, 10)
+	life_fill.size = Vector2(196, 26)
+	life_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(life_fill)
+	ui.add_child(_icon("heart.png", Vector2(14, 10), 66))
+	var plate := Panel.new()
+	plate.add_theme_stylebox_override("panel", _flat(cream, 14, slate, 6))
+	plate.position = Vector2(302, 18)
+	plate.size = Vector2(176, 50)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(plate)
+	info = _text(25, Color(0.3, 0.16, 0.1), 0)
+	info.set_anchors_preset(Control.PRESET_FULL_RECT)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	plate.add_child(info)
+	ui.add_child(_icon("cheese.png", Vector2(26, 76), 52))
+	gold_lab = _text(36, Color(1.0, 0.84, 0.25), 10)
+	gold_lab.position = Vector2(86, 78)
+	ui.add_child(gold_lab)
+	tip = _text(24, Color(1.0, 0.95, 0.6), 8)
 	tip.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	tip.position = Vector2(-150, 60)
+	tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tip.offset_top = 84
 	tip.visible = false
 	ui.add_child(tip)
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.offset_bottom = -16
-	row.add_theme_constant_override("separation", 16)
-	ui.add_child(row)
+	var slots: Dictionary = {"chili": [196.0, 34.0], "honey": [52.0, 196.0]}
 	for k in ["chili", "honey"]:
-		var b: Button = _button("%s %d" % [TOWERS[k][5], TOWERS[k][0]], Color(0.9, 0.3, 0.15) if k == "chili" else Color(0.92, 0.62, 0.1))
+		var b := TextureButton.new()
+		b.texture_normal = load(A + "ui/card_" + k + ".png")
+		b.ignore_texture_size = true
+		b.stretch_mode = TextureButton.STRETCH_SCALE
+		b.focus_mode = Control.FOCUS_NONE
+		_corner(b, slots[k][0], slots[k][1], 118.0, 108.0)
+		ui.add_child(b)
+		_press_fx(b)
 		b.pressed.connect(_pick.bind(k))
-		row.add_child(b)
+		var tag := Panel.new()
+		tag.add_theme_stylebox_override("panel", _flat(slate, 13, ink, 4))
+		tag.position = Vector2(20, 88)
+		tag.size = Vector2(78, 32)
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tag)
+		tag.add_child(_icon("cheese.png", Vector2(6, 3), 26))
+		var cost := _text(21, cream, 5)
+		cost.text = str(TOWERS[k][0])
+		cost.position = Vector2(36, 1)
+		tag.add_child(cost)
 		btns[k] = b
-	var atk: Button = _button("挥锅", Color(0.85, 0.2, 0.2))
-	atk.add_theme_font_size_override("font_size", 34)
-	atk.custom_minimum_size = Vector2(150, 150)
-	atk.add_theme_stylebox_override("normal", _style(Color(0.85, 0.2, 0.2), 75))
-	atk.add_theme_stylebox_override("hover", _style(Color(0.85, 0.2, 0.2), 75))
-	atk.add_theme_stylebox_override("pressed", _style(Color(0.6, 0.12, 0.12), 75))
-	atk.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	atk.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	atk.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	atk.offset_right = -36
-	atk.offset_bottom = -36
-	atk.offset_left = -186
-	atk.offset_top = -186
-	atk.button_down.connect(func() -> void: want_attack = true)
+	var glow := Panel.new()
+	var gs := _flat(Color(1.0, 0.5, 0.1), 84, Color(0.25, 0.1, 0.05), 5)
+	gs.shadow_color = Color(1.0, 0.45, 0.05, 0.55)
+	gs.shadow_size = 14
+	glow.add_theme_stylebox_override("panel", gs)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_corner(glow, 26.0, 26.0, 160.0, 160.0)
+	ui.add_child(glow)
+	var atk := TextureButton.new()
+	atk.texture_normal = load(A + "ui/pan.png")
+	atk.ignore_texture_size = true
+	atk.stretch_mode = TextureButton.STRETCH_SCALE
+	atk.focus_mode = Control.FOCUS_NONE
+	_corner(atk, 33.0, 33.0, 146.0, 146.0)
 	ui.add_child(atk)
+	_press_fx(atk)
+	atk.button_down.connect(func() -> void: want_attack = true)
+	var al := _text(26, Color(1.0, 0.9, 0.45), 9)
+	al.text = "挥锅"
+	al.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	al.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	al.offset_top = -30
+	al.offset_bottom = 8
+	atk.add_child(al)
 	joy_base = Panel.new()
-	joy_base.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.22), 80))
+	joy_base.add_theme_stylebox_override("panel", _flat(Color(0.1, 0.1, 0.15, 0.35), 80, Color(1, 1, 1, 0.5), 4))
 	joy_base.size = Vector2(160, 160)
 	joy_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy_base.visible = false
 	ui.add_child(joy_base)
 	joy_knob = Panel.new()
-	joy_knob.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.6), 36))
+	joy_knob.add_theme_stylebox_override("panel", _flat(cream, 36, slate, 5))
 	joy_knob.size = Vector2(72, 72)
 	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy_knob.visible = false
 	ui.add_child(joy_knob)
-	banner = Label.new()
-	banner.add_theme_font_override("font", font)
-	banner.add_theme_font_size_override("font_size", 84)
-	banner.add_theme_color_override("font_color", Color(1.0, 0.9, 0.3))
-	banner.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.05))
-	banner.add_theme_constant_override("outline_size", 18)
+	banner = _text(84, Color(1.0, 0.86, 0.3), 18)
 	banner.set_anchors_preset(Control.PRESET_FULL_RECT)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.visible = false
 	ui.add_child(banner)
-	again = _button("再来一次", Color(0.2, 0.6, 0.3))
+	again = Button.new()
+	again.text = "再来一次"
+	again.add_theme_font_override("font", font)
+	again.add_theme_font_size_override("font_size", 28)
+	again.add_theme_color_override("font_color", Color(0.3, 0.16, 0.1))
+	for st in ["normal", "hover", "pressed"]:
+		var sb := _flat(cream if st != "pressed" else cream.darkened(0.15), 16, slate, 6)
+		sb.content_margin_left = 28
+		sb.content_margin_right = 28
+		sb.content_margin_top = 10
+		sb.content_margin_bottom = 10
+		again.add_theme_stylebox_override(st, sb)
+	again.focus_mode = Control.FOCUS_NONE
 	again.set_anchors_preset(Control.PRESET_CENTER)
 	again.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	again.offset_top = 90
@@ -666,8 +736,9 @@ func _build_hud() -> void:
 
 func _pick(k: String) -> void:
 	placing = "" if placing == k else k
-	tip.text = "点一下路边的空地放置" + String(TOWERS[k][5]) if placing != "" else ""
+	tip.text = ("点一下路边的空地放置" + String(TOWERS[k][5])) if placing != "" else ""
 	tip.visible = placing != ""
+	_refresh()
 
 
 func _ground(sp: Vector2) -> Vector3:
@@ -684,6 +755,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if _build(placing, _ground(ev.position)):
 					placing = ""
 					tip.visible = false
+					_refresh()
 				else:
 					tip.text = "这里放不了，换个靠路边的空地" if gold >= int(TOWERS[placing][0]) else "金币不够"
 			elif joy_id < 0 and ev.position.x < vs.x * 0.5:

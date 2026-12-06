@@ -79,6 +79,15 @@ ANIMS=[('walk',)+build(mc,True)]
 print('cycle s',round(dur,3),'stride (model units)',round(ANIMS[0][4],3))
 for c in cfg.get('clips',[]):
     ANIMS.append((c['name'],)+build(mocap.load_clip(c['bvh'],c['f0'],c['f1']),False,c['name'])); print('clip',c['name'],round(float(ANIMS[-1][3][-1]),2),'s')
+for pc in cfg.get('proc',[]):   # hand-keyed loops (idle): every joint gets a track so nothing is left over from the previous clip
+    K2=int(pc['dur']*30)+1; u=np.arange(K2)/(K2-1); LQ2={}
+    for k in names:
+        if k=='hips' and False: continue
+        if k in pc.get('joints',{}):
+            kt=np.array(pc['joints'][k]['keys'],float); L=[mocap.rot(pc['joints'][k]['axis'],x) for x in np.radians(np.interp(u,kt[:,0],kt[:,1]))]; LQ2[k]=np.stack([mocap.mquat(m_) for m_ in L])
+        else: LQ2[k]=np.tile(np.array([0,0,0,1.0]),(K2,1))
+    hk=np.array(pc.get('hipy',[[0,0],[1,0]]),float); hT=np.tile(pos['hips'],(K2,1)); hT[:,1]+=np.interp(u,hk[:,0],hk[:,1])
+    ANIMS.append((pc['name'],LQ2,hT,u*pc['dur'],0.0)); print('proc',pc['name'],pc['dur'])
 # ---------- glb
 blobs=[];views=[];acc=[]
 def add(arr,ct,ty,target=None,mm=False):
