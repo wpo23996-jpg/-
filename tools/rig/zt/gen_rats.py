@@ -30,4 +30,7 @@ c=cfg(0.0,hips=0.45,spine=0.62,chest=0.85,neck=1.08,head=1.2,headtop=1.7,sh=[0.6
       R={'torso':0.6,'arm':0.22,'leg':0.22,'head':0.4})
 c['cz']=-0.05
 c['force']=[{"box":[[-0.3,1.15,-0.6],[0.3,1.8,0.8]],"to":"head"},{"box":[[-0.6,1.38,-0.6],[0.6,1.8,0.8]],"to":"head"}]
+for k in ('armL','foreL','handL','armR','foreR','handR'): del c['map'][k]
+c['extra']={'walk':{'armL':{'axis':'X','keys':[[0,-9],[0.5,9],[1,-9]]},'armR':{'axis':'X','keys':[[0,9],[0.5,-9],[1,9]]}},
+            'attack':{'armR':{'axis':'X','keys':[[0,0],[0.3,-95],[0.45,-105],[0.6,-15],[0.75,-20],[1,0]]},'armL':{'axis':'X','keys':[[0,0],[0.35,-30],[0.6,10],[1,0]]}}}
 c['clips']=CL; json.dump(c,open('king.json','w'))

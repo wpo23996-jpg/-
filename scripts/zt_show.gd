@@ -2,7 +2,7 @@ extends Node3D
 # Motion check for the four rigged characters: walk toward the camera, walk past side-on, attack, fall.
 const M: String = "res://assets/kitchen/m/"
 # model, ground covered per walk cycle (model units), world scale
-const L: Array = [["zt_chef.glb", 0.5, 0.62], ["zt_rat.glb", 1.021, 0.5], ["zt_cheese.glb", 0.353, 0.62], ["zt_king.glb", 0.56, 0.85]]
+const L: Array = [["zt_chef.glb", 0.5, 0.62], ["zt_rat.glb", 1.021, 0.5], ["zt_cheese.glb", 0.353, 0.62], ["zt_king.glb", 0.481, 0.85]]
 var units: Array = []
 var t: float = 0.0
 var phase: int = -1
@@ -31,10 +31,10 @@ func _ready() -> void:
 	g.material_override = gm
 	add_child(g)
 	var cam := Camera3D.new()
-	cam.fov = 38.0
+	cam.fov = 34.0
 	add_child(cam)
-	cam.position = Vector3(0.0, 2.3, 7.4)
-	cam.rotation_degrees = Vector3(-15.0, 0.0, 0.0)
+	cam.position = Vector3(0.0, 1.5, 6.2)
+	cam.rotation_degrees = Vector3(-6.0, 0.0, 0.0)
 	cam.current = true
 	for i in L.size():
 		var inst: Node3D = load(M + String(L[i][0])).instantiate()
@@ -65,7 +65,7 @@ func _set_phase(p: int) -> void:
 			an = "die"
 		if p == 1:
 			inst.rotation.y = PI * 0.5
-			inst.position = Vector3(-4.5 + float(i) * 0.9, 0.0, 1.6 - float(i) * 1.5)
+			inst.position = Vector3(-3.4 + float(i) * 1.7, 0.0, 1.5 - float(i) * 1.3)
 		else:
 			inst.rotation.y = 0.0
 			inst.position = Vector3(u["x"], 0.0, 0.0)
@@ -88,5 +88,5 @@ func _process(dt: float) -> void:
 		for u in units:
 			var inst: Node3D = u["inst"]
 			inst.position.x += float(u["v"]) * dt
-			if inst.position.x > 5.2:
-				inst.position.x = -5.2
+			if inst.position.x > 4.0:
+				inst.position.x = -4.0
