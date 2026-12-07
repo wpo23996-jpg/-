@@ -28,7 +28,7 @@ const LEVEL_HP: Array = [1.6, 2.15, 1.6, 1.7, 1.8, 1.45, 1.5, 2.0, 3.3, 3.05, 2.
 const MECH: Dictionary = {1: ["crate"], 2: ["barrel", "pan"], 3: ["gear"], 4: ["spring"], 5: ["altar", "spring"], 6: ["barrel", "crate"], 7: ["pan", "lift"], 8: ["gear", "lift"],
 	9: ["barrel", "pan", "gear", "spring", "lift", "crate"], 10: ["barrel", "pan"], 11: ["altar", "spring"], 12: ["spring", "barrel"], 13: ["barrel", "pan", "gear", "spring", "crate"]}
 # model, height, ground per walk cycle (model units), health, pace, cheese paid, hearts taken, bite on the chef
-const KINDS: Dictionary = {"rat": ["rat.glb", 0.85, 0.832, 150.0, 0.85, 8, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 240.0, 0.62, 12, 2, 7.0], "fast": ["rat.glb", 0.66, 0.832, 100.0, 1.3, 8, 1, 4.0], "king": ["king.glb", 2.0, 0.481, 1900.0, 0.4, 100, 5, 22.0]}
+const KINDS: Dictionary = {"rat": ["rat.glb", 0.85, 0.832, 150.0, 0.85, 8, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 240.0, 0.62, 12, 2, 7.0], "fast": ["rat.glb", 0.66, 0.832, 100.0, 1.45, 8, 1, 4.0], "king": ["king.glb", 2.0, 0.481, 1900.0, 0.4, 100, 5, 22.0]}
 const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
 # per level: cost (build or upgrade), damage, seconds between shots, range, speed left to a slowed rat
 const STATS: Dictionary = {
@@ -892,7 +892,7 @@ func _waves(dt: float) -> void:
 				count = 6 + wave * 2
 			for i in count:
 				queue.append("cheese" if level >= 2 and i % 3 == 2 else "rat")
-			if wave >= 2 and level != 12:
+			if level != 12:
 				for i in 1 + wave / 2:
 					queue.insert(randi() % queue.size(), "fast")
 			if (level == 9 and wave == waves_n) or level == 10 or (level == 13 and wave % 5 == 0):
