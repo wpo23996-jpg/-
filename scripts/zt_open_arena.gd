@@ -4,6 +4,8 @@ extends Node3D
 const A: String = "res://assets/zt/"
 const W: float = 48.0
 const PITCH: float = 50.0
+# the camera looks down less steeply than the picture the arena was laid out from, so more of each model's front shows
+const CAM_PITCH: float = 44.0
 # road centre line traced on the 1376x768 map picture
 # map picture, name, routes (road centre lines in 1376x768 picture pixels; level 1 traced by hand, the rest found along the painted roads by
 # tools/zt/trace.py; level 8 by hand across its gears and conveyors), the buildable floor as rows of 16-pixel cells, and the painted speed-ups on the roads as [x, y, radius, 1 conveyor / 0 arrow tile]
@@ -40,14 +42,14 @@ const GEARS8: Array = [[615, 255], [725, 400], [605, 520]]
 const NAMES: Dictionary = {"chili": "辣椒", "honey": "蜂蜜", "meat": "肉丸"}
 const TOWER_H: Array = [1.1, 1.28, 1.5]
 const DEMO_STEPS: Array = [["build", "chili", 325, 430], ["build", "honey", 648, 455], ["up", 0], ["build", "chili", 880, 335], ["up", 1], ["up", 0], ["up", 2]]
-const CHEF_H: float = 1.35
+const CHEF_H: float = 1.45
 # rat health in the open arena: four gates split the towers, so it is set apart from the single-road LEVEL_HP table
-const ARENA_HP: float = 1.6
+const ARENA_HP: float = 2.3
 const CHEF_SPEED: float = 3.0
 
 var D: float = 0.0
 var cam: Camera3D
-var camera_zoom: float = 10.5
+var camera_zoom: float = 8.6
 var pinch_last_distance: float = 0.0
 var path: Array = []
 var cum: Array = []
@@ -56,6 +58,7 @@ var mask_rows: Array = []
 var blocks: Array = []
 var arena_solids: Array = []
 var scene_cache: Dictionary = {}
+var equip_shader: Shader
 var stoves: Array = []
 var boosts: Array = []
 var stove_lab: Label
@@ -207,7 +210,7 @@ func _ready() -> void:
 	cam.near = 0.5
 	cam.far = 140.0
 	add_child(cam)
-	var pr: float = deg_to_rad(PITCH)
+	var pr: float = deg_to_rad(CAM_PITCH)
 	var camera_back: float = 64.0
 	cam.position = Vector3(0.0, camera_back * sin(pr), camera_back * cos(pr))
 	cam.rotation = Vector3(-pr, 0.0, 0.0)
@@ -277,11 +280,46 @@ func _glb(file: String) -> PackedScene:
 	return scene_cache[file]
 
 
-func _arena_material(col: Color, rough: float = 0.86, metal: float = 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
+func _arena_material(col: Color, rough: float = 0.86, metal: float = 0.0, height: float = 1.0) -> Material:
+	# Every counter, island and stove shares this: darker at the foot, a lighter top face, a worn bright line under the top edge, a little grain.
+	if equip_shader == null:
+		equip_shader = Shader.new()
+		equip_shader.code = """shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 base : source_color = vec3(0.3, 0.22, 0.16);
+uniform float rough = 0.8;
+uniform float metal = 0.0;
+uniform float height = 1.0;
+varying vec3 lpos;
+varying vec3 lnorm;
+varying vec3 wpos;
+void vertex() {
+	lpos = VERTEX;
+	lnorm = NORMAL;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float h = clamp(lpos.y / max(height, 0.01) + 0.5, 0.0, 1.0);
+	float top = step(0.9, lnorm.y);
+	float foot = mix(0.5, 1.0, smoothstep(0.0, 0.5, h));
+	float grain = fract(sin(dot(floor(wpos.xz * 18.0) + floor(wpos.y * 18.0), vec2(12.9898, 78.233))) * 43758.5453);
+	vec3 col = base * foot * (0.95 + 0.1 * grain);
+	float worn = (1.0 - top) * smoothstep(0.88, 0.97, h);
+	col = mix(col, base * 1.6 + 0.03, worn * 0.7);
+	col = mix(col, base * 1.2, top * 0.7);
+	ALBEDO = col;
+	ROUGHNESS = mix(rough, rough * 0.7, top);
+	METALLIC = metal;
+}
+"""
+	var grey: float = col.v
+	var c: Color = col.lerp(Color(grey, grey, grey), 0.25).darkened(0.32)
+	var m := ShaderMaterial.new()
+	m.shader = equip_shader
+	m.set_shader_parameter("base", c)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("height", height)
 	return m
 
 
@@ -294,7 +332,7 @@ func _arena_box(label: String, pos: Vector3, size: Vector3, col: Color, blocks_b
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh_node.mesh = mesh
-	mesh_node.material_override = _arena_material(col)
+	mesh_node.material_override = _arena_material(col, 0.86, 0.0, size.y)
 	mesh_node.position.y = size.y * 0.5
 	holder.add_child(mesh_node)
 	if blocks_build:
@@ -314,7 +352,7 @@ func _arena_cylinder(label: String, pos: Vector3, radius: float, height: float, 
 	mesh.bottom_radius = radius
 	mesh.height = height
 	mesh_node.mesh = mesh
-	mesh_node.material_override = _arena_material(col, 0.58, 0.12)
+	mesh_node.material_override = _arena_material(col, 0.58, 0.12, height)
 	mesh_node.position.y = height * 0.5
 	holder.add_child(mesh_node)
 	if blocks_build:
@@ -343,12 +381,12 @@ void fragment() {
 	vec2 cell = floor(uv);
 	float checker = mod(cell.x + cell.y, 2.0);
 	float seed = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-	vec3 tile = mix(vec3(0.24, 0.27, 0.32), vec3(0.30, 0.33, 0.39), checker) * (0.94 + 0.12 * seed);
+	vec3 tile = mix(vec3(0.18, 0.21, 0.26), vec3(0.23, 0.26, 0.32), checker) * (0.94 + 0.12 * seed);
 	float grain = fract(sin(dot(floor(wpos.xz * 14.0), vec2(12.9898, 78.233))) * 43758.5453);
 	tile *= 0.97 + 0.06 * grain;
 	float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
 	float grout = 1.0 - smoothstep(0.02, 0.045, edge);
-	vec3 col = mix(tile, vec3(0.13, 0.145, 0.175), grout * 0.85);
+	vec3 col = mix(tile, vec3(0.10, 0.115, 0.145), grout * 0.85);
 	vec2 q = abs(wpos.xz) / (arena * 0.5);
 	float vig = smoothstep(0.55, 1.05, max(q.x, q.y));
 	ALBEDO = col * (1.0 - 0.45 * vig);
@@ -368,7 +406,7 @@ void fragment() {
 		_arena_box("south_counter_segment", Vector3(side * W * 0.245, 0, D * 0.46), Vector3(W * 0.43, 1.05, 1.15), Color(0.28, 0.16, 0.11), true)
 		_arena_box("west_counter_segment", Vector3(-W * 0.47, 0, side * D * 0.235), Vector3(1.1, 1.2, D * 0.43), Color(0.34, 0.2, 0.13), true)
 		_arena_box("east_counter_segment", Vector3(W * 0.47, 0, side * D * 0.235), Vector3(1.1, 1.2, D * 0.43), Color(0.34, 0.2, 0.13), true)
-		var steel := Color(0.6, 0.63, 0.67)
+		var steel := Color(0.4, 0.42, 0.46)
 		_arena_box("north_counter_top", Vector3(side * W * 0.245, 1.35, -D * 0.46), Vector3(W * 0.43 + 0.1, 0.12, 1.5), steel, false)
 		_arena_box("south_counter_top", Vector3(side * W * 0.245, 1.05, D * 0.46), Vector3(W * 0.43 + 0.1, 0.12, 1.3), steel, false)
 		_arena_box("west_counter_top", Vector3(-W * 0.47, 1.2, side * D * 0.235), Vector3(1.25, 0.12, D * 0.43 + 0.1), steel, false)
@@ -435,22 +473,44 @@ void fragment() {
 		disc_mesh.bottom_radius = 1.35
 		disc_mesh.height = 0.035
 		medallion.mesh = disc_mesh
-		medallion.material_override = _arena_material(Color(0.49, 0.31, 0.19), 0.72, 0.08)
+		medallion.material_override = _arena_material(Color(0.36, 0.3, 0.26), 0.72, 0.08, 0.035)
 		medallion.position = landmark
 		add_child(medallion)
 	# Warm key light plus cool fill gives the arena depth without glossy toy-plastic highlights.
 	var env_node := get_node_or_null("WorldEnvironment")
 	if env_node != null and env_node.environment != null:
-		env_node.environment.ambient_light_energy = 0.45
+		env_node.environment.ambient_light_color = Color(0.62, 0.72, 0.9)
+		env_node.environment.ambient_light_energy = 0.38
 		env_node.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env_node.environment.tonemap_white = 2.2
+		env_node.environment.background_color = Color(0.05, 0.055, 0.075)
+		var sky := Sky.new()
+		var sky_mat := ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color(0.75, 0.8, 0.92)
+		sky_mat.sky_horizon_color = Color(0.95, 0.88, 0.78)
+		sky_mat.ground_bottom_color = Color(0.25, 0.24, 0.28)
+		sky_mat.ground_horizon_color = Color(0.6, 0.56, 0.52)
+		sky.sky_material = sky_mat
+		env_node.environment.sky = sky
+		env_node.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var key_light := get_node_or_null("DirectionalLight3D")
 	if key_light is DirectionalLight3D:
-		key_light.light_energy = 0.78
+		key_light.light_energy = 0.95
 		key_light.light_color = Color(1.0, 0.94, 0.86)
 		key_light.shadow_enabled = true
 		key_light.shadow_blur = 1.6
 		key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		key_light.directional_shadow_max_distance = 120.0
+	var fill_light := DirectionalLight3D.new()
+	fill_light.rotation_degrees = Vector3(-30.0, 140.0, 0.0)
+	fill_light.light_color = Color(0.7, 0.82, 1.0)
+	fill_light.light_energy = 0.25
+	add_child(fill_light)
+	var back_light := DirectionalLight3D.new()
+	back_light.rotation_degrees = Vector3(-20.0, 180.0, 0.0)
+	back_light.light_color = Color(1.0, 0.9, 0.75)
+	back_light.light_energy = 0.4
+	add_child(back_light)
 
 
 func _decor(file: String, p: Vector3, sc: float, lift: float, radius: float) -> void:
@@ -474,27 +534,35 @@ func _place_arena_objectives() -> void:
 
 
 func _make_stove(p: Vector3) -> void:
-	var holder := _arena_box("cheese_stove", p, Vector3(1.3, 0.85, 1.3), Color(0.5, 0.52, 0.56), true)
-	var top := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.5
-	cm.bottom_radius = 0.5
-	cm.height = 0.08
-	top.mesh = cm
+	# the golden cheese pedestal with a skillet on it; a ring at its foot shows whether it is paying
+	var holder := _prop("altar.glb", p, 1.2, 0.0)
+	var skillet: Node3D = _glb("pan.glb").instantiate()
+	holder.add_child(skillet)
+	_matte(skillet)
+	skillet.scale = Vector3.ONE * 0.7
+	skillet.position = Vector3(-0.15, 1.16, 0.0)
+	skillet.rotation.y = 0.6
+	blocks.append(p)
+	arena_solids.append({"pos": p, "half": Vector2(0.8, 0.8)})
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.0
+	torus.outer_radius = 1.14
+	ring.mesh = torus
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 0.78, 0.2)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.7, 0.15)
 	mat.emission_energy_multiplier = 1.2
-	top.material_override = mat
-	top.position.y = 0.89
-	holder.add_child(top)
+	ring.material_override = mat
+	ring.position.y = 0.04
+	holder.add_child(ring)
 	var icon := Sprite3D.new()
 	icon.texture = load(A + "ui/cheese.png")
-	icon.pixel_size = 0.007
+	icon.pixel_size = 0.0065
 	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	icon.shaded = false
-	icon.position.y = 1.55
+	icon.position.y = 2.05
 	holder.add_child(icon)
 	stoves.append({"pos": p, "mat": mat, "icon": icon, "t": 0.0, "safe": true})
 
@@ -513,6 +581,7 @@ func _make_boost(p: Vector3) -> void:
 	ring.material_override = mat
 	ring.position = Vector3(p.x, 0.03, p.z)
 	add_child(ring)
+	_prop("gear.glb", Vector3(p.x, 0.0, p.z), 2.5, 0.082)
 	var glow := _disc(0.95, Color(1.0, 0.55, 0.15, 0.22))
 	glow.position = Vector3(p.x, 0.02, p.z)
 	glow.visible = true
@@ -584,23 +653,34 @@ func _shadow(parent: Node3D, r: float) -> void:
 	parent.add_child(s)
 
 
-func _matte(n: Node) -> void:
-	# the turret models carry metal and normal maps that turn them black without reflections; light them as plain painted surfaces
+func _matte(n: Node, character: bool = false, bag = null) -> void:
+	# Each model has one baked colour texture and no metal, roughness or normal map, so the look is set per model:
+	# characters stay rough with a rim that lifts them off the floor, turrets and props get one light sheen that picks up the sky.
 	if n is MeshInstance3D:
 		var mi: MeshInstance3D = n
 		for i in mi.mesh.get_surface_count():
 			var mat: Material = mi.mesh.surface_get_material(i)
 			if mat is BaseMaterial3D:
 				var m2: BaseMaterial3D = mat.duplicate()
-				m2.metallic = 0.0
 				m2.metallic_texture = null
-				m2.roughness = 0.85
 				m2.roughness_texture = null
 				m2.normal_enabled = false
 				m2.ao_enabled = false
+				m2.rim_enabled = true
+				m2.rim_tint = 0.35
+				if character:
+					m2.metallic = 0.0
+					m2.roughness = 0.85
+					m2.rim = 0.3
+				else:
+					m2.metallic = 0.18
+					m2.roughness = 0.42
+					m2.rim = 0.22
 				mi.set_surface_override_material(i, m2)
+				if bag != null:
+					bag.append(m2)
 	for c in n.get_children():
-		_matte(c)
+		_matte(c, character, bag)
 
 
 func _anims(inst: Node3D) -> AnimationPlayer:
@@ -619,6 +699,7 @@ func _make_chef() -> void:
 	holder.add_child(turn)
 	var inst: Node3D = _glb("chef.glb").instantiate()
 	turn.add_child(inst)
+	_matte(inst, true)
 	var sc: float = CHEF_H / 1.7
 	inst.scale = Vector3.ONE * sc
 	var anim: AnimationPlayer = _anims(inst)
@@ -656,6 +737,8 @@ func _spawn_rat(kind: String) -> void:
 	holder.add_child(turn)
 	var inst: Node3D = _glb(String(kd[0])).instantiate()
 	turn.add_child(inst)
+	var skin_mats: Array = []
+	_matte(inst, true, skin_mats)
 	var sz: float = randf_range(0.93, 1.08) if kind == "rat" else 1.0
 	var sc: float = hgt / 1.7 * sz
 	inst.scale = Vector3.ONE * sc
@@ -685,7 +768,7 @@ func _spawn_rat(kind: String) -> void:
 	holder.position = routes[ri][0][0]
 	rats.append({"k": kind, "ri": ri, "f": 0.0, "node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
 		"nat": float(kd[2]) * 1.12 * sc / wl, "slowf": 0.5, "pos": holder.position, "side": randf_range(-0.28, 0.28) if kind != "king" else 0.0, "sc": sc,
-		"back": false, "aggro": false, "prio": 0.0, "sprung": [], "hot": 0.0, "cara": 0.0, "dash": 0.0, "dashed": [], "zb": 1.0, "switched": false, "spd": float(kd[4]) * 1.12, "reward": int(kd[5]), "lives": int(kd[6]), "dmg": float(kd[7]), "bite": randf(), "reach": hgt * 0.35})
+		"back": false, "aggro": false, "prio": 0.0, "sprung": [], "hot": 0.0, "cara": 0.0, "dash": 0.0, "dashed": [], "zb": 1.0, "switched": false, "spd": float(kd[4]) * 1.12, "reward": int(kd[5]), "lives": int(kd[6]), "dmg": float(kd[7]), "bite": randf(), "reach": hgt * 0.35, "mats": skin_mats, "flash": 0.0})
 
 
 func _along(ri: int, d: float) -> Array:
@@ -1004,11 +1087,16 @@ func _set_model(t: Dictionary) -> void:
 	var th: float = float(TOWER_H[int(t["lv"]) - 1])
 	if t["kind"] == "meat" and int(t["lv"]) == 3:
 		# the pack's level-3 catapult is used as it comes: centred on its middle, 0.82 tall
-		_matte(m)
 		m.scale = Vector3.ONE * th / 0.82
 		m.position.y = 0.41 * th / 0.82
 	else:
 		m.scale = Vector3.ONE * th
+		if t["kind"] == "meat":
+			var loaded: Node3D = _glb("ball.glb").instantiate()
+			m.add_child(loaded)
+			loaded.scale = Vector3.ONE * 0.36
+			loaded.position = Vector3(0.0, 0.8, 0.0)
+	_matte(m)
 	t["model"] = m
 	var top: Node3D = t["top"]
 	top.scale = Vector3.ONE * 0.3
@@ -1053,7 +1141,7 @@ func _fx_mat(col: Color, add: bool) -> StandardMaterial3D:
 func _flash(p: Vector3, col: Color, size: float, life: float) -> void:
 	var q := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(size, size)
+	qm.size = Vector2(size, size) * 1.6
 	q.mesh = qm
 	var m: StandardMaterial3D = _fx_mat(col, true)
 	m.albedo_texture = glow_tex
@@ -1073,12 +1161,13 @@ func _flash(p: Vector3, col: Color, size: float, life: float) -> void:
 
 func _burst(p: Vector3, col: Color, n: int, speed: float) -> void:
 	var ps := CPUParticles3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.07
-	sm.height = 0.14
-	sm.radial_segments = 6
-	sm.rings = 3
-	sm.material = _fx_mat(col, false)
+	var sm := QuadMesh.new()
+	sm.size = Vector2(0.42, 0.42)
+	var spark: StandardMaterial3D = _fx_mat(col.lightened(0.15), true)
+	spark.albedo_texture = glow_tex
+	spark.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	spark.billboard_keep_scale = true
+	sm.material = spark
 	ps.mesh = sm
 	ps.amount = n
 	ps.lifetime = 0.4
@@ -1086,8 +1175,8 @@ func _burst(p: Vector3, col: Color, n: int, speed: float) -> void:
 	ps.explosiveness = 1.0
 	ps.direction = Vector3(0, 1, 0)
 	ps.spread = 75.0
-	ps.initial_velocity_min = speed * 0.5
-	ps.initial_velocity_max = speed
+	ps.initial_velocity_min = speed * 0.65
+	ps.initial_velocity_max = speed * 1.3
 	ps.gravity = Vector3(0, -11.0, 0)
 	ps.scale_amount_min = 0.5
 	ps.scale_amount_max = 1.2
@@ -1107,14 +1196,14 @@ func _ring(p: Vector3, col: Color, r: float) -> void:
 	tm.rings = 40
 	tm.ring_segments = 6
 	q.mesh = tm
-	var m: StandardMaterial3D = _fx_mat(col, false)
+	var m: StandardMaterial3D = _fx_mat(col.lightened(0.2), true)
 	q.material_override = m
 	add_child(q)
 	q.position = Vector3(p.x, 0.08, p.z)
 	q.scale = Vector3(0.3, 0.1, 0.3)
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(q, "scale", Vector3(r, 0.1, r), 0.35).set_ease(Tween.EASE_OUT)
+	tw.tween_property(q, "scale", Vector3(r * 1.25, 0.16, r * 1.25), 0.35).set_ease(Tween.EASE_OUT)
 	tw.tween_property(m, "albedo_color:a", 0.0, 0.35)
 	tw.chain().tween_callback(q.queue_free)
 
@@ -1150,6 +1239,11 @@ func _damage(r: Dictionary, dmg: float, slowf: float, col: Color = Color(1.0, 0.
 	r["bar"].visible = true
 	r["bar"].scale.x = clampf(r["hp"] / r["max"], 0.02, 1.0)
 	_number(r["pos"], dmg, col, big)
+	r["flash"] = 0.08
+	for fm in r["mats"]:
+		fm.emission_enabled = true
+		fm.emission = Color(1.0, 0.93, 0.8)
+		fm.emission_energy_multiplier = 0.38
 	var inst: Node3D = r["inst"]
 	var tw := inst.create_tween()
 	tw.tween_property(inst, "scale", Vector3.ONE * r["sc"] * 1.2, 0.05)
@@ -1253,7 +1347,7 @@ func _process(dt: float) -> void:
 func _camera_follow(dt: float) -> void:
 	if cam == null or chef.is_empty():
 		return
-	var pr := deg_to_rad(PITCH)
+	var pr := deg_to_rad(CAM_PITCH)
 	var back := 64.0
 	var target := Vector3(chef["pos"].x, back * sin(pr), chef["pos"].z + back * cos(pr))
 	cam.position = cam.position.lerp(target, minf(1.0, dt * 3.2))
@@ -1298,6 +1392,11 @@ func _waves(dt: float) -> void:
 
 func _rats(dt: float) -> void:
 	for r in rats.duplicate():
+		if r["flash"] > 0.0:
+			r["flash"] -= dt
+			if r["flash"] <= 0.0:
+				for fm in r["mats"]:
+					fm.emission_enabled = false
 		if r["dead"]:
 			r["t"] += dt
 			if r["t"] > 2.2:
@@ -2648,10 +2747,10 @@ func _tap(sp: Vector2) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and menu == null:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera_zoom = clampf(camera_zoom - 2.0, 8.5, 22.0)
+			camera_zoom = clampf(camera_zoom - 2.0, 7.5, 16.0)
 			return
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera_zoom = clampf(camera_zoom + 2.0, 8.5, 22.0)
+			camera_zoom = clampf(camera_zoom + 2.0, 7.5, 16.0)
 			return
 		elif ev.button_index == MOUSE_BUTTON_RIGHT:
 			want_attack = true
@@ -2687,7 +2786,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var pinch_keys := touch_from.keys()
 			var pinch_distance: float = touch_from[pinch_keys[0]][2].distance_to(touch_from[pinch_keys[1]][2])
 			if pinch_last_distance > 0.0:
-				camera_zoom = clampf(camera_zoom - (pinch_distance - pinch_last_distance) * 0.025, 8.5, 22.0)
+				camera_zoom = clampf(camera_zoom - (pinch_distance - pinch_last_distance) * 0.025, 7.5, 16.0)
 			pinch_last_distance = pinch_distance
 		if ev.index != joy_id:
 			return

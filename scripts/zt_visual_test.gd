@@ -68,7 +68,7 @@ void fragment() {
 	vec2 f = fract(uv);
 	vec2 cell = floor(uv);
 	float checker = mod(cell.x + cell.y, 2.0);
-	vec3 tile = mix(vec3(0.24, 0.27, 0.32), vec3(0.30, 0.33, 0.39), checker);
+	vec3 tile = mix(vec3(0.18, 0.21, 0.26), vec3(0.23, 0.26, 0.32), checker);
 	float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
 	float grout = 1.0 - smoothstep(0.02, 0.045, edge);
 	ALBEDO = mix(tile, vec3(0.13, 0.145, 0.175), grout * 0.85);
@@ -80,7 +80,7 @@ void fragment() {
 	floor_node.material_override = fm
 	stage.add_child(floor_node)
 	# the cast: chef, rats and the rat king in front, the three turrets at level 1 and level 3 behind, props to the side
-	_actor("chef.glb", Vector3(-4.0, 0, 0), 1.35 / 1.7, 0.35, "idle")
+	_actor("chef.glb", Vector3(-4.0, 0, 0), 1.45 / 1.7, 0.35, "idle")
 	_actor("rat.glb", Vector3(-0.6, 0, 0.2), 0.95 / 1.7, -0.4, "walk")
 	flash_rat = _actor("rat.glb", Vector3(0.9, 0, 0.6), 0.95 / 1.7, 0.5, "walk")
 	_actor("cheese.glb", Vector3(-1.6, 0, -1.4), 1.0 / 1.7, 0.2, "walk")
@@ -163,7 +163,7 @@ func _look(after: bool) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	if after:
 		env.ambient_light_color = Color(0.62, 0.72, 0.9)
-		env.ambient_light_energy = 0.5
+		env.ambient_light_energy = 0.38
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.tonemap_white = 2.2
 		var sky := Sky.new()
@@ -176,7 +176,7 @@ func _look(after: bool) -> void:
 		env.sky = sky
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		key.light_color = Color(1.0, 0.94, 0.86)
-		key.light_energy = 1.0
+		key.light_energy = 0.95
 		key.shadow_enabled = true
 		key.shadow_blur = 1.6
 		key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -205,7 +205,7 @@ func _look(after: bool) -> void:
 			m2.rim_tint = 0.35
 			if e["character"]:
 				m2.metallic = 0.0
-				m2.roughness = 0.88
+				m2.roughness = 0.85
 				m2.rim = 0.3
 			else:
 				# one baked colour texture per model and no metal or roughness map, so the whole model shares one sheen
@@ -231,8 +231,8 @@ func _flash(on: bool) -> void:
 		if flash_rat.is_ancestor_of(mi):
 			var m2: BaseMaterial3D = mi.get_surface_override_material(e["i"])
 			m2.emission_enabled = on
-			m2.emission = Color(1, 1, 1)
-			m2.emission_energy_multiplier = 0.9
+			m2.emission = Color(1.0, 0.93, 0.8)
+			m2.emission_energy_multiplier = 0.38
 
 
 func _shot_view(n: int) -> void:
@@ -251,7 +251,7 @@ func _shot_view(n: int) -> void:
 		# the game's own angle: orthographic, pitched 50 degrees
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = 11.5
-		var pr: float = deg_to_rad(50.0)
+		var pr: float = deg_to_rad(44.0)
 		cam.position = Vector3(3.6, 40.0 * sin(pr), -0.4 + 40.0 * cos(pr))
 		cam.rotation = Vector3(-pr, 0.0, 0.0)
 
@@ -291,7 +291,7 @@ func _run_audit() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	await _save("va_4_arena.png")
-	arena.set("camera_zoom", 10.5)
+	arena.set("camera_zoom", 8.6)
 	Engine.time_scale = 4.0
 	for i in 150:
 		await get_tree().process_frame
