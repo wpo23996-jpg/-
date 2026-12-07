@@ -1,5 +1,5 @@
 name: zaotai-clean-preview
-# Runs the original game (stage select and zt_game level 1) in Godot 4.3 and publishes log, screenshots and video
+# Runs the lobby and both battle modes in Godot 4.3 on a Linux runner and publishes logs, screenshots and video
 # to the zaotai-clean-preview branch. It never touches zaotai or zaotai-preview.
 on:
   push:
@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   render:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
@@ -25,13 +25,26 @@ jobs:
           for try in 1 2 3; do
             timeout 420 sudo apt-get install -y -qq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0 libegl1 ffmpeg fonts-noto-cjk unzip libxcursor1 libxinerama1 libxrandr2 libxi6 libfontconfig1 libpulse0 libasound2t64 && break || sleep 5
           done
+      - name: Godot 4.3 from the cache
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-4.3-stable-linux-x86_64
       - name: Download Godot 4.3
+        if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
           curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           unzip -q godot.zip
           mv Godot_v4.3-stable_linux.x86_64 "$HOME/godot"
           chmod +x "$HOME/godot"
           rm godot.zip
+      - name: Imported assets from the cache
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ hashFiles('assets/**', 'project.godot') }}
+          restore-keys: godot-import-
       - name: Import assets
         run: timeout 900 "$HOME/godot" --headless --path . --import > import_log.txt 2>&1 || true
       - name: Run and record the game

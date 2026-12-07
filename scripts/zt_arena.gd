@@ -11,8 +11,9 @@ const SAVE: String = "user://zt_save.cfg"
 const COLS: int = 16
 const ROWS: int = 10
 const CELL: float = 2.0
-const CHEF_SCALE: float = 1.15
-const RAT_SCALE: float = 0.72
+const CHEF_SCALE: float = 1.9
+const RAT_SCALE: float = 1.2
+const REACH: float = 3.7
 
 # . floor  I island  C crate  B bush  P turret pad  S rat hole  G cheese store  H chef  O pot
 const GUARD_MAPS: Array = [
@@ -419,14 +420,14 @@ func _build_world() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	# a strong cool ambient is what keeps the shadows pale blue-violet instead of black
 	e.ambient_light_color = Color(0.74, 0.76, 1.0)
-	e.ambient_light_energy = 0.95
+	e.ambient_light_energy = 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52.0, 38.0, 0.0)
 	sun.light_color = Color(1.0, 0.97, 0.9)
-	sun.light_energy = 1.05
+	sun.light_energy = 0.72
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.55
 	sun.directional_shadow_max_distance = 60.0
@@ -671,8 +672,8 @@ func _make_chef() -> void:
 	if file == "chef.glb":
 		Outfit.apply(inst, skin)
 		Outfit.aura(inst, skin)
-	holder.add_child(_disc(Color(0.2, 0.9, 1.0, 0.22), 0.8))
-	holder.add_child(_ring(Color(0.25, 0.95, 1.0, 0.95), 0.86, 0.1))
+	holder.add_child(_disc(Color(0.2, 0.9, 1.0, 0.22), 1.1))
+	holder.add_child(_ring(Color(0.25, 0.95, 1.0, 0.95), 1.18, 0.13))
 	dust = CPUParticles3D.new()
 	var puff := SphereMesh.new()
 	puff.radius = 0.11
@@ -705,7 +706,7 @@ func _make_chef() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half: float = 0.87
-	var reach: float = 3.0
+	var reach: float = REACH
 	var segs: int = 14
 	for i in segs:
 		var a0: float = lerpf(-half, half, float(i) / float(segs))
@@ -850,14 +851,14 @@ func _process(dt: float) -> void:
 
 func _camera(real: float) -> void:
 	var want: Vector3 = chef["pos"] + chef["vel"] * 0.35
-	want.x = clampf(want.x, -6.5, 6.5)
-	want.z = clampf(want.z, -4.2, 4.6)
+	want.x = clampf(want.x, -5.5, 5.5)
+	want.z = clampf(want.z, -4.0, 5.0)
 	want.y = 0.0
 	cam_at = cam_at.lerp(want, 1.0 - exp(-real * 5.0))
 	shake = maxf(0.0, shake - real * 1.6)
 	var jolt: Vector3 = shake_dir * shake + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * shake * 0.35
-	# high and almost straight on: 15 up, 8.2 back
-	cam.position = cam_at + Vector3(0.0, 15.0, 8.2) + jolt
+	# high and straight on: 14 up, 10.5 back
+	cam.position = cam_at + Vector3(0.0, 14.0, 10.5) + jolt
 	cam.look_at(cam_at + jolt, Vector3.UP)
 
 
@@ -904,12 +905,11 @@ func _chef(dt: float) -> void:
 	var mv := Vector3(joy.x, 0.0, joy.y)
 	var desired: Vector3 = mv * 6.2
 	chef["vel"] = chef["vel"].lerp(desired, 1.0 - exp(-dt * (11.0 if mv.length() > 0.05 else 14.0)))
-	chef["pos"] = _push_out(chef["pos"] + chef["vel"] * dt, 0.55)
+	chef["pos"] = _push_out(chef["pos"] + chef["vel"] * dt, 0.7)
 	if chef["state"] != "attack" and mv.length() > 0.1:
 		chef["yaw"] = lerp_angle(chef["yaw"], atan2(mv.x, mv.z), 1.0 - exp(-dt * 16.0))
 	dust.emitting = chef["vel"].length() > 2.2
 	# a press is remembered for 0.12 s, so one made just before a swing ends still comes out
-	atk_buf = maxf(0.0, atk_buf - dt)
 	if chef["state"] == "attack":
 		chef["t"] += dt
 		if chef["t"] >= 0.1 and not chef["hit"]:
@@ -945,9 +945,10 @@ func _chef(dt: float) -> void:
 		if anim != null and anim.has_animation("attack"):
 			anim.play("attack", 0.03)
 		_sfx("swing")
-		_slash(chef["pos"], chef["yaw"], Color(1.0, 0.8, 0.25), 3.0)
+		_slash(chef["pos"], chef["yaw"], Color(1.0, 0.8, 0.25), REACH)
 		if demo:
 			print("ZTEVENT swing frame=", Engine.get_process_frames())
+	atk_buf = maxf(0.0, atk_buf - dt)
 	if chef["state"] != "attack" and anim != null:
 		var want_anim: String = "walk" if chef["vel"].length() > 1.2 else "idle"
 		if anim.has_animation(want_anim) and anim.current_animation != want_anim:
@@ -961,7 +962,7 @@ func _chef(dt: float) -> void:
 	# crates and cheese
 	if mode == "cheese":
 		for ch in cheeses.duplicate():
-			if not ch["fly"] and ch["pos"].distance_to(chef["pos"]) < 1.15:
+			if not ch["fly"] and ch["pos"].distance_to(chef["pos"]) < 1.5:
 				ch["node"].queue_free()
 				cheeses.erase(ch)
 				held += 1
@@ -973,12 +974,12 @@ func _chef(dt: float) -> void:
 
 func _swing_lands(ult: bool) -> void:
 	var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
-	var reach: float = 4.8 if ult else 3.0
+	var reach: float = 5.6 if ult else REACH
 	var hit_any: bool = false
 	if ult:
-		_slash(chef["pos"], chef["yaw"], Color(1.0, 0.4, 0.1), 4.8)
-		_slash(chef["pos"], chef["yaw"] + PI, Color(1.0, 0.4, 0.1), 4.8)
-		_wave_ring(chef["pos"], Color(1.0, 0.55, 0.15), 4.8)
+		_slash(chef["pos"], chef["yaw"], Color(1.0, 0.4, 0.1), 5.6)
+		_slash(chef["pos"], chef["yaw"] + PI, Color(1.0, 0.4, 0.1), 5.6)
+		_wave_ring(chef["pos"], Color(1.0, 0.55, 0.15), 5.6)
 		_pop(chef["pos"] + Vector3(0, 1.2, 0), "烈焰大颠勺", Color(1.0, 0.75, 0.2), true)
 		_sfx("boom")
 		if demo:
@@ -1030,7 +1031,7 @@ func _swing_lands(ult: bool) -> void:
 func _hurt(r: Dictionary, dmg: float, push: Vector3, by_chef: bool) -> void:
 	r["hp"] -= dmg
 	r["push"] = push
-	_pop(r["pos"] + Vector3(0, 0.9, 0), str(int(dmg)), Color(1.0, 0.85, 0.3) if by_chef else Color(1, 1, 1), by_chef)
+	_pop(r["pos"] + Vector3(0, 1.6, 0), str(int(dmg)), Color(1.0, 0.85, 0.3) if by_chef else Color(1, 1, 1), by_chef)
 	if by_chef:
 		_burst(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.9, 0.5), 12, 5.0)
 		# squash, stretch, settle
@@ -1091,8 +1092,8 @@ func _spawn_rat(at: Vector3, hp: float, speed: float) -> void:
 			anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if an == "walk" else Animation.LOOP_NONE
 		if anim.has_animation("walk"):
 			anim.play("walk")
-	holder.add_child(_disc(Color(1.0, 0.3, 0.25, 0.2), 0.62))
-	holder.add_child(_ring(Color(1.0, 0.35, 0.3, 0.95), 0.66, 0.08))
+	holder.add_child(_disc(Color(1.0, 0.3, 0.25, 0.2), 0.9))
+	holder.add_child(_ring(Color(1.0, 0.35, 0.3, 0.95), 0.96, 0.11))
 	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "pos": at, "hp": hp, "max": hp, "speed": speed, "dead": false,
 		"push": Vector3.ZERO, "slow": 0.0, "bite": 0.0, "carry": 0, "full": inst.scale, "yaw": 0.0})
 
@@ -1111,7 +1112,7 @@ func _rats(dt: float) -> void:
 		var pos: Vector3 = r["pos"]
 		var c: Vector2i = _pos_cell(pos)
 		var target: Vector3 = _cell_pos(_next_step(c))
-		if mode == "cheese" and chef["down"] <= 0.0 and pos.distance_to(chef["pos"]) < 2.4:
+		if mode == "cheese" and chef["down"] <= 0.0 and pos.distance_to(chef["pos"]) < 2.8:
 			target = chef["pos"]
 		var to: Vector3 = target - pos
 		to.y = 0.0
@@ -1126,9 +1127,9 @@ func _rats(dt: float) -> void:
 			if not is_same(o, r) and not o["dead"]:
 				var gap: Vector3 = pos - o["pos"]
 				gap.y = 0.0
-				if gap.length() < 0.8 and gap.length() > 0.001:
-					pos += gap.normalized() * (0.8 - gap.length()) * 0.5
-		pos = _push_out(pos, 0.42)
+				if gap.length() < 1.2 and gap.length() > 0.001:
+					pos += gap.normalized() * (1.2 - gap.length()) * 0.5
+		pos = _push_out(pos, 0.6)
 		r["pos"] = pos
 		r["node"].position = pos
 		r["turn"].rotation.y = r["yaw"]
@@ -1141,7 +1142,7 @@ func _rats(dt: float) -> void:
 				_pop(pos, "-1", Color(1.0, 0.35, 0.3), true)
 				continue
 		else:
-			if chef["down"] <= 0.0 and float(chef["safe"]) <= 0.0 and float(r["bite"]) <= 0.0 and pos.distance_to(chef["pos"]) < 1.2:
+			if chef["down"] <= 0.0 and float(chef["safe"]) <= 0.0 and float(r["bite"]) <= 0.0 and pos.distance_to(chef["pos"]) < 1.7:
 				r["bite"] = 0.9
 				_chef_hurt(9.0)
 				var an: AnimationPlayer = r["anim"]
@@ -1154,7 +1155,7 @@ func _rats(dt: float) -> void:
 					cheeses.erase(ch)
 					r["carry"] = int(r["carry"]) + 1
 					var badge := Node3D.new()
-					badge.position.y = 1.5
+					badge.position.y = 2.4
 					r["node"].add_child(badge)
 					_cheese_mesh(badge, 0.5)
 
@@ -1225,7 +1226,7 @@ func _build(kind: String) -> void:
 	var node: Node3D = p["node"]
 	var inst: Node3D = load(A + ("chili_a.glb" if kind == "chili" else "honey_a.glb")).instantiate()
 	node.add_child(inst)
-	_fit(inst, 1.9)
+	_fit(inst, 2.6)
 	var full: Vector3 = inst.scale
 	inst.scale = full * 0.2
 	var tw := inst.create_tween()
@@ -1475,7 +1476,7 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 	q.material_override = m
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(q)
-	q.position = at + Vector3(0.0, 0.8, 0.0)
+	q.position = at + Vector3(0.0, 1.3, 0.0)
 	q.scale = Vector3(reach, 1.0, reach)
 	q.rotation.y = yaw - 0.8
 	var tw := create_tween()
@@ -1684,14 +1685,14 @@ func _draw_hud() -> void:
 	# bars over heads, drawn flat so they stay crisp
 	for r in rats:
 		if not r["dead"]:
-			_bar(r["pos"] + Vector3(0, 1.75, 0), 62.0, float(r["hp"]) / float(r["max"]), Color(0.95, 0.25, 0.25))
+			_bar(r["pos"] + Vector3(0, 2.5, 0), 70.0, float(r["hp"]) / float(r["max"]), Color(0.95, 0.25, 0.25))
 	if chef["down"] <= 0.0:
-		var p: Vector2 = _bar(chef["pos"] + Vector3(0, 2.75, 0), 84.0, float(chef["hp"]) / 100.0, Color(0.3, 0.9, 0.3))
+		var p: Vector2 = _bar(chef["pos"] + Vector3(0, 3.9, 0), 92.0, float(chef["hp"]) / 100.0, Color(0.3, 0.9, 0.3))
 		for i in 3:
-			var seg := Rect2(p.x - 42.0 + 29.0 * float(i), p.y + 16.0, 26.0, 8.0)
+			var seg := Rect2(p.x - 46.0 + 32.0 * float(i), p.y + 16.0, 28.0, 8.0)
 			hud.draw_rect(seg.grow(2.0), Color(0.1, 0.12, 0.22, 0.9))
 			var fill: float = clampf(float(chef["ammo"]) - float(i), 0.0, 1.0)
-			hud.draw_rect(Rect2(seg.position, Vector2(26.0 * fill, 8.0)), Color(1.0, 0.6, 0.15))
+			hud.draw_rect(Rect2(seg.position, Vector2(28.0 * fill, 8.0)), Color(1.0, 0.6, 0.15))
 	if mode == "cheese":
 		var vs0: Vector2 = get_viewport().get_visible_rect().size
 		var pill := Rect2(vs0.x * 0.5 - 130.0, 12.0, 260.0, 62.0)
@@ -1869,6 +1870,7 @@ func _go(scene: String) -> void:
 func _demo(_dt: float) -> void:
 	var here: Vector3 = chef["pos"]
 	var goal: Vector3 = here
+	var stop: float = 2.2
 	var fight: Dictionary = _nearest_rat(here, 40.0)
 	if mode == "guard":
 		# spend on the nearest empty pad first, then go and meet the rats
@@ -1880,7 +1882,8 @@ func _demo(_dt: float) -> void:
 				want_pad = i
 		if want_pad != -1 and gold >= 60 and (fight.is_empty() or fight["pos"].distance_to(here) > 5.0):
 			goal = pads[want_pad]["pos"]
-			if best < 2.2:
+			stop = 1.9
+			if best < 2.25:
 				build_pad = want_pad
 				_build("chili" if want_pad % 2 == 0 else "honey")
 		elif not fight.is_empty():
@@ -1892,31 +1895,33 @@ func _demo(_dt: float) -> void:
 			if not ch["fly"] and Vector2(ch["pos"].x, ch["pos"].z).length() < safe_r - 1.0 and ch["pos"].distance_to(here) < best_c:
 				best_c = ch["pos"].distance_to(here)
 				near_c = ch
-		if not fight.is_empty() and fight["pos"].distance_to(here) < 3.4:
+		if not fight.is_empty() and fight["pos"].distance_to(here) < 3.6:
 			goal = fight["pos"]
 		elif not near_c.is_empty():
 			goal = near_c["pos"]
+			stop = 0.4
 		elif not fight.is_empty() and int(fight["carry"]) > 0:
 			goal = fight["pos"]
 		else:
 			goal = _cell_pos(pot_cell) + Vector3(0, 0, 2.6)
 		if Vector2(here.x, here.z).length() > safe_r - 1.5:
 			goal = Vector3.ZERO
+			stop = 0.5
 	# walk there along the open cells
 	var to: Vector3 = goal - here
 	to.y = 0.0
 	joy = Vector2.ZERO
-	if to.length() > 1.4:
+	if to.length() > stop:
 		var path_goal: Vector2i = _pos_cell(goal)
 		var step: Vector3 = _walk_toward(path_goal, goal)
 		joy = Vector2(step.x, step.z).normalized()
 	if not fight.is_empty():
 		var gap: Vector3 = fight["pos"] - here
 		gap.y = 0.0
-		if gap.length() < 2.7 and chef["state"] != "attack":
+		if gap.length() < REACH - 0.3 and chef["state"] != "attack":
 			atk_dir = gap
 			atk_buf = 0.12
-		if float(chef["energy"]) >= 100.0 and gap.length() < 3.6:
+		if float(chef["energy"]) >= 100.0 and gap.length() < 4.6:
 			want_ult = true
 
 
