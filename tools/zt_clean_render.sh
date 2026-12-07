@@ -10,6 +10,17 @@ xvfb-run -a -s "-screen 0 1280x720x24" timeout 200 "$GODOT" --path . --audio-dri
   --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 75 res://zt_menu.tscn > "$OUT/log_menu.txt" 2>&1
 [ -s "$OUT/raw.avi" ] && ffmpeg -loglevel error -y -sseof -0.2 -i "$OUT/raw.avi" -frames:v 1 -q:v 2 "$OUT/screen_menu.jpg"
 rm -f "$OUT/raw.avi"
+for pg in home modes levels workshop shop; do
+  xvfb-run -a -s "-screen 0 1280x720x24" timeout 200 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+    --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 60 res://zt_menu.tscn -- --page=$pg > "$OUT/log_page_$pg.txt" 2>&1
+  [ -s "$OUT/raw.avi" ] && ffmpeg -loglevel error -y -sseof -0.2 -i "$OUT/raw.avi" -frames:v 1 -q:v 2 "$OUT/page_$pg.jpg"
+  rm -f "$OUT/raw.avi"
+done
+# the end-of-battle card: level 1 played through at eight times speed, last frame kept
+xvfb-run -a -s "-screen 0 1280x720x24" timeout 500 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+  --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 1500 res://zt_game.tscn -- --demo --fast=8 --level=1 > "$OUT/window_result.txt" 2>&1
+[ -s "$OUT/raw.avi" ] && ffmpeg -loglevel error -y -sseof -0.2 -i "$OUT/raw.avi" -frames:v 1 -q:v 2 "$OUT/result_card.jpg"
+rm -f "$OUT/raw.avi"
 timeout 300 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 9000 res://zt_game.tscn -- --demo --fast=4 --level=1 --limit=1000 > "$OUT/headless_l1.txt" 2>&1
 xvfb-run -a -s "-screen 0 1280x720x24" timeout 500 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
   --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 1200 res://zt_game.tscn -- --demo --fast=2 --level=1 > "$OUT/window_l1.txt" 2>&1

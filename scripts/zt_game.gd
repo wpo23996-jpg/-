@@ -37,10 +37,10 @@ const STATS: Dictionary = {
 	"meat": [[60, 54.0, 1.15, 6.3, 1.0], [80, 85.0, 1.0, 6.9, 1.0], [120, 135.0, 0.85, 7.6, 1.0]]}
 const SPLASH: Array = [1.5, 1.8, 2.2]
 const GEARS8: Array = [[615, 255], [725, 400], [605, 520]]
-const NAMES: Dictionary = {"chili": "辣椒喷射器", "honey": "蜂蜜罐", "meat": "肉丸投石机"}
+const NAMES: Dictionary = {"chili": "辣椒", "honey": "蜂蜜", "meat": "肉丸"}
 const TOWER_H: Array = [1.1, 1.28, 1.5]
 const DEMO_STEPS: Array = [["build", "chili", 325, 430], ["build", "honey", 648, 455], ["up", 0], ["build", "chili", 880, 335], ["up", 1], ["up", 0], ["up", 2]]
-const CHEF_H: float = 1.7
+const CHEF_H: float = 1.35
 const CHEF_SPEED: float = 1.9
 
 var D: float = 0.0
@@ -120,6 +120,27 @@ var banner: Label
 var again: Button
 var joy_base: Panel
 var joy_knob: Panel
+var chef_velocity: Vector3 = Vector3.ZERO
+var chef_invuln: float = 0.0
+var chef_hidden_t: float = 0.0
+var chef_attack_cd: float = 0.0
+var wave_name_lab: Label
+var life_value_lab: Label
+var battle_toggle: Button
+var battle_panel: Control
+var speed_btn: Button
+var speed_index: int = 0
+var pause_btn: Button
+var paused_game: bool = false
+# permanent workshop levels and the chef's look, read from the save the front end writes
+var wk: Dictionary = {"chili": 1, "honey": 1, "meat": 1}
+var chef_skin: String = "classic"
+var tutorial_label: Label
+var tutorial_step: int = 0
+var tutorial_crate_done: bool = false
+var tutorial_marker: Node3D
+var tutorial_ring: MeshInstance3D
+var tutorial_t: float = 0.0
 
 
 func px(p: Array) -> Vector3:
@@ -143,6 +164,12 @@ func _ready() -> void:
 			time_limit = a.substr(8).to_float()
 		elif a.begins_with("--fast="):
 			Engine.time_scale = clampf(a.substr(7).to_float(), 1.0, 8.0)
+	if not demo:
+		var save := ConfigFile.new()
+		if save.load("user://zt_save.cfg") == OK:
+			for k in wk.keys():
+				wk[k] = clampi(int(save.get_value("workshop", k, 1)), 1, 5)
+			chef_skin = String(save.get_value("chef", "skin", "classic"))
 	D = 18.0 / sin(deg_to_rad(PITCH))
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var gr := Gradient.new()
@@ -227,6 +254,7 @@ func _ready() -> void:
 		chef["hp"] = 220.0
 		chef["max"] = 220.0
 	_build_hud()
+	_setup_tutorial()
 	_place_props()
 	_place_marks()
 	_make_ghosts()
@@ -280,11 +308,15 @@ func _anims(inst: Node3D) -> AnimationPlayer:
 func _make_chef() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
-	_shadow(holder, 0.42)
+	_shadow(holder, 0.32)
 	var turn := Node3D.new()
 	holder.add_child(turn)
 	var inst: Node3D = load(A + "chef.glb").instantiate()
 	turn.add_child(inst)
+	if chef_skin == "gold":
+		_tint(inst, Color(1.0, 0.86, 0.4))
+	elif chef_skin == "flame":
+		_tint(inst, Color(1.0, 0.6, 0.5))
 	var sc: float = CHEF_H / 1.7
 	inst.scale = Vector3.ONE * sc
 	var anim: AnimationPlayer = _anims(inst)
@@ -292,7 +324,7 @@ func _make_chef() -> void:
 	if anim != null and anim.has_animation("walk"):
 		wl = anim.get_animation("walk").length
 	holder.position = px([1080, 520])
-	chef = {"node": holder, "turn": turn, "anim": anim, "pos": holder.position, "state": "idle", "t": 0.0, "hit": false, "hp": 100.0, "max": 100.0, "down": 0.0, "calm": 9.0, "home": holder.position, "nat": 0.791 * sc / wl, "yaw": 0.0}
+	chef = {"node": holder, "turn": turn, "anim": anim, "pos": holder.position, "state": "idle", "t": 0.0, "hit": false, "hp": 100.0, "max": 100.0, "down": 0.0, "calm": 9.0, "home": holder.position, "nat": 0.791 * sc / wl, "yaw": 0.0, "hidden": false}
 	var bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.1, 0.13)
@@ -834,7 +866,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 		if chili:
 			s.scale = Vector3(0.8, 0.8, 3.2)
 	s.position = muzzle
-	shots.append({"node": s, "kind": t["kind"], "lv": int(t["lv"]), "target": r, "dmg": float(st[1]), "slowf": float(st[4]), "from": muzzle, "u": 0.0, "dur": maxf(dv.length() / (9.0 if t["kind"] == "honey" else 7.0), 0.3)})
+	shots.append({"node": s, "kind": t["kind"], "lv": int(t["lv"]), "target": r, "dmg": float(st[1]) * (1.0 + 0.08 * float(int(wk[t["kind"]]) - 1)), "slowf": float(st[4]), "from": muzzle, "u": 0.0, "dur": maxf(dv.length() / (9.0 if t["kind"] == "honey" else 7.0), 0.3)})
 	_flash(muzzle, Color(1.0, 0.62, 0.2) if chili else Color(1.0, 0.85, 0.3), 1.1 if chili else 0.8, 0.12)
 	t["kick"] = 1.0
 
@@ -849,6 +881,7 @@ func _process(dt: float) -> void:
 	_chef(dt)
 	_props(dt)
 	_ghosts(dt)
+	_tutorial_update(dt)
 	if tip_t > 0.0:
 		tip_t -= dt
 		if tip_t <= 0.0:
@@ -946,6 +979,11 @@ func _rats(dt: float) -> void:
 		var pd: Array = _along(r["ri"], r["d"])
 		var dir: Vector3 = pd[1] * (-1.0 if r["back"] else 1.0)
 		var pos: Vector3 = pd[0] + Vector3(dir.z, 0.0, -dir.x) * r["side"]
+		if r.has("knockback_t") and float(r["knockback_t"]) > 0.0:
+			r["knockback_t"] = maxf(0.0, float(r["knockback_t"]) - dt)
+			pos += r["knockback"] * dt
+			if r["knockback_t"] <= 0.0:
+				r["knockback"] = Vector3.ZERO
 		r["pos"] = pos
 		r["node"].position = pos
 		# painted conveyors carry rats faster while they are on them; arrow tiles set off a short sprint, once each
@@ -969,7 +1007,7 @@ func _rats(dt: float) -> void:
 			r["anim"].speed_scale = clampf(sp / r["nat"], 0.0, 2.4)
 		# rats snap at the chef when they pass him
 		r["bite"] -= dt
-		if chef["down"] <= 0.0 and r["bite"] <= 0.0 and pos.distance_to(chef["pos"]) < 0.75 + float(r["reach"]):
+		if chef["down"] <= 0.0 and chef_invuln <= 0.0 and r["bite"] <= 0.0 and pos.distance_to(chef["pos"]) < 0.75 + float(r["reach"]):
 			r["bite"] = 1.0
 			chef["hp"] -= float(r["dmg"])
 			chef["calm"] = 0.0
@@ -987,7 +1025,7 @@ func _towers(dt: float) -> void:
 		var st: Array = STATS[t["kind"]][int(t["lv"]) - 1]
 		var best = null
 		for r in rats:
-			if not r["dead"] and r["pos"].distance_to(t["pos"]) < float(st[3]) and (best == null or r["prio"] > best["prio"]):
+			if not r["dead"] and r["pos"].distance_to(t["pos"]) < float(st[3]) * (1.0 + 0.03 * float(int(wk[t["kind"]]) - 1)) and (best == null or r["prio"] > best["prio"]):
 				best = r
 		if best == null:
 			continue
@@ -1100,29 +1138,45 @@ func _shots(dt: float) -> void:
 func _chef(dt: float) -> void:
 	var anim: AnimationPlayer = chef["anim"]
 	var turn: Node3D = chef["turn"]
-	# health: bitten by passing rats, knocked out at zero for six seconds, heals when left alone
 	if chef["down"] > 0.0:
 		chef["down"] -= dt
+		if chef_hidden_t > 0.0:
+			chef_hidden_t -= dt
+			if chef_hidden_t <= 0.0:
+				chef["node"].visible = false
+				chef["hidden"] = true
 		if chef["down"] <= 0.0:
 			chef["hp"] = chef["max"]
-			chef["pos"] = chef["home"]
-			chef["node"].position = chef["home"]
+			var safe_pos: Vector3 = _safe_chef_spawn()
+			chef["pos"] = safe_pos
+			chef["node"].position = safe_pos
+			chef["node"].visible = true
+			chef["hidden"] = false
+			chef_velocity = Vector3.ZERO
+			chef_invuln = 2.5
 			chef["state"] = "idle"
 			chef["bar"].visible = false
-			_ring(chef["pos"], Color(0.5, 1.0, 0.5), 1.8)
+			_ring(safe_pos, Color(0.5, 1.0, 0.5), 1.8)
 			if anim != null:
 				anim.speed_scale = 1.0
 				anim.play("idle", 0.1)
 		return
 	if chef["hp"] <= 0.0:
 		chef["down"] = 6.0
+		chef_hidden_t = 0.9
 		chef["bar"].visible = false
 		joy = Vector2.ZERO
-		_say("主厨被咬晕了，6 秒后回到门口")
+		chef_velocity = Vector3.ZERO
+		_say("主厨被咬晕了，6 秒后在安全位置复活")
 		if anim != null and anim.has_animation("die"):
 			anim.speed_scale = 1.0
-			anim.play("die", 0.1)
+			anim.play("die", 0.08)
 		return
+	if chef_invuln > 0.0:
+		chef_invuln = maxf(0.0, chef_invuln - dt)
+		chef["node"].visible = fmod(chef_invuln * 10.0, 1.0) > 0.35 or chef_invuln < 0.25
+	else:
+		chef["node"].visible = true
 	for b in balls.duplicate():
 		b.position.y = 0.35 + 0.08 * sin(clock * 5.0 + b.position.x)
 		if Vector3(b.position.x, 0.0, b.position.z).distance_to(chef["pos"]) < 1.0:
@@ -1138,12 +1192,60 @@ func _chef(dt: float) -> void:
 		chef["hp"] = minf(chef["max"], chef["hp"] + 5.0 * dt)
 	chef["bar"].visible = chef["hp"] < chef["max"] - 0.5
 	chef["bar"].scale.x = clampf(chef["hp"] / chef["max"], 0.02, 1.0)
+
+	# Locomotion is independent from the attack animation.
+	var mv := Vector3(joy.x, 0.0, joy.y)
+	var desired := Vector3.ZERO
+	if mv.length() > 0.08:
+		desired = mv.normalized() * chef_spd * minf(mv.length(), 1.0)
+	chef_velocity = chef_velocity.move_toward(desired, (7.5 if desired.length() > 0.01 else 10.0) * dt)
+	if chef_velocity.length() > 0.025:
+		var np: Vector3 = chef["pos"] + chef_velocity * dt
+		np.x = clampf(np.x, -13.3, 13.3)
+		np.z = clampf(np.z, -D * 0.37, D * 0.38)
+		for tower in towers:
+			var away: Vector3 = np - tower["pos"]
+			away.y = 0.0
+			if away.length() < 0.62 and away.length() > 0.001:
+				np += away.normalized() * (0.62 - away.length())
+		chef["pos"] = np
+		chef["node"].position = np
+		chef["yaw"] = lerp_angle(chef["yaw"], atan2(chef_velocity.x, chef_velocity.z), minf(1.0, dt * 12.0))
+		turn.rotation.y = chef["yaw"]
+		if chef["state"] != "attack" and anim != null:
+			if chef["state"] != "walk":
+				anim.play("walk", 0.12)
+			anim.speed_scale = clampf(chef_velocity.length() / maxf(chef["nat"], 0.1), 0.5, 1.9)
+		if chef["state"] != "attack":
+			chef["state"] = "walk"
+	elif chef["state"] != "attack" and chef["state"] == "walk":
+		chef["state"] = "idle"
+		if anim != null:
+			anim.speed_scale = 1.0
+			anim.play("idle", 0.18)
+
+	chef_attack_cd = maxf(0.0, chef_attack_cd - dt)
+	if want_attack and chef_attack_cd <= 0.0:
+		want_attack = false
+		chef_attack_cd = 0.48
+		chef["state"] = "attack"
+		chef["t"] = 0.0
+		chef["hit"] = false
+		var target: Vector3 = _nearest_attack_target()
+		if target != Vector3.INF:
+			var to_target: Vector3 = target - chef["pos"]
+			chef["yaw"] = atan2(to_target.x, to_target.z)
+			turn.rotation.y = chef["yaw"]
+		if anim != null and anim.has_animation("attack"):
+			anim.speed_scale = 1.0
+			anim.play("attack", 0.05)
+			anim.seek(0.0, true)
 	if chef["state"] == "attack":
 		chef["t"] += dt
-		if chef["t"] > 0.42 and not chef["hit"]:
+		if chef["t"] >= 0.16 and not chef["hit"]:
 			chef["hit"] = true
 			var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
-			var shake: bool = false
+			var shake := false
 			if fury >= 5:
 				fury = 0
 				shake = true
@@ -1154,20 +1256,22 @@ func _chef(dt: float) -> void:
 					if not r["dead"] and r["pos"].distance_to(chef["pos"]) < 4.4:
 						_damage(r, 260.0, 1.0, Color(1.0, 0.5, 0.2), true)
 				_refresh()
-			_ring(chef["pos"] + fw * 1.0, Color(1.0, 0.75, 0.3), 1.5)
+			_ring(chef["pos"] + fw * 0.9, Color(1.0, 0.75, 0.3), 1.5)
 			for r in rats:
 				var dv: Vector3 = r["pos"] - chef["pos"]
 				if not r["dead"] and dv.length() < 1.9 and (dv.length() < 0.8 or dv.normalized().dot(fw) > 0.1):
 					_damage(r, chef_dmg, 1.0, Color(1.0, 0.55, 0.2), true)
+					r["knockback"] = fw * 2.0
+					r["knockback_t"] = 0.16
 					_flash(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.7, 0.3), 1.6, 0.16)
 					_burst(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 8, 4.0)
 					shake = true
 			for pr in props.duplicate():
-				if pr["k"] == "barrel" and pr["pos"].distance_to(chef["pos"]) < 1.9:
+				if pr["k"] == "barrel" and pr["pos"].distance_to(chef["pos"] + fw * 0.65) < 1.9:
 					shake = true
 					_explode(pr)
 			for c in crates.duplicate():
-				if c["pos"].distance_to(chef["pos"]) < 1.9:
+				if c["pos"].distance_to(chef["pos"] + fw * 0.65) < 1.9:
 					c["hp"] -= 1
 					shake = true
 					_burst(c["pos"] + Vector3(0, 0.6, 0), Color(0.8, 0.55, 0.3), 10, 3.5)
@@ -1178,6 +1282,8 @@ func _chef(dt: float) -> void:
 					tw.tween_property(cn, "rotation:z", 0.0, 0.08)
 					if c["hp"] <= 0:
 						gold += 30
+						if level == 1:
+							tutorial_crate_done = true
 						blocks.erase(c["pos"])
 						crates.erase(c)
 						var tw2 := cn.create_tween()
@@ -1190,42 +1296,111 @@ func _chef(dt: float) -> void:
 				sk.tween_property(cam, "h_offset", 0.12, 0.04)
 				sk.tween_property(cam, "h_offset", -0.08, 0.05)
 				sk.tween_property(cam, "h_offset", 0.0, 0.06)
-		if chef["t"] > 0.85:
-			chef["state"] = "idle"
+		if chef["t"] >= 0.48:
+			chef["state"] = "walk" if chef_velocity.length() > 0.08 else "idle"
 			if anim != null:
 				anim.speed_scale = 1.0
-				anim.play("idle", 0.15)
+				anim.play("walk" if chef_velocity.length() > 0.08 else "idle", 0.1)
+
+
+func _has_tower_kind(kind: String) -> bool:
+	for tower in towers:
+		if String(tower["kind"]) == kind:
+			return true
+	return false
+
+
+func _nearest_attack_target() -> Vector3:
+	var best := Vector3.INF
+	var best_d := 1.9
+	for r in rats:
+		if not r["dead"]:
+			var d: float = chef["pos"].distance_to(r["pos"])
+			if d < best_d:
+				best_d = d
+				best = r["pos"]
+	for c in crates:
+		var d: float = chef["pos"].distance_to(c["pos"])
+		if d < best_d:
+			best_d = d
+			best = c["pos"]
+	for pr in props:
+		if pr["k"] == "barrel":
+			var d: float = chef["pos"].distance_to(pr["pos"])
+			if d < best_d:
+				best_d = d
+				best = pr["pos"]
+	return best
+
+
+func _safe_chef_spawn() -> Vector3:
+	var candidates: Array = [chef["home"]]
+	for x in range(-12, 13, 2):
+		for z in range(-8, 9, 2):
+			candidates.append(Vector3(float(x), 0.0, float(z)))
+	var best: Vector3 = chef["home"]
+	var best_score := -INF
+	for p in candidates:
+		if not _floor_ok(p):
+			continue
+		var path_distance := _path_dist(p)
+		var nearest_rat := 999.0
+		for r in rats:
+			if not r["dead"]:
+				nearest_rat = minf(nearest_rat, p.distance_to(r["pos"]))
+		var nearest_tower := 999.0
+		for t in towers:
+			nearest_tower = minf(nearest_tower, p.distance_to(t["pos"]))
+		var score: float = minf(path_distance, 5.0) * 2.0 + minf(nearest_rat, 6.0) + minf(nearest_tower, 2.0)
+		if path_distance > 1.8 and nearest_rat > 2.5 and nearest_tower > 0.8 and score > best_score:
+			best_score = score
+			best = p
+	return best
+
+
+func _tutorial_update(dt: float) -> void:
+	if level != 1 or over or tutorial_marker == null:
 		return
-	if want_attack:
-		want_attack = false
-		chef["state"] = "attack"
-		chef["t"] = 0.0
-		chef["hit"] = false
-		if anim != null and anim.has_animation("attack"):
-			anim.speed_scale = 1.0
-			anim.play("attack", 0.08)
-			anim.seek(0.0, true)
+	tutorial_t += dt
+	tutorial_marker.position.y = 0.18 + 0.18 * absf(sin(tutorial_t * 3.2))
+	if tutorial_ring != null:
+		tutorial_ring.scale = Vector3.ONE * (1.0 + 0.08 * sin(tutorial_t * 3.2))
+	if tutorial_step == 0:
+		tutorial_label.text = "新手引导 ①：点击指定空地，建造第一座辣椒喷射器"
+		if _has_tower_kind("chili"):
+			tutorial_step = 1
+	elif tutorial_step == 1:
+		tutorial_label.text = "新手引导 ②：移动主厨，挥锅敲碎木箱，获得 30 奶酪"
+		if tutorial_crate_done:
+			tutorial_step = 2
+	elif tutorial_step == 2:
+		tutorial_label.text = "新手引导 ③：建造蜂蜜罐，与辣椒形成减速连携"
+		if _has_tower_kind("honey"):
+			tutorial_step = 3
+	else:
+		tutorial_label.text = "引导完成！左手移动，右手挥锅；用炮塔守住奶酪防线"
+		tutorial_marker.visible = false
+		tutorial_ring.visible = false
+
+
+func _setup_tutorial() -> void:
+	if level != 1:
 		return
-	var mv := Vector3(joy.x, 0.0, joy.y)
-	if mv.length() > 0.15:
-		var sp: float = chef_spd * minf(mv.length(), 1.0)
-		var np: Vector3 = chef["pos"] + mv.normalized() * sp * dt
-		np.x = clampf(np.x, -13.3, 13.3)
-		np.z = clampf(np.z, -D * 0.37, D * 0.38)
-		chef["pos"] = np
-		chef["node"].position = np
-		chef["yaw"] = lerp_angle(chef["yaw"], atan2(mv.x, mv.z), minf(1.0, dt * 10.0))
-		turn.rotation.y = chef["yaw"]
-		if anim != null:
-			if chef["state"] != "walk":
-				anim.play("walk", 0.15)
-			anim.speed_scale = clampf(sp / chef["nat"], 0.5, 1.9)
-		chef["state"] = "walk"
-	elif chef["state"] == "walk":
-		chef["state"] = "idle"
-		if anim != null:
-			anim.speed_scale = 1.0
-			anim.play("idle", 0.2)
+	tutorial_label = _text(20, Color(1.0, 0.91, 0.45), 7)
+	tutorial_label.text = "新手引导 ①：点击指定空地，建造第一座辣椒喷射器"
+	tutorial_label.position = Vector2(26, 246)
+	tutorial_label.size = Vector2(470, 58)
+	tutorial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ui.add_child(tutorial_label)
+	tutorial_marker = _chevron(px([325, 430]), Vector3.UP, Color(1.0, 0.78, 0.16), 0.9)
+	tutorial_marker.position.y = 0.2
+	tutorial_ring = _disc(1.25, Color(1.0, 0.76, 0.1, 0.42))
+	tutorial_ring.position = px([325, 430]) + Vector3(0, 0.06, 0)
+	for rt in routes:
+		if rt[0].size() > 1:
+			var start_p: Vector3 = rt[0][0]
+			var dir: Vector3 = (rt[0][1] - start_p).normalized()
+			_chevron(start_p, dir, Color(1.0, 0.72, 0.18), 0.55)
 
 
 func _plan_demo() -> void:
@@ -1343,22 +1518,40 @@ func _demo(dt: float) -> void:
 
 func _finish(won: bool) -> void:
 	over = true
+	paused_game = false
+	var earned: int = (3 if lives >= 15 else (2 if lives >= 8 else 1)) if won else 0
+	var pay_cheese: int = (60 + 30 * earned + int(kills * 0.5)) if won else (15 + int(kills * 0.25))
+	var pay_gems: int = earned
+	if not demo:
+		var cfg := ConfigFile.new()
+		cfg.load("user://zt_save.cfg")
+		if won:
+			var unlocked := int(cfg.get_value("progress", "unlocked", 1))
+			cfg.set_value("progress", "unlocked", maxi(unlocked, mini(level + 1, LEVELS.size())))
+			var saved: Array = cfg.get_value("progress", "stars", [])
+			while saved.size() < LEVELS.size():
+				saved.append(0)
+			saved[level - 1] = maxi(int(saved[level - 1]), earned)
+			cfg.set_value("progress", "stars", saved)
+		cfg.set_value("wallet", "cheese", int(cfg.get_value("wallet", "cheese", 300)) + pay_cheese)
+		cfg.set_value("wallet", "gems", int(cfg.get_value("wallet", "gems", 20)) + pay_gems)
+		cfg.save("user://zt_save.cfg")
 	print("ZTGAME level=", level, " hp=", hp_mul if hp_mul != 1.0 else float(LEVEL_HP[level - 1]), " ", "WON" if won else "LOST", " reached=", wave, " kills=", kills, " clock=", int(clock), " lives=", lives, " gold=", gold, " towers=", towers.size())
-	banner.text = "守住了！" if won else "奶酪被偷光了"
-	banner.visible = true
-	again.visible = true
-	menu_btn.visible = true
-	next_btn.visible = won and level < LEVELS.size()
+	_show_result(won, earned, pay_cheese, pay_gems)
 
 
 func _refresh() -> void:
 	if info == null:
 		return
 	info.text = ("第 %d 波" % maxi(wave, 1)) if level == 13 else ("第 %d/%d 波" % [maxi(wave, 1), waves_n])
+	if wave_name_lab != null:
+		wave_name_lab.text = String(LEVELS[level - 1][1])
 	gold_lab.text = str(gold)
 	if fury_lab != null:
 		fury_lab.text = "食材 %d/5" % fury
 	life_fill.size.x = 196.0 * clampf(float(lives) / 20.0, 0.0, 1.0)
+	if life_value_lab != null:
+		life_value_lab.text = "%d/20" % lives
 
 
 func _flat(col: Color, radius: int, border: Color, bw: int) -> StyleBoxFlat:
@@ -1424,7 +1617,7 @@ func _build_hud() -> void:
 	layer.add_child(ui)
 	var bar := Panel.new()
 	bar.add_theme_stylebox_override("panel", _flat(slate, 23, ink, 5))
-	bar.position = Vector2(34, 20)
+	bar.position = Vector2(34, 72)
 	bar.size = Vector2(250, 46)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(bar)
@@ -1434,10 +1627,16 @@ func _build_hud() -> void:
 	life_fill.size = Vector2(196, 26)
 	life_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(life_fill)
-	ui.add_child(_icon("heart.png", Vector2(14, 10), 66))
+	life_value_lab = _text(19, Color.WHITE, 4)
+	life_value_lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+	life_value_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	life_value_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bar.add_child(life_value_lab)
+	ui.add_child(_icon("heart.png", Vector2(14, 62), 66))
 	var plate := Panel.new()
 	plate.add_theme_stylebox_override("panel", _flat(cream, 14, slate, 6))
-	plate.position = Vector2(302, 18)
+	plate.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	plate.position = Vector2(-110, 70)
 	plate.size = Vector2(176, 50)
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(plate)
@@ -1446,10 +1645,24 @@ func _build_hud() -> void:
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	plate.add_child(info)
-	ui.add_child(_icon("cheese.png", Vector2(26, 76), 52))
-	gold_lab = _text(36, Color(1.0, 0.84, 0.25), 10)
-	gold_lab.position = Vector2(86, 78)
-	ui.add_child(gold_lab)
+	wave_name_lab = _text(17, Color(1.0, 0.91, 0.68), 5)
+	wave_name_lab.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	wave_name_lab.position = Vector2(-220, 124)
+	wave_name_lab.size = Vector2(440, 28)
+	wave_name_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ui.add_child(wave_name_lab)
+	ui.add_child(_icon("cheese.png", Vector2(26, 128), 48))
+	var gold_plate := Panel.new()
+	gold_plate.position = Vector2(78, 136)
+	gold_plate.size = Vector2(142, 42)
+	gold_plate.add_theme_stylebox_override("panel", _flat(Color(0.12, 0.09, 0.07, 0.9), 13, Color(1.0, 0.77, 0.25), 3))
+	gold_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(gold_plate)
+	gold_lab = _text(29, Color(1.0, 0.84, 0.25), 6)
+	gold_lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gold_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gold_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gold_plate.add_child(gold_lab)
 	tip = _text(24, Color(1.0, 0.95, 0.6), 8)
 	tip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -1537,9 +1750,139 @@ func _build_hud() -> void:
 		sb2.content_margin_bottom = 4
 		back.add_theme_stylebox_override(st, sb2)
 	back.focus_mode = Control.FOCUS_NONE
-	back.position = Vector2(26, 134)
+	back.position = Vector2(26, 190)
 	back.pressed.connect(_to_menu)
 	ui.add_child(back)
+	battle_toggle = _button_hud("战况", Vector2(92, 44))
+	battle_toggle.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	battle_toggle.position = Vector2(-208, 70)
+	battle_toggle.pressed.connect(_toggle_battle)
+	ui.add_child(battle_toggle)
+	speed_btn = _button_hud("1x", Vector2(76, 44))
+	speed_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	speed_btn.position = Vector2(-112, 70)
+	speed_btn.pressed.connect(_cycle_speed)
+	ui.add_child(speed_btn)
+	pause_btn = _button_hud("暂停", Vector2(88, 44))
+	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_btn.position = Vector2(-312, 70)
+	pause_btn.pressed.connect(_toggle_pause)
+	ui.add_child(pause_btn)
+
+
+func _button_hud(caption: String, minimum: Vector2) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.custom_minimum_size = minimum
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", 17)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, _flat(Color(0.18, 0.13, 0.1, 0.94), 12, Color(1.0, 0.76, 0.28), 3))
+	b.add_theme_color_override("font_color", Color(1.0, 0.9, 0.68))
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
+
+func _toggle_battle() -> void:
+	var should_show := true
+	for ghost in ghosts:
+		var win: Control = ghost["win"]
+		should_show = not win.visible
+		break
+	for ghost in ghosts:
+		ghost["win"].visible = should_show
+	if rank_lab != null:
+		rank_lab.visible = should_show
+	if battle_toggle != null:
+		battle_toggle.text = "收起" if should_show else "战况"
+
+
+func _cycle_speed() -> void:
+	speed_index = (speed_index + 1) % 2
+	speed_btn.text = ["1x", "2x"][speed_index]
+	if not paused_game:
+		Engine.time_scale = [1.0, 2.0][speed_index]
+
+
+func _toggle_pause() -> void:
+	if over:
+		return
+	paused_game = not paused_game
+	Engine.time_scale = 0.0 if paused_game else [1.0, 2.0][speed_index]
+	pause_btn.text = "继续" if paused_game else "暂停"
+	tip.text = "已暂停"
+	tip.visible = paused_game
+	tip_t = 0.0
+
+
+func _tint(n: Node, col: Color) -> void:
+	if n is MeshInstance3D:
+		var mi: MeshInstance3D = n
+		for i in mi.mesh.get_surface_count():
+			var mat: Material = mi.mesh.surface_get_material(i)
+			if mat is BaseMaterial3D:
+				var m2: BaseMaterial3D = mat.duplicate()
+				m2.albedo_color = col
+				mi.set_surface_override_material(i, m2)
+	for c in n.get_children():
+		_tint(c, col)
+
+
+func _show_result(won: bool, earned: int, pay_cheese: int, pay_gems: int) -> void:
+	# the end-of-battle card: verdict, stars, the tally and what was paid into the save, over the three buttons
+	var veil := ColorRect.new()
+	veil.color = Color(0.03, 0.02, 0.08, 0.66)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(veil)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _flat(Color(0.15, 0.14, 0.3), 28, Color(0.07, 0.06, 0.13), 8))
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.position = Vector2(-310, -240)
+	card.size = Vector2(620, 450)
+	card.pivot_offset = Vector2(310, 225)
+	veil.add_child(card)
+	var head := _text(70, Color(1.0, 0.82, 0.2) if won else Color(0.95, 0.42, 0.34), 16)
+	head.text = "胜利！" if won else "奶酪被偷光了"
+	head.position = Vector2(0, 14)
+	head.size = Vector2(620, 92)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(head)
+	var star_row := _text(62, Color(1.0, 0.8, 0.2), 10)
+	star_row.text = "★".repeat(earned) + "☆".repeat(3 - earned)
+	star_row.position = Vector2(0, 104)
+	star_row.size = Vector2(620, 76)
+	star_row.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(star_row)
+	var tally := _text(22, Color(0.97, 0.92, 0.78), 5)
+	tally.text = "第 %d 关 · %s\n击杀 %d    守到第 %d 波    剩余奶酪 %d/20" % [level, String(LEVELS[level - 1][1]), kills, wave, maxi(lives, 0)]
+	tally.position = Vector2(0, 186)
+	tally.size = Vector2(620, 64)
+	tally.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(tally)
+	var pay := Panel.new()
+	pay.add_theme_stylebox_override("panel", _flat(Color(0.08, 0.07, 0.16), 18, Color(1.0, 0.77, 0.25), 4))
+	pay.position = Vector2(110, 262)
+	pay.size = Vector2(400, 62)
+	card.add_child(pay)
+	pay.add_child(_icon("cheese.png", Vector2(26, 9), 44))
+	var pay_lab := _text(28, Color(1.0, 0.84, 0.25), 6)
+	pay_lab.text = "+%d          宝石 +%d" % [pay_cheese, pay_gems]
+	pay_lab.position = Vector2(80, 0)
+	pay_lab.size = Vector2(310, 62)
+	pay_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pay.add_child(pay_lab)
+	var row: Control = again.get_parent()
+	ui.move_child(row, -1)
+	row.offset_top = 112
+	row.offset_bottom = 172
+	banner.visible = false
+	menu_btn.text = "返回主页"
+	again.visible = true
+	menu_btn.visible = true
+	next_btn.visible = won and level < LEVELS.size()
+	card.scale = Vector2(0.7, 0.7)
+	var tw := card.create_tween()
+	tw.tween_property(card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _mini(p: Vector3) -> Vector2:
@@ -1558,6 +1901,7 @@ func _make_ghosts() -> void:
 		win.offset_top = 12.0
 		win.offset_bottom = 116.0
 		win.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		win.visible = false
 		ui.add_child(win)
 		var spots: Array = []
 		for f in [0.25, 0.5, 0.75]:
@@ -1570,6 +1914,7 @@ func _make_ghosts() -> void:
 		win.draw.connect(_draw_ghost.bind(g))
 	rank_lab = _text(20, Color(1.0, 0.9, 0.5), 7)
 	rank_lab.position = Vector2(300, 74)
+	rank_lab.visible = false
 	ui.add_child(rank_lab)
 
 
@@ -1730,6 +2075,14 @@ func _opt(id: String, tex: String, at: Vector2, price: String, ok: bool, act: Ca
 		b.modulate = Color(0.55, 0.55, 0.6)
 	menu.add_child(b)
 	b.pressed.connect(_opt_press.bind(id))
+	var title_text := String(NAMES.get(id, "升级" if id == "up" else "回收" if id == "sell" else "确认"))
+	var title_lab := _text(14, Color(1.0, 0.93, 0.72), 4)
+	title_lab.text = title_text
+	title_lab.position = Vector2(-20, -24)
+	title_lab.size = Vector2(118, 22)
+	title_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(title_lab)
 	if price != "":
 		var tag := TextureRect.new()
 		tag.texture = load(A + "ui/tag.png")
@@ -1780,6 +2133,12 @@ func _opt_press(id: String) -> void:
 
 func _open_menu(world: Vector3, tower) -> void:
 	_close_menu()
+	# A build wheel owns touch input until it closes; release any active virtual stick.
+	joy = Vector2.ZERO
+	joy_id = -1
+	joy_live = false
+	joy_base.visible = false
+	joy_knob.visible = false
 	menu_pos = world
 	menu_tower = tower
 	var vs: Vector2 = get_viewport().get_visible_rect().size
@@ -1879,7 +2238,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var vs: Vector2 = get_viewport().get_visible_rect().size
 		if ev.pressed:
 			touch_from[ev.index] = [ev.position, Time.get_ticks_msec()]
-			if joy_id < 0 and ev.position.x < vs.x * 0.5:
+			if menu == null and joy_id < 0 and ev.position.x < vs.x * 0.5:
 				joy_id = ev.index
 				joy_from = ev.position
 				joy_live = false
@@ -1895,7 +2254,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				touch_from.erase(ev.index)
 				if ev.position.distance_to(tf[0]) < 16.0 and Time.get_ticks_msec() - int(tf[1]) < 450:
 					_tap(ev.position)
-	elif ev is InputEventScreenDrag and ev.index == joy_id:
+	elif ev is InputEventScreenDrag and ev.index == joy_id and menu == null:
 		var v: Vector2 = ev.position - joy_from
 		if not joy_live and v.length() > 16.0:
 			joy_live = true
