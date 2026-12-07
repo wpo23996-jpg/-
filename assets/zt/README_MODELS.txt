@@ -1,0 +1,12 @@
+把你用 Tripo3D / Meshy 生成好的 .glb 模型直接拖进这个文件夹（assets/zt/），游戏启动会自动加载替换占位：
+- hero_mech_chef.glb (星际机甲主厨)
+- hero_chili.glb     (烈焰辣椒妹)
+- hero_honey.glb     (蜂蜜重装大叔)
+- hero_smoothie.glb  (急冻冰沙师)
+- hero_sushi.glb     (寿司疾风忍)
+- block_island.glb   (圆角厨房岛台)
+- block_crate.glb    (卡通木箱)
+- block_bush.glb     (方正绿草丛)
+- soup_pot.glb       (中央黄金汤锅)
+- cheese_gem.glb     (大奶酪块)
+- rat_enemy.glb      (小老鼠)
