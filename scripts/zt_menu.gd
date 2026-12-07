@@ -3,6 +3,32 @@ extends Control
 # the pieces tools/cut_ui_art.py cuts out of them. Everything the player keeps lives in user://zt_save.cfg.
 const NAMES: Array = ["前厅入门竞技场", "烈焰烧烤竞技场", "食材加工工坊", "冰霜冷库竞技场", "中央料理竞技场", "地下酒窖迷宫", "焦糖甜品熔炉", "机械传送厨房", "终极御膳大殿", "首领挑战：鼠王角斗场", "中央抢奶酪 + 跨服偷袭", "主厨自由颠勺（厨神反击）", "无尽鼠潮 + 全球榜冲分"]
 const Outfit = preload("res://scripts/zt_skin.gd")
+const LOBBY: String = "res://assets/zt/ui/lobby/"
+const ARENA_NAMES: Dictionary = {
+	"guard": ["前厅备餐台", "烧烤后巷", "冷库通道", "面点工坊", "海鲜档口", "深夜总厨房"],
+	"cheese": ["金汤大厅", "香料市集", "奶酪地窖"]}
+const ARENA_TITLE: Dictionary = {"guard": "灶台守卫战", "cheese": "奶酪争霸"}
+const ARENA_ABOUT: Dictionary = {"guard": "动作塔防 · 建塔守住 5 波鼠潮", "cheese": "抢奶酪乱斗 · 毒雾缩圈，攒够 10 块"}
+const CARD_HUES: Array = [Color(0.2, 0.78, 0.95), Color(1.0, 0.6, 0.2), Color(0.45, 0.85, 0.4), Color(0.95, 0.45, 0.6), Color(0.65, 0.5, 0.98), Color(1.0, 0.8, 0.2)]
+const BG_CODE: String = """
+shader_type canvas_item;
+uniform sampler2D pat : repeat_enable, filter_linear_mipmap;
+uniform vec2 view = vec2(1280.0, 720.0);
+void fragment() {
+	vec2 uv = UV;
+	// royal blue at the edges, electric blue through the middle
+	float mid = 1.0 - smoothstep(0.0, 0.75, distance(uv, vec2(0.5, 0.46)) * vec2(1.0, 1.0).x);
+	vec3 col = mix(vec3(0.07, 0.2, 0.74), vec3(0.1, 0.5, 0.98), mid);
+	col = mix(col, vec3(0.05, 0.14, 0.62), smoothstep(0.55, 1.05, uv.y) * 0.5);
+	// the wallpaper slides down and to the right at a steady pace
+	vec2 q = uv * view / 250.0;
+	q = mat2(vec2(0.966, 0.259), vec2(-0.259, 0.966)) * q;
+	q -= TIME * vec2(0.035, 0.022);
+	float mark = texture(pat, q).a;
+	col += vec3(0.5, 0.75, 1.0) * mark * 0.085;
+	COLOR = vec4(col, 1.0);
+}
+"""
 const SAVE: String = "user://zt_save.cfg"
 const A: String = "res://assets/zt/"
 const ART: String = "res://assets/zt/ui/art/"
@@ -84,6 +110,26 @@ var home_bg: GradientTexture2D
 var pay_info: Control
 var gacha: Control
 var stage_tex: GradientTexture2D
+var live_bg: ColorRect
+var live_mat: ShaderMaterial
+var gear_btn: TextureButton
+var arena_mode: String = "guard"
+var arena_stage: int = 1
+var home_spin: float = 0.0
+var home_drag: bool = false
+var home_moved: float = 0.0
+var home_mode_name: Label
+var home_lv_lab: Label
+var home_lv_fill: Panel
+var sel_tabs: Dictionary = {}
+var sel_row: HBoxContainer
+var sel_scroll: ScrollContainer
+var sel_info: Label
+var sel_cards: Array = []
+var pass_root: Control
+var pass_xp: int = 1740
+var team_info: Control
+var settings_info: Control
 
 
 func _load() -> void:
@@ -204,12 +250,24 @@ func _btn_down(b: Control) -> void:
 	b.pivot_offset = b.size * 0.5
 	var tw := b.create_tween()
 	tw.tween_property(b, "scale", Vector2(0.9, 0.9), 0.06)
+	# a wash of white over the button while it is held
+	if b is Button and not b.has_node("glint"):
+		var glint := Panel.new()
+		glint.name = "glint"
+		glint.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.22), 14, Color(0, 0, 0, 0), 0))
+		glint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		glint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(glint)
 
 
 func _btn_up(b: Control) -> void:
 	b.pivot_offset = b.size * 0.5
 	var tw := b.create_tween()
 	tw.tween_property(b, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if b.has_node("glint"):
+		var glint: Node = b.get_node("glint")
+		b.remove_child(glint)
+		glint.queue_free()
 	_sparks(get_global_mouse_position())
 	_sfx("click")
 
@@ -243,7 +301,7 @@ func _stagger(nodes: Array, first: float = 0.1) -> void:
 		c.modulate.a = 0.0
 		c.scale = Vector2(0.8, 0.8)
 		var tw := c.create_tween()
-		tw.tween_interval(first + 0.05 * float(i))
+		tw.tween_interval(first + 0.04 * float(i))
 		tw.tween_property(c, "modulate:a", 1.0, 0.08)
 		tw.parallel().tween_property(c, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		i += 1
@@ -266,6 +324,7 @@ func _sfx(n: String) -> void:
 	for pl in sfx_players:
 		if not pl.playing:
 			pl.stream = sfx_streams[n]
+			pl.pitch_scale = randf_range(0.92, 1.08) if n == "click" else 1.0
 			pl.play()
 			return
 
@@ -288,7 +347,7 @@ func _fx3(col: Color, add: bool) -> StandardMaterial3D:
 	return m
 
 
-func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bool = false) -> Dictionary:
+func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bool = false, plain: bool = false) -> Dictionary:
 	# A real 3D stage drawn at 768 px and shown smaller, so it stays sharp on a phone screen:
 	# a metal drum with a lit ring, a column of light, three lights, and the chef standing on it.
 	var px_size: int = 768
@@ -366,7 +425,7 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bo
 	plate.material_override = dark
 	plate.position.y = 0.006
 	vp.add_child(plate)
-	for ring in [[0.99, 0.022, 0.012, 1.0], [1.2, 0.03, -0.24, 0.55]]:
+	for ring in ([[1.12, 0.022, 0.012, 1.0]] if plain else [[0.99, 0.022, 0.012, 1.0], [1.2, 0.03, -0.24, 0.55]]):
 		var r := MeshInstance3D.new()
 		var tm := TorusMesh.new()
 		tm.outer_radius = float(ring[0])
@@ -402,6 +461,24 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bo
 	beam.material_override = bmat
 	beam.position.y = 1.36
 	vp.add_child(beam)
+	if plain:
+		for extra in [drum, plate, beam]:
+			vp.remove_child(extra)
+			extra.free()
+		e.ambient_light_color = Color(0.8, 0.86, 1.0)
+		e.ambient_light_energy = 0.85
+		key.light_color = Color(1.0, 0.98, 0.94)
+		var pool := MeshInstance3D.new()
+		var pool_m := CylinderMesh.new()
+		pool_m.top_radius = 1.0
+		pool_m.bottom_radius = 1.0
+		pool_m.height = 0.01
+		pool_m.radial_segments = 48
+		pool.mesh = pool_m
+		pool.material_override = _fx3(Color(0.35, 0.85, 1.0, 0.22), false)
+		pool.position.y = 0.005
+		vp.add_child(pool)
+		cam.look_at_from_position(Vector3(0.0, 1.5, 5.9), Vector3(0.0, 0.84, 0.0), Vector3.UP)
 	var out: Dictionary = {"box": box, "vp": vp, "pivot": null, "model": null, "anim": null}
 	if with_chef:
 		var blob := MeshInstance3D.new()
@@ -415,7 +492,8 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bo
 		vp.add_child(blob)
 		var pivot := Node3D.new()
 		vp.add_child(pivot)
-		var model: Node3D = load(A + "chef.glb").instantiate()
+		var hero: bool = plain and ResourceLoader.exists(A + "hero_mech_chef.glb")
+		var model: Node3D = load(A + ("hero_mech_chef.glb" if hero else "chef.glb")).instantiate()
 		pivot.add_child(model)
 		var anim: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
 		if anim != null:
@@ -423,8 +501,9 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bo
 				anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if (an == "walk" or an == "idle") else Animation.LOOP_NONE
 			if anim.has_animation("idle"):
 				anim.play("idle")
-		Outfit.apply(model, skin_id)
-		Outfit.aura(model, skin_id)
+		if not hero:
+			Outfit.apply(model, skin_id)
+			Outfit.aura(model, skin_id)
 		pivot.rotation.y = 0.35
 		out["pivot"] = pivot
 		out["model"] = model
@@ -463,6 +542,16 @@ func _ready() -> void:
 	sf.font_weight = 900
 	font = sf
 	_sfx_setup()
+	live_bg = ColorRect.new()
+	live_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	live_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	live_mat = ShaderMaterial.new()
+	var bg_shader := Shader.new()
+	bg_shader.code = BG_CODE
+	live_mat.shader = bg_shader
+	live_mat.set_shader_parameter("pat", load(LOBBY + "pattern.png"))
+	live_bg.material = live_mat
+	add_child(live_bg)
 	bg = TextureRect.new()
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -473,6 +562,7 @@ func _ready() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	_build_home()
+	_build_pass()
 	_build_modes()
 	_build_workshop()
 	_build_shop()
@@ -481,6 +571,8 @@ func _ready() -> void:
 	_build_wardrobe()
 	_build_pay()
 	_build_help()
+	_build_team()
+	_build_settings()
 	toast = _label("", 24, YELLOW, 10)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -494,6 +586,11 @@ func _ready() -> void:
 	muted = bool(cfg.get_value("settings", "mute", false))
 	mute_btn.text = "静音" if muted else "声音"
 	cur_mode = clampi(int(cfg.get_value("ui", "mode", 0)), 0, MODES.size() - 1)
+	arena_mode = String(cfg.get_value("ui", "arena_mode", "guard"))
+	if not ARENA_NAMES.has(arena_mode):
+		arena_mode = "guard"
+	arena_stage = clampi(int(cfg.get_value("ui", "arena_stage", 1)), 1, ARENA_NAMES[arena_mode].size())
+	pass_xp = int(cfg.get_value("pass", "xp", 1740))
 	_dress_home()
 	_refresh_home()
 	_show_page("home", true)
@@ -508,6 +605,9 @@ func _ready() -> void:
 			elif want == "gacha":
 				_show_page("shop", true)
 				_gacha_run(["skin", "gold"], true)
+			elif want == "cheese_select":
+				arena_mode = "cheese"
+				_show_page("modes", true)
 			elif pages.has(want):
 				_show_page(want, true)
 			elif popups.has(want):
@@ -518,7 +618,12 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	if chef_pivot != null:
-		_turn(chef_pivot, dt, 0.35)
+		# the hero keeps turning for a moment after a swipe, then settles
+		if not home_drag:
+			chef_pivot.rotation.y += home_spin * dt
+			home_spin = lerpf(home_spin, 0.0, 1.0 - exp(-dt * 3.5))
+	if live_bg.visible:
+		live_mat.set_shader_parameter("view", get_viewport_rect().size)
 	for sp in spin:
 		if is_instance_valid(sp):
 			_turn(sp, dt, 0.5)
@@ -595,6 +700,11 @@ func _build_top() -> void:
 	help_btn.position = Vector2(-72, 8)
 	help_btn.pressed.connect(_open.bind("help"))
 	add_child(help_btn)
+	gear_btn = _tile(LOBBY + "icon_gear.png", Vector2(66, 54), 0.0)
+	gear_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	gear_btn.position = Vector2(-78, 6)
+	gear_btn.pressed.connect(_open.bind("settings"))
+	add_child(gear_btn)
 	mute_btn = _btn("声音", Vector2(84, 50), SLATE, 20, 0.0, 6)
 	mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	mute_btn.position = Vector2(-570, 8)
@@ -631,11 +741,12 @@ func _show_page(name_: String, instant: bool = false) -> void:
 	var old: Control = pages.get(page, null)
 	var now: Control = pages[name_]
 	page = name_
-	var looks: Dictionary = {"home": ["", Color(0, 0, 0, 0), ""], "modes": [ART + "bg_workshop.jpg", Color(0.08, 0.05, 0.24, 0.3), "游戏模式"],
+	var looks: Dictionary = {"home": ["", Color(0, 0, 0, 0), ""], "modes": ["", Color(0, 0, 0, 0), "选择战场"], "pass": ["", Color(0, 0, 0, 0), "厨神通行证"],
 		"workshop": [ART + "bg_workshop.jpg", Color(0.1, 0.07, 0.3, 0.25), "炮塔工坊"], "shop": [ART + "bg_shop.jpg", Color(0.1, 0.06, 0.04, 0.2), "厨神商店"]}
-	if name_ == "home":
-		bg.texture = home_bg
-	else:
+	var blue: bool = String(looks[name_][0]) == ""
+	live_bg.visible = blue
+	bg.visible = not blue
+	if not blue:
 		bg.texture = load(String(looks[name_][0]))
 	shade.color = looks[name_][1]
 	if title_lab != null:
@@ -643,15 +754,19 @@ func _show_page(name_: String, instant: bool = false) -> void:
 		title_box.visible = name_ != "home"
 		back_tab.visible = name_ != "home"
 		home_tab.visible = name_ != "home"
-		help_btn.visible = name_ == "home"
+		help_btn.visible = false
+		mute_btn.visible = false
+		gear_btn.visible = name_ == "home"
 	if name_ == "workshop":
 		_fill_workshop()
 	elif name_ == "shop":
 		_fill_shop()
 	elif name_ == "home":
 		_refresh_home()
-	if mute_btn != null:
-		mute_btn.visible = name_ == "home"
+	elif name_ == "modes":
+		_fill_select()
+	elif name_ == "pass":
+		_fill_pass()
 	if instant:
 		if old != null:
 			old.visible = false
@@ -661,167 +776,246 @@ func _show_page(name_: String, instant: bool = false) -> void:
 		return
 	if old != null:
 		var out := create_tween()
-		out.tween_property(old, "modulate:a", 0.0, 0.12)
-		out.tween_callback(old.hide)
+		out.set_parallel(true)
+		out.tween_property(old, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_CUBIC)
+		out.tween_property(old, "position:x", -60.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		out.chain().tween_callback(old.hide)
 	now.visible = true
 	now.modulate.a = 0.0
-	now.position.x = 70.0
+	now.position.x = 90.0
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(now, "modulate:a", 1.0, 0.2).set_delay(0.08)
-	tw.tween_property(now, "position:x", 0.0, 0.3).set_delay(0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(now, "modulate:a", 1.0, 0.18).set_delay(0.06)
+	tw.tween_property(now, "position:x", 0.0, 0.22).set_delay(0.06).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if name_ == "modes":
-		_stagger(mode_cards, 0.12)
+		_stagger(sel_cards, 0.1)
 	elif name_ == "workshop":
-		_stagger(wk_cards, 0.12)
+		_stagger(wk_cards, 0.1)
 	elif name_ == "shop":
-		_stagger(shop_cards, 0.12)
+		_stagger(shop_cards, 0.1)
+	elif name_ == "pass":
+		_stagger(pass_root.get_children(), 0.1)
 
 
 # ---------- home
 
+func _tile(pic: String, size: Vector2, tilt: float) -> TextureButton:
+	var b := TextureButton.new()
+	b.texture_normal = load(pic)
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	b.focus_mode = Control.FOCUS_NONE
+	b.size = size
+	b.pivot_offset = size * 0.5
+	b.rotation_degrees = tilt
+	bind_juicy_button(b)
+	return b
+
+
 func _build_home() -> void:
 	var root := _page_root("home")
-	# a dark violet room lit from the middle, drawn by the engine so it is sharp at any size
-	var gr := Gradient.new()
-	gr.set_color(0, Color(0.3, 0.17, 0.55))
-	gr.add_point(0.45, Color(0.15, 0.09, 0.33))
-	gr.set_color(gr.get_point_count() - 1, Color(0.04, 0.03, 0.1))
-	home_bg = GradientTexture2D.new()
-	home_bg.gradient = gr
-	home_bg.fill = GradientTexture2D.FILL_RADIAL
-	home_bg.fill_from = Vector2(0.5, 0.52)
-	home_bg.fill_to = Vector2(1.05, 0.52)
-	home_bg.width = 512
-	home_bg.height = 288
+	# a soft shaft of light down the middle, behind the hero
 	var top := Control.new()
 	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top)
-	for b in [[-70.0, 70.0, -330.0, 330.0, 0.13], [-40.0, 40.0, -190.0, 190.0, 0.1]]:
+	for b in [[-110.0, 110.0, -250.0, 250.0, 0.12], [-60.0, 60.0, -150.0, 150.0, 0.1]]:
 		var beam := Polygon2D.new()
-		beam.polygon = PackedVector2Array([Vector2(float(b[0]), -20), Vector2(float(b[1]), -20), Vector2(float(b[3]), 700), Vector2(float(b[2]), 700)])
-		var lit := Color(1.0, 0.92, 0.75, float(b[4]))
-		var gone := Color(1.0, 0.92, 0.75, 0.0)
+		beam.polygon = PackedVector2Array([Vector2(float(b[0]), -20), Vector2(float(b[1]), -20), Vector2(float(b[3]), 640), Vector2(float(b[2]), 640)])
+		var lit := Color(0.7, 0.92, 1.0, float(b[4]))
+		var gone := Color(0.7, 0.92, 1.0, 0.0)
 		beam.vertex_colors = PackedColorArray([lit, lit, gone, gone])
 		top.add_child(beam)
-	var low := Control.new()
-	low.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(low)
-	var embers := CPUParticles2D.new()
-	embers.texture = Outfit._spark()
-	embers.amount = 46
-	embers.lifetime = 7.0
-	embers.preprocess = 7.0
-	embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	embers.emission_rect_extents = Vector2(760, 12)
-	embers.direction = Vector2(0, -1)
-	embers.spread = 14.0
-	embers.gravity = Vector2(0, -6)
-	embers.initial_velocity_min = 50.0
-	embers.initial_velocity_max = 110.0
-	embers.scale_amount_min = 0.1
-	embers.scale_amount_max = 0.28
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1.0, 0.8, 0.35, 0.0))
-	fade.add_point(0.15, Color(1.0, 0.8, 0.35, 0.9))
-	fade.set_color(fade.get_point_count() - 1, Color(1.0, 0.55, 0.2, 0.0))
-	embers.color_ramp = fade
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	embers.material = add
-	embers.position = Vector2(0, 20)
-	low.add_child(embers)
-	# who is playing: portrait, name and the stars collected so far
-	root.add_child(_pic(ART + "avatar_chef.png", Vector2(18, 10), Vector2(92, 92)))
-	var who := _label("主厨", 28, Color(1, 1, 1), 10)
-	who.position = Vector2(120, 8)
-	root.add_child(who)
+	# top left: portrait, name, level
+	var plate := Panel.new()
+	plate.add_theme_stylebox_override("panel", _box(Color(0.12, 0.17, 0.32, 0.92), 12, Color(0.05, 0.08, 0.2), 4, 4, 0.12))
+	plate.position = Vector2(92, 26)
+	plate.size = Vector2(250, 86)
+	root.add_child(plate)
+	var who := _label("实习厨神", 28, Color(1, 1, 1), 8)
+	who.position = Vector2(42, 4)
+	plate.add_child(who)
 	var track := Panel.new()
-	track.add_theme_stylebox_override("panel", _box(Color(0.08, 0.09, 0.15, 0.95), 10, INK, 4))
-	track.position = Vector2(120, 56)
-	track.size = Vector2(214, 30)
-	root.add_child(track)
-	home_star_fill = Panel.new()
-	home_star_fill.add_theme_stylebox_override("panel", _box(YELLOW, 5, Color(0, 0, 0, 0), 0))
-	home_star_fill.position = Vector2(5, 5)
-	home_star_fill.size = Vector2(10, 20)
-	track.add_child(home_star_fill)
-	home_star_lab = _label("★ 0/39", 18, Color(1, 1, 1), 6)
-	home_star_lab.size = Vector2(214, 28)
-	home_star_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	home_star_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	track.add_child(home_star_lab)
-	var title := _label("灶台乱斗", 50, YELLOW, 16)
-	title.position = Vector2(28, 104)
-	root.add_child(title)
-	# the chef on his stand in the middle
+	track.add_theme_stylebox_override("panel", _box(Color(0.05, 0.08, 0.18), 8, Color(0, 0, 0, 0), 0))
+	track.position = Vector2(42, 50)
+	track.size = Vector2(150, 18)
+	plate.add_child(track)
+	home_lv_fill = Panel.new()
+	home_lv_fill.add_theme_stylebox_override("panel", _box(Color(0.3, 0.8, 1.0), 6, Color(0, 0, 0, 0), 0))
+	home_lv_fill.position = Vector2(3, 3)
+	home_lv_fill.size = Vector2(60, 12)
+	track.add_child(home_lv_fill)
+	home_lv_lab = _label("★ 0", 18, YELLOW, 6)
+	home_lv_lab.position = Vector2(198, 44)
+	plate.add_child(home_lv_lab)
+	root.add_child(_pic(LOBBY + "avatar.png", Vector2(26, 18), Vector2(104, 104)))
+	# the hero in the middle: swipe to turn, tap to make him swing
 	var mid := Control.new()
 	mid.set_anchors_preset(Control.PRESET_CENTER)
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(mid)
-	var st: Dictionary = _stage(640.0, true, "classic")
+	var st: Dictionary = _stage(700.0, true, "classic", false, true)
 	var box: SubViewportContainer = st["box"]
-	box.position = Vector2(-320, -318)
+	box.position = Vector2(-350, -372)
 	mid.add_child(box)
 	chef_pivot = st["pivot"]
 	chef_model = st["model"]
 	chef_anim = st["anim"]
-	var hit := Button.new()
-	hit.flat = true
-	hit.focus_mode = Control.FOCUS_NONE
-	hit.position = Vector2(-150, -230)
-	hit.size = Vector2(300, 440)
-	hit.pressed.connect(_chef_swing)
-	mid.add_child(hit)
-	var y: float = -110.0
-	for it in [["炮塔工坊", "workshop", Color(0.3, 0.52, 0.98), "art_chili.png"], ["厨神商店", "shop", CORAL, "gem_3.png"], ["主厨外观", "wardrobe", Color(0.62, 0.42, 0.95), "avatar_chef.png"]]:
-		var b := _btn("       " + String(it[0]), Vector2(280, 90), it[2], 30, 0.08)
-		b.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-		b.position = Vector2(40, y)
-		b.add_child(_pic(ART + String(it[3]), Vector2(16, 6), Vector2(74, 66)))
+	var touch := Control.new()
+	touch.position = Vector2(-190, -280)
+	touch.size = Vector2(380, 520)
+	touch.gui_input.connect(_hero_input)
+	mid.add_child(touch)
+	for side in [-1.0, 1.0]:
+		var slot := Button.new()
+		slot.text = "+\n邀请"
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.add_theme_font_override("font", font)
+		slot.add_theme_font_size_override("font_size", 22)
+		slot.add_theme_color_override("font_color", Color(0.85, 0.93, 1.0))
+		for sn in ["normal", "hover", "pressed"]:
+			slot.add_theme_stylebox_override(sn, _box(Color(0.1, 0.22, 0.6, 0.55), 55, Color(0.6, 0.82, 1.0, 0.6), 3))
+		slot.size = Vector2(110, 110)
+		slot.position = Vector2(side * 320.0 - 55.0, -60.0)
+		bind_juicy_button(slot)
+		slot.pressed.connect(_open.bind("team"))
+		mid.add_child(slot)
+	# left edge: three tilted tiles cut from the lobby painting
+	var y: float = -150.0
+	for it in [["tile_chef.png", "wardrobe"], ["tile_shop.png", "shop"], ["tile_workshop.png", "workshop"]]:
+		var t: TextureButton = _tile(LOBBY + String(it[0]), Vector2(118, 104), -4.0)
+		t.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		t.position = Vector2(26, y)
 		if it[1] == "wardrobe":
-			b.pressed.connect(_open.bind("wardrobe"))
+			t.pressed.connect(_open.bind("wardrobe"))
 		else:
-			b.pressed.connect(_show_page.bind(String(it[1]), false))
-		root.add_child(b)
-		y += 108.0
-	# bottom right: which mode the big button starts, and the big button
-	var cur := _btn("", Vector2(300, 182), NAVY, 16, 0.0, 8)
+			t.pressed.connect(_show_page.bind(String(it[1]), false))
+		root.add_child(t)
+		y += 112.0
+	# bottom left: the pass banner
+	var banner: TextureButton = _tile(LOBBY + "pass_banner.png", Vector2(300, 108), 0.0)
+	banner.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	banner.position = Vector2(22, -126)
+	banner.pressed.connect(_show_page.bind("pass", false))
+	root.add_child(banner)
+	# bottom right: what the big button starts, and the big button
+	var cur := Button.new()
+	cur.focus_mode = Control.FOCUS_NONE
+	for sn in ["normal", "hover", "pressed"]:
+		cur.add_theme_stylebox_override(sn, _box(Color(0.1, 0.16, 0.36), 14, Color(0.05, 0.08, 0.2), 5, 6, 0.08))
 	cur.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cur.position = Vector2(-374, -370)
+	cur.position = Vector2(-486, -124)
+	cur.size = Vector2(196, 100)
+	cur.clip_contents = true
+	bind_juicy_button(cur)
 	cur.pressed.connect(_show_page.bind("modes", false))
 	root.add_child(cur)
-	var cap := _label("当前模式  ›  点这里更换", 17, CREAM, 6)
-	cap.position = Vector2(14, 6)
-	cur.add_child(cap)
-	home_mode_pic = _pic(ART + String(MODE_ART[0]), Vector2(10, 32), Vector2(280, 132))
+	home_mode_pic = _pic(LOBBY + "thumb_guard.jpg", Vector2(8, 6), Vector2(180, 82))
+	home_mode_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	home_mode_pic.clip_contents = true
 	cur.add_child(home_mode_pic)
-	var go := _btn("开始乱斗", Vector2(360, 124), YELLOW, 54, 0.1, 12)
+	home_mode_name = _label("灶台守卫战", 22, Color(1, 1, 1), 9)
+	home_mode_name.position = Vector2(12, 58)
+	cur.add_child(home_mode_name)
+	var tag := Panel.new()
+	tag.add_theme_stylebox_override("panel", _box(Color(0.2, 0.85, 0.8), 8, Color(0.05, 0.08, 0.2), 3, 0, 0.15))
+	tag.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	tag.position = Vector2(-372, -140)
+	tag.size = Vector2(92, 30)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(tag)
+	var tag_l := _label("4人联机", 17, Color(0.05, 0.12, 0.3), 0)
+	tag_l.size = Vector2(92, 28)
+	tag_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tag.add_child(tag_l)
+	var go := _btn("开始对战", Vector2(256, 104), YELLOW, 44, 0.08, 12)
 	go.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	go.position = Vector2(-404, -160)
-	go.pressed.connect(_start_current)
+	go.position = Vector2(-278, -128)
+	go.add_theme_color_override("font_color", Color(1, 1, 1))
+	go.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	go.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	go.add_theme_constant_override("outline_size", 14)
+	go.pressed.connect(_start_battle)
 	root.add_child(go)
 
 
+func _hero_input(ev: InputEvent) -> void:
+	# a finger arrives here as a mouse press and drag, on a phone as well as on a desktop
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			home_drag = true
+			home_moved = 0.0
+			home_spin = 0.0
+		else:
+			home_drag = false
+			if home_moved < 12.0:
+				_chef_swing()
+	elif ev is InputEventMouseMotion and home_drag and chef_pivot != null:
+		home_moved += absf(ev.relative.x)
+		chef_pivot.rotation.y += ev.relative.x * 0.012
+		home_spin = clampf(ev.velocity.x * 0.012, -14.0, 14.0)
+
+
+func _pass_level() -> int:
+	return clampi(1 + pass_xp / 100, 1, 30)
+
+
 func _refresh_home() -> void:
-	if home_star_lab == null:
+	if home_lv_lab == null:
 		return
-	var total: int = 0
-	for v in stars:
-		total += int(v)
-	home_star_lab.text = "★ %d/39" % total
-	home_star_fill.size.x = maxf(10.0, 204.0 * float(total) / 39.0)
-	home_mode_pic.texture = load(ART + String(MODE_ART[cur_mode]))
+	home_lv_lab.text = "Lv.%d" % _pass_level()
+	home_lv_fill.size.x = maxf(8.0, 144.0 * float(pass_xp % 100) / 100.0)
+	home_mode_pic.texture = load(LOBBY + ("thumb_guard.jpg" if arena_mode == "guard" else "thumb_cheese.jpg"))
+	home_mode_name.text = String(ARENA_TITLE[arena_mode])
 
 
 func _start_current() -> void:
-	var lv: int = int(MODES[cur_mode][2])
-	if lv == 0:
-		_open("levels")
-	else:
-		_pick(lv)
+	_start_battle()
+
+
+func _start_battle() -> void:
+	# 0.8 s: a blue sheet sweeps across, the name of the fight lands on it, then the battlefield opens
+	if loading != null:
+		return
+	cfg.set_value("ui", "arena_mode", arena_mode)
+	cfg.set_value("ui", "arena_stage", arena_stage)
+	cfg.save(SAVE)
+	Engine.set_meta("zt_arena_mode", arena_mode)
+	Engine.set_meta("zt_arena_stage", arena_stage)
+	loading = Control.new()
+	loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading.z_index = 80
+	add_child(loading)
+	var vs: Vector2 = get_viewport_rect().size
+	var sheet := ColorRect.new()
+	sheet.color = Color(0.1, 0.32, 0.86)
+	sheet.size = Vector2(vs.x * 1.3, vs.y)
+	sheet.position = Vector2(-vs.x * 1.4, 0)
+	loading.add_child(sheet)
+	var name_lab := _label(String(ARENA_TITLE[arena_mode]), 76, YELLOW, 20)
+	name_lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	name_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lab.pivot_offset = vs * 0.5
+	name_lab.scale = Vector2(1.8, 1.8)
+	name_lab.modulate.a = 0.0
+	loading.add_child(name_lab)
+	var sub := _label("第 %d 关 · %s" % [arena_stage, String(ARENA_NAMES[arena_mode][arena_stage - 1])], 30, Color(1, 1, 1), 10)
+	sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sub.offset_top = 110
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sub.modulate.a = 0.0
+	loading.add_child(sub)
+	_sfx("upgrade")
+	var tw := create_tween()
+	tw.tween_property(sheet, "position:x", -vs.x * 0.15, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(name_lab, "modulate:a", 1.0, 0.12).set_delay(0.16)
+	tw.parallel().tween_property(name_lab, "scale", Vector2.ONE, 0.26).set_delay(0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sub, "modulate:a", 1.0, 0.2).set_delay(0.3)
+	tw.tween_interval(0.36)
+	tw.tween_callback(get_tree().change_scene_to_file.bind("res://zt_arena.tscn"))
 
 
 func _chef_swing() -> void:
@@ -836,37 +1030,496 @@ func _chef_swing() -> void:
 
 func _build_modes() -> void:
 	var root := _page_root("modes")
-	var area := Control.new()
-	area.set_anchors_preset(Control.PRESET_CENTER)
-	area.position = Vector2(-580, -262)
-	area.size = Vector2(1160, 560)
-	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(area)
-	var spots: Array = [Rect2(0, 0, 566, 272), Rect2(594, 0, 566, 272), Rect2(0, 288, 372, 262), Rect2(394, 288, 372, 262), Rect2(788, 288, 372, 262)]
-	for i in MODES.size():
-		var r: Rect2 = spots[i]
-		var card := TextureButton.new()
-		card.texture_normal = load(ART + String(MODE_ART[i]))
-		card.ignore_texture_size = true
-		card.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	var top := Control.new()
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	root.add_child(top)
+	var x: float = -330.0
+	for m in ["guard", "cheese"]:
+		var tab := Button.new()
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.position = Vector2(x, 84)
+		tab.size = Vector2(320, 84)
+		bind_juicy_button(tab)
+		tab.pressed.connect(_pick_mode_tab.bind(m))
+		top.add_child(tab)
+		var pic := _pic(LOBBY + ("thumb_guard.jpg" if m == "guard" else "thumb_cheese.jpg"), Vector2(10, 10), Vector2(86, 60))
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.clip_contents = true
+		tab.add_child(pic)
+		var nm := _label(String(ARENA_TITLE[m]), 30, Color(1, 1, 1), 10)
+		nm.position = Vector2(108, 6)
+		tab.add_child(nm)
+		var about := _label(String(ARENA_ABOUT[m]), 14, Color(0.88, 0.94, 1.0), 4)
+		about.position = Vector2(108, 50)
+		tab.add_child(about)
+		sel_tabs[m] = tab
+		x += 340.0
+	sel_scroll = ScrollContainer.new()
+	sel_scroll.set_anchors_preset(Control.PRESET_HCENTER_WIDE)
+	sel_scroll.offset_left = 0
+	sel_scroll.offset_right = 0
+	sel_scroll.offset_top = -170
+	sel_scroll.offset_bottom = 200
+	sel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(sel_scroll)
+	sel_row = HBoxContainer.new()
+	sel_row.add_theme_constant_override("separation", 0)
+	sel_scroll.add_child(sel_row)
+	sel_info = _label("", 22, Color(1, 1, 1), 8)
+	sel_info.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	sel_info.position = Vector2(40, -86)
+	root.add_child(sel_info)
+	var go := _btn("确认出战", Vector2(300, 96), YELLOW, 44, 0.08, 12)
+	go.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	go.position = Vector2(-330, -122)
+	go.add_theme_color_override("font_color", Color(1, 1, 1))
+	go.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	go.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	go.add_theme_constant_override("outline_size", 14)
+	go.pressed.connect(_start_battle)
+	root.add_child(go)
+
+
+func _pick_mode_tab(m: String) -> void:
+	if m == arena_mode:
+		return
+	arena_mode = m
+	arena_stage = clampi(int(cfg.get_value("arena", m + "_open", 1)), 1, ARENA_NAMES[m].size())
+	_fill_select()
+	_stagger(sel_cards, 0.02)
+
+
+func _fill_select() -> void:
+	for m in sel_tabs.keys():
+		var tab: Button = sel_tabs[m]
+		var on: bool = m == arena_mode
+		for sn in ["normal", "hover", "pressed"]:
+			tab.add_theme_stylebox_override(sn, _box(Color(1.0, 0.7, 0.12) if on else Color(0.1, 0.18, 0.42, 0.9), 16, Color(1, 1, 1) if on else Color(0.05, 0.08, 0.2), 5, 8 if on else 5, 0.08))
+	for c in sel_row.get_children():
+		c.get_parent().remove_child(c)
+		c.queue_free()
+	sel_cards = []
+	var names: Array = ARENA_NAMES[arena_mode]
+	var open: int = int(cfg.get_value("arena", arena_mode + "_open", 1))
+	var got: Array = cfg.get_value("arena", arena_mode + "_stars", [])
+	var lead := Control.new()
+	lead.custom_minimum_size = Vector2(70, 10)
+	sel_row.add_child(lead)
+	for i in names.size():
+		var n: int = i + 1
+		var hue: Color = CARD_HUES[i % CARD_HUES.size()]
+		var locked: bool = n > open
+		var cell := Control.new()
+		cell.custom_minimum_size = Vector2(262, 360)
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
+		sel_row.add_child(cell)
+		if i < names.size() - 1:
+			# the dotted road to the next stage
+			for k in 5:
+				var dot := Panel.new()
+				dot.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.75) if n < open else Color(1, 1, 1, 0.25), 5, Color(0, 0, 0, 0), 0))
+				dot.position = Vector2(214 + 12 * k, 176 - 3 * k)
+				dot.size = Vector2(8, 8)
+				dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cell.add_child(dot)
+		var card := Button.new()
 		card.focus_mode = Control.FOCUS_NONE
-		card.position = r.position
-		card.size = r.size
-		area.add_child(card)
-		bind_juicy_button(card)
-		card.pressed.connect(_pick_mode.bind(i))
-		mode_cards.append(card)
-
-
-func _pick_mode(i: int) -> void:
-	cur_mode = i
-	cfg.set_value("ui", "mode", cur_mode)
-	cfg.save(SAVE)
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		card.position = Vector2(14, 36)
+		card.size = Vector2(206, 284)
+		card.pivot_offset = Vector2(103, 142)
+		card.rotation_degrees = -4.0
+		card.clip_contents = false
+		var chosen: bool = n == arena_stage
+		for sn in ["normal", "hover", "pressed", "disabled"]:
+			card.add_theme_stylebox_override(sn, _box(Color(0.12, 0.2, 0.46) if not locked else Color(0.1, 0.14, 0.3), 18, YELLOW if chosen else Color(0.05, 0.08, 0.2), 6 if chosen else 5, 9))
+		cell.add_child(card)
+		var bar := Panel.new()
+		bar.add_theme_stylebox_override("panel", _box(hue if not locked else Color(0.3, 0.35, 0.5), 10, Color(0, 0, 0, 0), 0))
+		bar.position = Vector2(8, 8)
+		bar.size = Vector2(190, 48)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(bar)
+		var num := _label("第 %d 关" % n, 26, Color(1, 1, 1), 8)
+		num.size = Vector2(190, 46)
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bar.add_child(num)
+		var pic := _pic(LOBBY + ("thumb_guard.jpg" if arena_mode == "guard" else "thumb_cheese.jpg"), Vector2(12, 64), Vector2(182, 112))
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.clip_contents = true
+		if locked:
+			pic.modulate = Color(0.35, 0.4, 0.55)
+		card.add_child(pic)
+		var nm := _label(String(names[i]), 24, Color(1, 1, 1), 8)
+		nm.position = Vector2(0, 180)
+		nm.size = Vector2(206, 34)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card.add_child(nm)
+		if locked:
+			var lock := _label("通关上一关解锁", 17, Color(0.75, 0.82, 1.0), 5)
+			lock.position = Vector2(0, 226)
+			lock.size = Vector2(206, 28)
+			lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			card.add_child(lock)
+		else:
+			var have: int = int(got[i]) if i < got.size() else 0
+			for k in 3:
+				# a raised star: a dark one underneath, the gold one a little above it
+				var under := _label("★", 46, Color(0.05, 0.08, 0.2), 0)
+				under.position = Vector2(34 + 46 * k, 214)
+				card.add_child(under)
+				var star := _label("★", 46, YELLOW if k < have else Color(0.28, 0.36, 0.62), 8)
+				star.position = Vector2(34 + 46 * k, 209)
+				card.add_child(star)
+		card.disabled = locked
+		card.button_down.connect(_btn_down.bind(card))
+		card.button_up.connect(_btn_up.bind(card))
+		card.pressed.connect(_pick_stage.bind(n))
+		if chosen:
+			card.scale = Vector2(1.08, 1.08)
+		sel_cards.append(card)
+	var tail := Control.new()
+	tail.custom_minimum_size = Vector2(70, 10)
+	sel_row.add_child(tail)
+	sel_info.text = "%s · 第 %d 关 %s" % [String(ARENA_TITLE[arena_mode]), arena_stage, String(names[arena_stage - 1])]
 	_refresh_home()
-	_start_current()
 
 
-# ---------- pop-ups
+func _pick_stage(n: int) -> void:
+	if n == arena_stage:
+		return
+	arena_stage = n
+	var keep: int = sel_scroll.scroll_horizontal
+	_fill_select()
+	sel_scroll.set_deferred("scroll_horizontal", keep)
+	var card: Control = sel_cards[n - 1]
+	card.scale = Vector2(0.94, 0.94)
+	var tw := card.create_tween()
+	tw.tween_property(card, "scale", Vector2(1.08, 1.08), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _pick_mode(_i: int) -> void:
+	_show_page("modes")
+
+
+# ---------- the pass: two reward tracks, thirty levels, three daily jobs
+
+func _build_pass() -> void:
+	var root := _page_root("pass")
+	pass_root = Control.new()
+	pass_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pass_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(pass_root)
+
+
+func _pass_reward(lv: int, plus: bool) -> Array:
+	# [kind, amount or skin id, label]
+	if plus:
+		if lv == 10:
+			return ["skin", "flame", "烈焰主厨"]
+		if lv == 30:
+			return ["skin", "gold", "黄金厨神"]
+		if lv % 5 == 0:
+			return ["gems", 40, "40 宝石"]
+		return ["cheese", 200 + 20 * lv, "%d 奶酪" % (200 + 20 * lv)]
+	if lv % 5 == 0:
+		return ["gems", 10, "10 宝石"]
+	return ["cheese", 80 + 10 * lv, "%d 奶酪" % (80 + 10 * lv)]
+
+
+func _fill_pass() -> void:
+	for c in pass_root.get_children():
+		c.get_parent().remove_child(c)
+		c.queue_free()
+	var lv: int = _pass_level()
+	var has_plus: bool = bool(cfg.get_value("pass", "plus", false))
+	var took_free: Array = cfg.get_value("pass", "free", [])
+	var took_plus: Array = cfg.get_value("pass", "plus_took", [])
+	# left: level and today's jobs
+	var side := Panel.new()
+	side.add_theme_stylebox_override("panel", _box(Color(0.08, 0.14, 0.36, 0.92), 18, Color(0.05, 0.08, 0.2), 5, 6))
+	side.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	side.position = Vector2(30, -262)
+	side.size = Vector2(330, 560)
+	pass_root.add_child(side)
+	var big := _label("Lv.%d" % lv, 54, YELLOW, 14)
+	big.position = Vector2(22, 8)
+	side.add_child(big)
+	var xp_l := _label("%d / 100 经验" % (pass_xp % 100) if lv < 30 else "已满级", 18, Color(0.85, 0.92, 1.0), 5)
+	xp_l.position = Vector2(176, 34)
+	side.add_child(xp_l)
+	var track := Panel.new()
+	track.add_theme_stylebox_override("panel", _box(Color(0.04, 0.07, 0.18), 9, Color(0, 0, 0, 0), 0))
+	track.position = Vector2(22, 84)
+	track.size = Vector2(286, 20)
+	side.add_child(track)
+	var fill := Panel.new()
+	fill.add_theme_stylebox_override("panel", _box(Color(1.0, 0.78, 0.16), 7, Color(0, 0, 0, 0), 0))
+	fill.position = Vector2(3, 3)
+	fill.size = Vector2(maxf(8.0, 280.0 * (1.0 if lv >= 30 else float(pass_xp % 100) / 100.0)), 14)
+	track.add_child(fill)
+	var th := _label("每日任务", 26, Color(1, 1, 1), 8)
+	th.position = Vector2(22, 118)
+	side.add_child(th)
+	var today: String = Time.get_date_string_from_system()
+	var fresh: bool = String(cfg.get_value("tasks", "day", "")) == today
+	var jobs: Array = [["完成 3 场对战", "battles", 3], ["击退 50 只老鼠", "kills", 50], ["捡到 20 块奶酪", "cheese", 20]]
+	var y: float = 160.0
+	for j in jobs:
+		var have: int = int(cfg.get_value("tasks", String(j[1]), 0)) if fresh else 0
+		var need: int = int(j[2])
+		var done: bool = have >= need
+		var claimed: bool = fresh and bool(cfg.get_value("tasks", String(j[1]) + "_took", false))
+		var row := Panel.new()
+		row.add_theme_stylebox_override("panel", _box(Color(0.12, 0.2, 0.46), 12, Color(0.05, 0.08, 0.2), 3, 3))
+		row.position = Vector2(16, y)
+		row.size = Vector2(298, 92)
+		side.add_child(row)
+		var jl := _label(String(j[0]), 20, Color(1, 1, 1), 6)
+		jl.position = Vector2(12, 6)
+		row.add_child(jl)
+		var jt := Panel.new()
+		jt.add_theme_stylebox_override("panel", _box(Color(0.04, 0.07, 0.18), 7, Color(0, 0, 0, 0), 0))
+		jt.position = Vector2(12, 44)
+		jt.size = Vector2(170, 16)
+		row.add_child(jt)
+		var jf := Panel.new()
+		jf.add_theme_stylebox_override("panel", _box(Color(0.3, 0.85, 0.45), 6, Color(0, 0, 0, 0), 0))
+		jf.position = Vector2(2, 2)
+		jf.size = Vector2(maxf(6.0, 166.0 * clampf(float(have) / float(need), 0.0, 1.0)), 12)
+		jt.add_child(jf)
+		var jn := _label("%d/%d  +60 经验" % [mini(have, need), need], 15, Color(0.85, 0.92, 1.0), 4)
+		jn.position = Vector2(12, 62)
+		row.add_child(jn)
+		var take := _btn("已领" if claimed else ("领取" if done else "进行中"), Vector2(88, 48), YELLOW if (done and not claimed) else SLATE, 20, 0.0, 6)
+		take.position = Vector2(198, 20)
+		take.disabled = claimed or not done
+		take.pressed.connect(_task_take.bind(String(j[1])))
+		row.add_child(take)
+		y += 102.0
+	var plus_btn := _btn("豪华通行证已解锁" if has_plus else "解锁豪华通行证 ¥30", Vector2(298, 62), CREAM if has_plus else Color(0.72, 0.42, 0.98), 22, 0.0, 8)
+	plus_btn.position = Vector2(16, 480)
+	plus_btn.disabled = has_plus
+	plus_btn.pressed.connect(_pay_open.bind("豪华通行证", "¥30", -2, "gem_3.png"))
+	side.add_child(plus_btn)
+	# right: the thirty levels, dragged sideways
+	var rail := Panel.new()
+	rail.add_theme_stylebox_override("panel", _box(Color(0.08, 0.14, 0.36, 0.92), 18, Color(0.05, 0.08, 0.2), 5, 6))
+	rail.set_anchors_preset(Control.PRESET_HCENTER_WIDE)
+	rail.offset_left = 380
+	rail.offset_right = -30
+	rail.offset_top = -262
+	rail.offset_bottom = 298
+	pass_root.add_child(rail)
+	for it in [["免费", 78.0, Color(0.3, 0.8, 1.0)], ["豪华", 318.0, Color(0.8, 0.5, 1.0)]]:
+		var cap := _label(String(it[0]), 22, it[2], 6)
+		cap.position = Vector2(14, float(it[1]))
+		rail.add_child(cap)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 74
+	scroll.offset_top = 12
+	scroll.offset_right = -10
+	scroll.offset_bottom = -10
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rail.add_child(scroll)
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 10)
+	scroll.add_child(row2)
+	for n in range(1, 31):
+		var col := Control.new()
+		col.custom_minimum_size = Vector2(150, 520)
+		col.mouse_filter = Control.MOUSE_FILTER_PASS
+		row2.add_child(col)
+		var reached: bool = n <= lv
+		var mark := Panel.new()
+		mark.add_theme_stylebox_override("panel", _box(YELLOW if reached else Color(0.16, 0.24, 0.5), 22, Color(0.05, 0.08, 0.2), 4))
+		mark.position = Vector2(50, 240)
+		mark.size = Vector2(50, 44)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(mark)
+		var ml := _label(str(n), 22, INK if reached else Color(0.7, 0.8, 1.0), 0)
+		ml.size = Vector2(50, 42)
+		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ml.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mark.add_child(ml)
+		var line := ColorRect.new()
+		line.color = YELLOW if n < lv else Color(0.16, 0.24, 0.5)
+		line.position = Vector2(100, 258)
+		line.size = Vector2(110, 8)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(line)
+		for plus in [false, true]:
+			var rw: Array = _pass_reward(n, plus)
+			var took: bool = (took_plus if plus else took_free).has(n)
+			var can: bool = reached and not took and (has_plus or not plus)
+			var cardp := Button.new()
+			cardp.focus_mode = Control.FOCUS_NONE
+			cardp.mouse_filter = Control.MOUSE_FILTER_PASS
+			var edge: Color = YELLOW if can else (Color(0.8, 0.5, 1.0) if plus else Color(0.3, 0.8, 1.0))
+			for sn in ["normal", "hover", "pressed", "disabled"]:
+				cardp.add_theme_stylebox_override(sn, _box(Color(0.14, 0.22, 0.5) if not took else Color(0.1, 0.14, 0.3), 14, edge if not took else Color(0.05, 0.08, 0.2), 4, 6))
+			cardp.position = Vector2(8, 296 if plus else 26)
+			cardp.size = Vector2(134, 200)
+			col.add_child(cardp)
+			var art: String = ART + "cheese_1.png"
+			if rw[0] == "gems":
+				art = ART + "gem_1.png"
+			elif rw[0] == "skin":
+				art = ART + "avatar_chef.png"
+			var rp := _pic(art, Vector2(22, 16), Vector2(90, 84))
+			if took or (plus and not has_plus):
+				rp.modulate = Color(0.5, 0.55, 0.7)
+			cardp.add_child(rp)
+			var rl := _label(String(rw[2]), 18, YELLOW if rw[0] == "skin" else Color(1, 1, 1), 6)
+			rl.position = Vector2(0, 104)
+			rl.size = Vector2(134, 28)
+			rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cardp.add_child(rl)
+			var state: String = "已领取" if took else ("点击领取" if can else ("需豪华通行证" if (plus and not has_plus and reached) else ("Lv.%d 解锁" % n if not reached else "")))
+			var sl := _label(state, 15, YELLOW if can else Color(0.75, 0.82, 1.0), 4)
+			sl.position = Vector2(0, 150)
+			sl.size = Vector2(134, 24)
+			sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cardp.add_child(sl)
+			cardp.disabled = not can
+			cardp.button_down.connect(_btn_down.bind(cardp))
+			cardp.button_up.connect(_btn_up.bind(cardp))
+			cardp.pressed.connect(_pass_take.bind(n, plus))
+	scroll.set_deferred("scroll_horizontal", maxi(0, (lv - 3) * 160))
+
+
+func _pass_take(n: int, plus: bool) -> void:
+	var key: String = "plus_took" if plus else "free"
+	var took: Array = cfg.get_value("pass", key, [])
+	if took.has(n) or n > _pass_level():
+		return
+	took.append(n)
+	cfg.set_value("pass", key, took)
+	var rw: Array = _pass_reward(n, plus)
+	var was_c: int = cheese
+	var was_g: int = gems
+	if rw[0] == "cheese":
+		cheese += int(rw[1])
+		_fly(ART + "icon_cheese.png", cheese_lab)
+	elif rw[0] == "gems":
+		gems += int(rw[1])
+		_fly(ART + "icon_gem.png", gem_lab)
+	elif not owned.has(rw[1]):
+		owned.append(String(rw[1]))
+	_sfx("coin")
+	_say("领到：%s" % String(rw[2]))
+	_store(was_c, was_g)
+	_fill_pass()
+
+
+func _task_take(id: String) -> void:
+	cfg.set_value("tasks", id + "_took", true)
+	pass_xp += 60
+	cfg.set_value("pass", "xp", pass_xp)
+	cfg.save(SAVE)
+	_sfx("upgrade")
+	_say("通行证经验 +60")
+	_fill_pass()
+
+
+# ---------- team and settings
+
+func _build_team() -> void:
+	var card := _popup_root("team", "组队", Vector2(760, 440))
+	team_info = Control.new()
+	card.add_child(team_info)
+
+
+func _fill_team() -> void:
+	for c in team_info.get_children():
+		c.get_parent().remove_child(c)
+		c.queue_free()
+	var ai: int = int(cfg.get_value("team", "ai", 0))
+	for i in 4:
+		var slot := Panel.new()
+		var mine: bool = i == 0
+		var bot: bool = i >= 1 and i <= ai
+		slot.add_theme_stylebox_override("panel", _box(Color(0.14, 0.22, 0.5) if (mine or bot) else Color(0.1, 0.14, 0.3), 16, YELLOW if mine else INK, 5, 5))
+		slot.position = Vector2(30 + 178 * i, 84)
+		slot.size = Vector2(164, 210)
+		team_info.add_child(slot)
+		if mine or bot:
+			var face := _pic(LOBBY + "avatar.png" if mine else ART + "avatar_chef.png", Vector2(32, 18), Vector2(100, 100))
+			slot.add_child(face)
+		else:
+			var plus := _label("+", 80, Color(0.6, 0.72, 1.0), 0)
+			plus.size = Vector2(164, 130)
+			plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			slot.add_child(plus)
+		var nm := _label("实习厨神" if mine else ("AI 厨师 %d" % i if bot else "空位"), 20, Color(1, 1, 1), 6)
+		nm.position = Vector2(0, 128)
+		nm.size = Vector2(164, 30)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot.add_child(nm)
+		var role := _label("房主" if mine else ("已就位" if bot else "等待加入"), 15, Color(0.75, 0.85, 1.0), 4)
+		role.position = Vector2(0, 162)
+		role.size = Vector2(164, 24)
+		role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot.add_child(role)
+	var add := _btn("添加 AI 队友" if ai < 3 else "AI 队友已满", Vector2(220, 60), Color(0.3, 0.7, 1.0), 24)
+	add.position = Vector2(40, 318)
+	add.disabled = ai >= 3
+	add.pressed.connect(_team_set.bind(ai + 1))
+	team_info.add_child(add)
+	var clear := _btn("清空队伍", Vector2(170, 60), SLATE, 24)
+	clear.position = Vector2(276, 318)
+	clear.pressed.connect(_team_set.bind(0))
+	team_info.add_child(clear)
+	var friend := _btn("邀请好友", Vector2(190, 60), YELLOW, 24)
+	friend.position = Vector2(462, 318)
+	friend.pressed.connect(_say.bind("联机还没有接入，这一版只能单人出战"))
+	team_info.add_child(friend)
+	var note := _label("说明：联机房间和 AI 队友还没有接进战斗，这里先保存队伍设置。", 16, Color(0.8, 0.86, 1.0), 4)
+	note.position = Vector2(40, 392)
+	team_info.add_child(note)
+
+
+func _team_set(n: int) -> void:
+	cfg.set_value("team", "ai", clampi(n, 0, 3))
+	cfg.save(SAVE)
+	_fill_team()
+	_stagger(team_info.get_children(), 0.0)
+
+
+func _build_settings() -> void:
+	var card := _popup_root("settings", "设置", Vector2(520, 360))
+	settings_info = Control.new()
+	card.add_child(settings_info)
+
+
+func _fill_settings() -> void:
+	for c in settings_info.get_children():
+		c.get_parent().remove_child(c)
+		c.queue_free()
+	var sound := _btn("声音：关" if muted else "声音：开", Vector2(300, 70), SLATE if muted else Color(0.3, 0.7, 1.0), 28)
+	sound.position = Vector2(110, 96)
+	sound.pressed.connect(_settings_mute)
+	settings_info.add_child(sound)
+	var how := _btn("玩法说明", Vector2(300, 70), CREAM, 28)
+	how.position = Vector2(110, 186)
+	how.pressed.connect(_open.bind("help"))
+	settings_info.add_child(how)
+	var ver := _label("灶台乱斗 V1 测试版", 16, Color(0.75, 0.82, 1.0), 4)
+	ver.position = Vector2(0, 286)
+	ver.size = Vector2(520, 24)
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_info.add_child(ver)
+
+
+func _settings_mute() -> void:
+	_toggle_mute()
+	_fill_settings()
+
 
 func _popup_root(name_: String, title: String, size: Vector2) -> Panel:
 	var veil := ColorRect.new()
@@ -900,29 +1553,40 @@ func _open(name_: String) -> void:
 		_fill_levels()
 	elif name_ == "wardrobe":
 		_fill_wardrobe()
+	elif name_ == "team":
+		_fill_team()
+	elif name_ == "settings":
+		_fill_settings()
 	var veil: ColorRect = popups[name_]
 	veil.visible = true
 	veil.modulate.a = 0.0
 	var card: Control = veil.get_child(0)
-	card.scale = Vector2(0.82, 0.82)
+	card.scale = Vector2(0.8, 0.8)
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(veil, "modulate:a", 1.0, 0.14)
-	tw.tween_property(card, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if name_ == "levels":
-		_stagger(level_grid.get_children(), 0.1)
+		_stagger(level_grid.get_children(), 0.08)
 	elif name_ == "wardrobe":
-		_stagger(wardrobe_info.get_children(), 0.1)
+		_stagger(wardrobe_info.get_children(), 0.08)
+	elif name_ == "team":
+		_stagger(team_info.get_children(), 0.08)
+	elif name_ == "settings":
+		_stagger(settings_info.get_children(), 0.08)
 
 
 func _close() -> void:
 	if popup == "":
 		return
 	var veil: ColorRect = popups[popup]
+	var card: Control = veil.get_child(0)
 	popup = ""
 	var tw := create_tween()
-	tw.tween_property(veil, "modulate:a", 0.0, 0.12)
-	tw.tween_callback(veil.hide)
+	tw.set_parallel(true)
+	tw.tween_property(veil, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(card, "scale", Vector2(0.88, 0.88), 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(veil.hide)
 
 
 func _build_levels() -> void:
@@ -1389,6 +2053,14 @@ func _pay_open(title: String, price: String, amount: int, pic: String) -> void:
 func _pay_confirm(amount: int) -> void:
 	var was_c: int = cheese
 	var was_g: int = gems
+	if amount == -2:
+		cfg.set_value("pass", "plus", true)
+		cfg.save(SAVE)
+		_close()
+		_sfx("upgrade")
+		_say("豪华通行证已解锁")
+		_fill_pass()
+		return
 	if amount < 0:
 		# the daily box
 		gems += 300
