@@ -319,13 +319,13 @@ func _spawn_rat(kind: String) -> void:
 	bar.position.y = hgt * sz + 0.28
 	bar.visible = false
 	holder.add_child(bar)
-	var hp: float = float(kd[3]) * (1.0 + 0.3 * float(wave - 1)) * (hp_mul if hp_mul != 1.0 else float(LEVEL_HP[level - 1]))
+	var hp: float = float(kd[3]) * (0.55 + 0.45 * float(wave - 1)) * (hp_mul if hp_mul != 1.0 else float(LEVEL_HP[level - 1]))
 	var ri: int = spawn_n % routes.size()
 	spawn_n += 1
 	holder.position = routes[ri][0][0]
 	rats.append({"k": kind, "ri": ri, "f": 0.0, "node": holder, "turn": turn, "inst": inst, "anim": anim, "d": 0.0, "hp": hp, "max": hp, "slow": 0.0, "bar": bar, "dead": false, "t": 0.0,
 		"nat": float(kd[2]) * sc / wl, "slowf": 0.5, "pos": holder.position, "side": randf_range(-0.28, 0.28) if kind != "king" else 0.0, "sc": sc,
-		"back": false, "prio": 0.0, "spd": float(kd[4]), "reward": int(kd[5]), "lives": int(kd[6]), "dmg": float(kd[7]), "bite": randf(), "reach": hgt * 0.35})
+		"back": false, "prio": 0.0, "sprung": [], "spd": float(kd[4]), "reward": int(kd[5]), "lives": int(kd[6]), "dmg": float(kd[7]), "bite": randf(), "reach": hgt * 0.35})
 
 
 func _along(ri: int, d: float) -> Array:
@@ -464,8 +464,9 @@ func _props(dt: float) -> void:
 			node.scale.y = lerpf(node.scale.y, 1.0, minf(1.0, dt * 8.0))
 			if pr["t"] > 5.0:
 				for r in rats:
-					if not r["dead"] and r["k"] != "king" and r["pos"].distance_to(pr["pos"]) < 0.7:
+					if not r["dead"] and r["k"] != "king" and not r["back"] and not r["sprung"].has(pr) and r["pos"].distance_to(pr["pos"]) < 0.7:
 						pr["t"] = 0.0
+						r["sprung"].append(pr)
 						r["d"] = maxf(0.0, r["d"] - 5.0)
 						node.scale.y = 1.6
 						_ring(pr["pos"], Color(0.6, 0.9, 1.0), 1.6)
@@ -677,7 +678,7 @@ func _damage(r: Dictionary, dmg: float, slowf: float, col: Color = Color(1.0, 0.
 	r["bar"].scale.x = clampf(r["hp"] / r["max"], 0.02, 1.0)
 	_number(r["pos"], dmg, col, big)
 	var inst: Node3D = r["inst"]
-	var tw := create_tween()
+	var tw := inst.create_tween()
 	tw.tween_property(inst, "scale", Vector3.ONE * r["sc"] * 1.2, 0.05)
 	tw.tween_property(inst, "scale", Vector3.ONE * r["sc"], 0.1)
 	if r["hp"] <= 0.0:
@@ -970,7 +971,7 @@ func _chef(dt: float) -> void:
 					shake = true
 					_burst(c["pos"] + Vector3(0, 0.6, 0), Color(0.8, 0.55, 0.3), 10, 3.5)
 					var cn: Node3D = c["node"]
-					var tw := create_tween()
+					var tw := cn.create_tween()
 					tw.tween_property(cn, "rotation:z", 0.25, 0.06)
 					tw.tween_property(cn, "rotation:z", -0.2, 0.08)
 					tw.tween_property(cn, "rotation:z", 0.0, 0.08)
@@ -978,7 +979,7 @@ func _chef(dt: float) -> void:
 						gold += 30
 						blocks.erase(c["pos"])
 						crates.erase(c)
-						var tw2 := create_tween()
+						var tw2 := cn.create_tween()
 						tw2.tween_interval(0.2)
 						tw2.tween_property(cn, "scale", Vector3.ONE * 0.05, 0.2)
 						tw2.tween_callback(cn.queue_free)
