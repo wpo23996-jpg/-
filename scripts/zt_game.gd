@@ -1,6 +1,7 @@
 extends Node3D
 # 灶台乱斗 第1关「前厅入门竞技场」: the painted arena from the asset pack is the floor, rats follow its road
 # from the skull gate to the golden gate, the chef runs freely and swings the pan, turrets are built beside the road.
+const Skin = preload("res://scripts/zt_skin.gd")
 const A: String = "res://assets/zt/"
 const W: float = 32.0
 const PITCH: float = 50.0
@@ -49,7 +50,9 @@ const CARDS: Array = [
 	["burn", "烈焰锅气", "挥锅附带灼烧，伤害 +30%", "pan.png", false],
 	["gold", "奶酪到账", "立刻获得 80 奶酪", "art/cheese_2.png", false],
 	["heal", "紧急补货", "修复 5 点奶酪生命", "heart.png", false]]
-const CHEF_SPEED: float = 1.9
+const CHEF_SPEED: float = 2.5
+const CARD_X: Dictionary = {"chili": [1, "+25%"], "honey": [1, "×2"], "meat": [1, "+30%"], "burn": [2, "+30%"], "gold": [0, "+80"], "heal": [0, "+5"]}
+const RARITY: Array = [["精良", Color(0.25, 0.55, 0.98)], ["史诗", Color(0.66, 0.38, 0.98)], ["传说", Color(1.0, 0.72, 0.16)]]
 
 var D: float = 0.0
 var cam: Camera3D
@@ -63,7 +66,7 @@ var waves_n: int = 6
 var spawn_n: int = 0
 var kills: int = 0
 var chef_dmg: float = 24.0
-var chef_spd: float = 1.9
+var chef_spd: float = 2.5
 var hp_mul: float = 1.0
 var time_limit: float = 0.0
 var fury: int = 0
@@ -162,6 +165,22 @@ var card_veil: Control
 var card_pick: Array = []
 var card_wait: float = 0.0
 var hold_cards: bool = false
+var card_hidden: Array = []
+var card_btns: Array = []
+var card_done: bool = false
+var brawl: bool = false
+var cam_home: Vector3 = Vector3.ZERO
+var cam_off: Vector3 = Vector3.ZERO
+var hitstop: float = 0.0
+var dash_t: float = 0.0
+var dash_cd: float = 0.0
+var dash_dir: Vector3 = Vector3.ZERO
+var dash_ghost_t: float = 0.0
+var want_dash: bool = false
+var dash_btn: Button
+var dust: CPUParticles3D
+var slash_mesh: ArrayMesh
+var flash_mat: StandardMaterial3D
 var buff_chili: float = 1.0
 var buff_honey: float = 1.0
 var buff_splash: float = 1.0
@@ -189,6 +208,10 @@ func _ready() -> void:
 			level = clampi(a.substr(8).to_int(), 1, LEVELS.size())
 		elif a == "--hold-cards":
 			hold_cards = true
+		elif a == "--brawl":
+			brawl = true
+		elif a.begins_with("--skin="):
+			chef_skin = a.substr(7)
 		elif a.begins_with("--hpk="):
 			hp_k = a.substr(6).to_float()
 		elif a.begins_with("--hp="):
@@ -242,13 +265,14 @@ func _ready() -> void:
 	add_child(floor_mesh)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 18.0
+	cam.size = 15.6
 	cam.near = 0.5
 	cam.far = 120.0
 	add_child(cam)
 	var pr: float = deg_to_rad(PITCH)
 	cam.position = Vector3(0.0, 40.0 * sin(pr), 40.0 * cos(pr))
 	cam.rotation = Vector3(-pr, 0.0, 0.0)
+	cam_home = cam.position
 	cam.current = true
 	for rt in LEVELS[level - 1][2]:
 		var pts: Array = []
@@ -270,7 +294,7 @@ func _ready() -> void:
 		waves_n = 9999
 	elif level == 12:
 		chef_dmg = 90.0
-		chef_spd = 2.3
+		chef_spd = 2.9
 	for c in (CRATES_PX if level == 1 else []):
 		var holder := Node3D.new()
 		add_child(holder)
@@ -296,6 +320,9 @@ func _ready() -> void:
 	_make_ghosts()
 	_plan_demo()
 	_refresh()
+	if brawl:
+		energy = 70.0
+	_cam_follow(10.0)
 	if not demo:
 		_loading(true, Callable())
 
@@ -351,10 +378,35 @@ func _make_chef() -> void:
 	holder.add_child(turn)
 	var inst: Node3D = _glb("chef.glb").instantiate()
 	turn.add_child(inst)
-	if chef_skin == "gold":
-		_tint(inst, Color(1.0, 0.86, 0.4))
-	elif chef_skin == "flame":
-		_tint(inst, Color(1.0, 0.6, 0.5))
+	Skin.apply(inst, chef_skin)
+	Skin.aura(inst, chef_skin)
+	dust = CPUParticles3D.new()
+	var puff := SphereMesh.new()
+	puff.radius = 0.09
+	puff.height = 0.18
+	puff.radial_segments = 6
+	puff.rings = 3
+	var pm2: StandardMaterial3D = _fx_mat(Color(1, 1, 1), false)
+	pm2.vertex_color_use_as_albedo = true
+	puff.material = pm2
+	dust.mesh = puff
+	dust.amount = 14
+	dust.lifetime = 0.45
+	dust.local_coords = false
+	dust.direction = Vector3(0, 1, 0)
+	dust.spread = 50.0
+	dust.gravity = Vector3(0, 0.6, 0)
+	dust.initial_velocity_min = 0.3
+	dust.initial_velocity_max = 0.7
+	dust.scale_amount_min = 0.6
+	dust.scale_amount_max = 1.3
+	var puff_ramp := Gradient.new()
+	puff_ramp.set_color(0, Color(1, 1, 1, 0.7))
+	puff_ramp.set_color(1, Color(1, 1, 1, 0.0))
+	dust.color_ramp = puff_ramp
+	dust.position = Vector3(0, 0.08, 0)
+	dust.emitting = false
+	holder.add_child(dust)
 	var sc: float = CHEF_H / 1.7
 	inst.scale = Vector3.ONE * sc
 	var anim: AnimationPlayer = _anims(inst)
@@ -827,7 +879,7 @@ func _number(p: Vector3, v: float, col: Color, big: bool) -> void:
 	var l := Label3D.new()
 	l.text = str(int(v))
 	l.font = font
-	l.font_size = 72 if big else 48
+	l.font_size = 92 if big else 48
 	l.pixel_size = 0.008
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
@@ -836,6 +888,10 @@ func _number(p: Vector3, v: float, col: Color, big: bool) -> void:
 	l.outline_modulate = Color(0.15, 0.06, 0.04)
 	add_child(l)
 	l.position = p + Vector3(randf_range(-0.2, 0.2), 1.0, 0.0)
+	if big:
+		l.scale = Vector3.ONE * 1.7
+		var pop := create_tween()
+		pop.tween_property(l, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(l, "position:y", l.position.y + 0.9, 0.55).set_ease(Tween.EASE_OUT)
@@ -900,15 +956,16 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 	else:
 		var mi := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = 0.1 if chili else 0.17
+		sm.radius = 0.14 if chili else 0.2
 		sm.height = sm.radius * 2.0
 		mi.mesh = sm
 		mi.material_override = _fx_mat(Color(1.0, 0.5, 0.12) if chili else Color(1.0, 0.78, 0.12), false)
 		add_child(mi)
 		s = mi
 		if chili:
-			s.scale = Vector3(0.8, 0.8, 3.2)
+			s.scale = Vector3(0.8, 0.8, 3.6)
 	s.position = muzzle
+	_shot_glow(s, Color(1.0, 0.45, 0.1) if chili else (Color(1.0, 0.8, 0.15) if t["kind"] == "honey" else Color(1.0, 0.55, 0.3)), 0.9 if chili else (1.0 if t["kind"] == "honey" else 2.6), t["kind"] == "meat")
 	shots.append({"node": s, "kind": t["kind"], "lv": int(t["lv"]), "target": r, "dmg": float(st[1]) * (1.0 + 0.08 * float(int(wk[t["kind"]]) - 1)), "slowf": float(st[4]), "from": muzzle, "u": 0.0, "dur": maxf(dv.length() / (9.0 if t["kind"] == "honey" else 7.0), 0.3)})
 	_flash(muzzle, Color(1.0, 0.62, 0.2) if chili else Color(1.0, 0.85, 0.3), 1.1 if chili else 0.8, 0.12)
 	t["kick"] = 1.0
@@ -922,6 +979,10 @@ func _process(dt: float) -> void:
 			if card_wait <= 0.0:
 				_pick_card(0)
 		return
+	if hitstop > 0.0:
+		hitstop -= dt / maxf(Engine.time_scale, 0.01)
+		return
+	_cam_follow(dt)
 	clock += dt
 	if not over:
 		_waves(dt)
@@ -1154,8 +1215,9 @@ func _shots(dt: float) -> void:
 		if not hit:
 			continue
 		if s["kind"] == "chili":
-			_flash(goal, Color(1.0, 0.5, 0.15), 1.0, 0.14)
-			_burst(goal, Color(1.0, 0.6, 0.15), 6, 3.2)
+			_flash(goal, Color(1.0, 0.5, 0.15), 1.5, 0.16)
+			_burst(goal, Color(1.0, 0.6, 0.15), 8, 3.4)
+			_ring(goal, Color(1.0, 0.55, 0.12), 0.85)
 			if r["slow"] > 0.0 and r["cara"] <= 0.0 and not r["dead"]:
 				# 焦糖炙烤: flame on a honeyed rat sets the sugar off around it
 				r["cara"] = 2.0
@@ -1170,7 +1232,8 @@ func _shots(dt: float) -> void:
 				_damage(r, s["dmg"], 1.0, Color(1.0, 0.75, 0.35))
 			r["hot"] = 2.0
 		elif s["kind"] == "honey":
-			_ring(goal, Color(1.0, 0.8, 0.15), 1.3)
+			_ring(goal, Color(1.0, 0.8, 0.15), 1.5)
+			_flash(goal, Color(1.0, 0.85, 0.25), 1.8, 0.18)
 			_burst(goal, Color(1.0, 0.82, 0.2), 9, 2.6)
 			_damage(r, s["dmg"], maxf(0.12, float(s["slowf"]) * buff_honey), Color(1.0, 0.9, 0.3))
 		else:
@@ -1179,6 +1242,8 @@ func _shots(dt: float) -> void:
 			var hot: bool = false
 			_flash(goal, Color(0.9, 0.5, 0.3), rad * 1.8, 0.16)
 			_ring(goal, Color(0.75, 0.4, 0.25), rad * 1.1)
+			_ring(goal, Color(1.0, 0.7, 0.35), rad * 0.7)
+			_shake(0.05)
 			_burst(goal, Color(0.7, 0.35, 0.2), 12, 4.0)
 			for q in rats.duplicate():
 				if not q["dead"] and q["pos"].distance_to(r["pos"]) < rad:
@@ -1266,7 +1331,29 @@ func _chef(dt: float) -> void:
 	var desired := Vector3.ZERO
 	if mv.length() > 0.08:
 		desired = mv.normalized() * chef_spd * minf(mv.length(), 1.0)
-	chef_velocity = chef_velocity.move_toward(desired, (7.5 if desired.length() > 0.01 else 10.0) * dt)
+	chef_velocity = chef_velocity.move_toward(desired, (16.0 if desired.length() > 0.01 else 20.0) * dt)
+	dash_cd = maxf(0.0, dash_cd - dt)
+	if want_dash:
+		want_dash = false
+		if dash_cd <= 0.0:
+			dash_cd = 1.8
+			dash_t = 0.18
+			dash_ghost_t = 0.0
+			dash_dir = mv.normalized() if mv.length() > 0.08 else Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
+			_sfx("swing")
+			_ring(chef["pos"], Color(0.7, 0.95, 1.0), 1.4)
+	if dash_t > 0.0:
+		dash_t -= dt
+		chef_velocity = dash_dir * chef_spd * 4.4
+		dash_ghost_t -= dt
+		if dash_ghost_t <= 0.0:
+			dash_ghost_t = 0.045
+			_afterimage()
+		if dash_t <= 0.0:
+			chef_velocity = dash_dir * chef_spd
+	dust.emitting = chef_velocity.length() > 0.9
+	if dash_btn != null:
+		dash_btn.modulate = Color(1, 1, 1, 1.0 if dash_cd <= 0.0 else 0.45)
 	if chef_velocity.length() > 0.025:
 		var np: Vector3 = chef["pos"] + chef_velocity * dt
 		np.x = clampf(np.x, -13.3, 13.3)
@@ -1300,6 +1387,7 @@ func _chef(dt: float) -> void:
 		chef["state"] = "attack"
 		chef["t"] = 0.0
 		chef["hit"] = false
+		chef["cut"] = false
 		var target: Vector3 = _nearest_attack_target()
 		if target != Vector3.INF:
 			var to_target: Vector3 = target - chef["pos"]
@@ -1311,6 +1399,10 @@ func _chef(dt: float) -> void:
 			anim.seek(0.0, true)
 	if chef["state"] == "attack":
 		chef["t"] += dt
+		if chef["t"] >= 0.07 and not chef.get("cut", true):
+			chef["cut"] = true
+			var big_one: bool = fury >= 5 or energy >= 100.0
+			_slash(chef["pos"], chef["yaw"], Color(1.0, 0.35, 0.1) if (big_one or chef_skin == "flame") else Color(1.0, 0.82, 0.3), 3.4 if big_one else 1.9)
 		if chef["t"] >= 0.16 and not chef["hit"]:
 			chef["hit"] = true
 			var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
@@ -1322,6 +1414,7 @@ func _chef(dt: float) -> void:
 				_react(chef["pos"], "烈焰大颠勺", Color(1.0, 0.55, 0.15))
 				_ring(chef["pos"], Color(1.0, 0.4, 0.1), 6.4)
 				_shake(0.42)
+				hitstop = 0.07
 				_sfx("boom")
 				_flash(chef["pos"] + Vector3(0, 1.0, 0), Color(1.0, 0.6, 0.15), 9.0, 0.35)
 				_ring(chef["pos"], Color(1.0, 0.6, 0.15), 4.6)
@@ -1341,10 +1434,12 @@ func _chef(dt: float) -> void:
 						r["hot"] = 2.0
 					energy = minf(100.0, energy + 9.0)
 					_sfx("hit")
-					r["knockback"] = fw * 2.0
+					r["knockback"] = fw * 4.5
 					r["knockback_t"] = 0.16
-					_flash(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.7, 0.3), 1.6, 0.16)
-					_burst(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 8, 4.0)
+					hitstop = maxf(hitstop, 0.035)
+					_hit_flash(r)
+					_flash(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.75, 0.35), 2.2, 0.16)
+					_burst(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.85, 0.45), 14, 5.5)
 					shake = true
 			for pr in props.duplicate():
 				if pr["k"] == "barrel" and pr["pos"].distance_to(chef["pos"] + fw * 0.65) < 1.9:
@@ -1374,10 +1469,14 @@ func _chef(dt: float) -> void:
 						tw2.tween_callback(cn.queue_free)
 						_refresh()
 			if shake:
+				# the camera is knocked the way the pan went, then settles
 				var sk := create_tween()
-				sk.tween_property(cam, "h_offset", 0.12, 0.04)
-				sk.tween_property(cam, "h_offset", -0.08, 0.05)
+				sk.tween_property(cam, "h_offset", 0.16 * fw.x, 0.03)
+				sk.parallel().tween_property(cam, "v_offset", -0.12 * fw.z, 0.03)
+				sk.tween_property(cam, "h_offset", -0.07 * fw.x, 0.05)
+				sk.parallel().tween_property(cam, "v_offset", 0.05 * fw.z, 0.05)
 				sk.tween_property(cam, "h_offset", 0.0, 0.06)
+				sk.parallel().tween_property(cam, "v_offset", 0.0, 0.06)
 		if chef["t"] >= 0.48:
 			chef["state"] = "walk" if chef_velocity.length() > 0.08 else "idle"
 			if anim != null:
@@ -1569,7 +1668,7 @@ func _demo(dt: float) -> void:
 		return
 	var goal = null
 	for r in rats:
-		if not r["dead"] and (r["f"] > 0.5 or r["back"] or level == 12) and (goal == null or r["prio"] > goal["prio"]):
+		if not r["dead"] and (r["f"] > (0.06 if brawl else 0.5) or r["back"] or level == 12) and (goal == null or r["prio"] > goal["prio"]):
 			goal = r
 	var gp: Vector3 = chef["pos"]
 	var reach: float = 1.35
@@ -1596,6 +1695,8 @@ func _demo(dt: float) -> void:
 			want_attack = true
 	else:
 		joy = Vector2(dv.x, dv.z).normalized()
+		if brawl and dv.length() > 3.0 and dash_cd <= 0.0:
+			want_dash = true
 
 
 func _finish(won: bool) -> void:
@@ -1779,6 +1880,22 @@ func _build_hud() -> void:
 	ui.move_child(energy_ring, atk.get_index())
 	energy_ring.draw.connect(_draw_energy)
 	atk.button_down.connect(func() -> void: want_attack = true)
+	dash_btn = Button.new()
+	dash_btn.text = "闪避"
+	dash_btn.focus_mode = Control.FOCUS_NONE
+	dash_btn.add_theme_font_override("font", font)
+	dash_btn.add_theme_font_size_override("font_size", 24)
+	dash_btn.add_theme_color_override("font_color", Color(1, 1, 1))
+	dash_btn.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.2))
+	dash_btn.add_theme_constant_override("outline_size", 8)
+	for st in ["normal", "hover", "pressed"]:
+		var dsb := _flat(Color(0.2, 0.62, 0.95) if st != "pressed" else Color(0.15, 0.48, 0.8), 48, Color(0.05, 0.05, 0.09), 5)
+		dsb.border_width_bottom = 9
+		dash_btn.add_theme_stylebox_override(st, dsb)
+	_corner(dash_btn, 214.0, 18.0, 96.0, 96.0)
+	ui.add_child(dash_btn)
+	_press_fx(dash_btn)
+	dash_btn.button_down.connect(func() -> void: want_dash = true)
 	if level == 12:
 		fury_lab = _text(24, Color(1.0, 0.9, 0.45), 8)
 		fury_lab.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -1938,19 +2055,6 @@ func _toggle_pause() -> void:
 	tip.text = "已暂停"
 	tip.visible = paused_game
 	tip_t = 0.0
-
-
-func _tint(n: Node, col: Color) -> void:
-	if n is MeshInstance3D:
-		var mi: MeshInstance3D = n
-		for i in mi.mesh.get_surface_count():
-			var mat: Material = mi.mesh.surface_get_material(i)
-			if mat is BaseMaterial3D:
-				var m2: BaseMaterial3D = mat.duplicate()
-				m2.albedo_color = col
-				mi.set_surface_override_material(i, m2)
-	for c in n.get_children():
-		_tint(c, col)
 
 
 func _result_btn(text: String, col: Color, dark_text: bool) -> Button:
@@ -2378,53 +2482,99 @@ func _offer_cards() -> void:
 	pool.shuffle()
 	card_pick = pool.slice(0, 3)
 	card_open = true
+	card_done = false
 	card_wait = 2.2
+	card_btns = []
 	_close_menu()
+	# every caption on the battle screen steps aside so nothing shows through the cards
+	card_hidden = []
+	for ch in ui.get_children():
+		if ch is Label and ch.visible:
+			ch.visible = false
+			card_hidden.append(ch)
 	card_veil = ColorRect.new()
-	card_veil.color = Color(0.03, 0.02, 0.08, 0.72)
+	card_veil.color = Color(0.03, 0.02, 0.08, 0.8)
 	card_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(card_veil)
 	card_veil.modulate.a = 0.0
 	var fade := card_veil.create_tween()
 	fade.tween_property(card_veil, "modulate:a", 1.0, 0.15)
-	var head := _text(46, Color(1.0, 0.82, 0.2), 14)
+	var head := _text(38, Color(1.0, 0.82, 0.2), 12)
 	head.text = "厨神强化 · 三选一"
 	head.set_anchors_preset(Control.PRESET_CENTER)
-	head.position = Vector2(-300, -262)
-	head.size = Vector2(600, 64)
+	head.position = Vector2(-300, -216)
+	head.size = Vector2(600, 54)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card_veil.add_child(head)
 	for i in card_pick.size():
 		var c: Array = card_pick[i]
+		var extra: Array = CARD_X[String(c[0])]
+		var rare: Array = RARITY[int(extra[0])]
+		var hue: Color = rare[1]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		for st in ["normal", "hover", "pressed"]:
-			var sb := _flat(Color(0.16, 0.18, 0.26) if st != "pressed" else Color(0.22, 0.25, 0.36), 20, Color(1.0, 0.72, 0.2), 6)
-			sb.border_width_bottom = 14
+			var sb := _flat(Color(0.13, 0.15, 0.23) if st != "pressed" else Color(0.2, 0.23, 0.34), 16, hue, 4)
+			sb.border_width_bottom = 10
 			b.add_theme_stylebox_override(st, sb)
 		b.set_anchors_preset(Control.PRESET_CENTER)
-		b.position = Vector2(-420 + 290 * i, -180)
-		b.size = Vector2(260, 360)
+		b.position = Vector2(-306 + 212 * i, -146)
+		b.size = Vector2(188, 262)
+		b.pivot_offset = Vector2(94, 131)
 		card_veil.add_child(b)
+		card_btns.append(b)
 		_press_fx(b)
-		b.add_child(_icon(String(c[3]), Vector2(45, 22), 170))
-		var nm := _text(32, Color(1.0, 0.82, 0.2), 10)
+		var halo := TextureRect.new()
+		halo.texture = glow_tex
+		halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		halo.modulate = Color(hue.r, hue.g, hue.b, 0.6)
+		halo.position = Vector2(4, 22)
+		halo.size = Vector2(180, 160)
+		halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(halo)
+		b.add_child(_icon(String(c[3]), Vector2(39, 44), 110))
+		var tag := Panel.new()
+		var tsb := _flat(hue, 5, Color(0.05, 0.05, 0.09), 3)
+		tsb.skew = Vector2(0.3, 0.0)
+		tag.add_theme_stylebox_override("panel", tsb)
+		tag.position = Vector2(-8, 8)
+		tag.size = Vector2(84, 28)
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tag)
+		var tl := _text(16, Color(1, 1, 1), 5)
+		tl.text = String(rare[0])
+		tl.size = Vector2(84, 26)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag.add_child(tl)
+		var nm := _text(23, Color(1, 1, 1), 8)
 		nm.text = String(c[1])
-		nm.position = Vector2(0, 200)
-		nm.size = Vector2(260, 44)
+		nm.position = Vector2(0, 158)
+		nm.size = Vector2(188, 32)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_child(nm)
-		var what := _text(20, Color(0.97, 0.93, 0.82), 6)
+		var bar := Panel.new()
+		bar.add_theme_stylebox_override("panel", _flat(Color(hue.r * 0.35, hue.g * 0.35, hue.b * 0.35), 8, hue, 2))
+		bar.position = Vector2(34, 194)
+		bar.size = Vector2(120, 30)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(bar)
+		var val := _text(21, Color(1.0, 0.95, 0.6), 6)
+		val.text = String(extra[1])
+		val.size = Vector2(120, 28)
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bar.add_child(val)
+		var what := _text(13, Color(0.9, 0.9, 0.98), 4)
 		what.text = String(c[2])
-		what.position = Vector2(18, 250)
-		what.size = Vector2(224, 80)
-		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		what.position = Vector2(4, 228)
+		what.size = Vector2(180, 20)
 		what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_child(what)
 		b.pressed.connect(_pick_card.bind(i))
 		# each card comes up a beat after the one before it
 		var rest: float = b.position.y
-		b.position.y = rest + 90.0
+		b.position.y = rest + 70.0
 		b.modulate.a = 0.0
 		var tw := b.create_tween()
 		tw.tween_interval(0.08 + 0.05 * i)
@@ -2433,8 +2583,31 @@ func _offer_cards() -> void:
 
 
 func _pick_card(i: int) -> void:
-	if not card_open or i >= card_pick.size():
+	if not card_open or card_done or i >= card_pick.size():
 		return
+	card_done = true
+	_sfx("upgrade")
+	# the chosen card swings toward you and lights up; the other two fall back
+	for k in card_btns.size():
+		var b: Control = card_btns[k]
+		var tw := b.create_tween()
+		if k == i:
+			b.z_index = 2
+			tw.tween_property(b, "scale", Vector2(0.78, 1.16), 0.09)
+			tw.parallel().tween_property(b, "rotation", -0.09, 0.09)
+			tw.tween_property(b, "scale", Vector2(1.2, 1.2), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(b, "rotation", 0.05, 0.14)
+			tw.parallel().tween_property(b, "modulate", Color(1.35, 1.3, 1.1), 0.14)
+			tw.tween_property(b, "rotation", 0.0, 0.1)
+		else:
+			tw.tween_property(b, "modulate:a", 0.25, 0.15)
+			tw.parallel().tween_property(b, "scale", Vector2(0.9, 0.9), 0.15)
+	var done := create_tween()
+	done.tween_interval(0.42 * maxf(Engine.time_scale, 1.0))
+	done.tween_callback(_apply_card.bind(i))
+
+
+func _apply_card(i: int) -> void:
 	var c: Array = card_pick[i]
 	var id: String = String(c[0])
 	if id == "chili":
@@ -2452,9 +2625,144 @@ func _pick_card(i: int) -> void:
 		lives = mini(20, lives + 5)
 	card_open = false
 	card_veil.queue_free()
-	_sfx("upgrade")
+	for ch in card_hidden:
+		if is_instance_valid(ch):
+			ch.visible = true
+	card_hidden = []
 	_say("%s：%s" % [String(c[1]), String(c[2])])
 	_refresh()
+
+
+func _cam_follow(dt: float) -> void:
+	# The view is a little tighter than the room and drifts after the chef, leaning the way he runs,
+	# but never far enough to show past the edge of the painted floor.
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var half_w: float = cam.size * 0.5 * vs.x / maxf(vs.y, 1.0)
+	var half_d: float = cam.size * 0.5 / sin(deg_to_rad(PITCH))
+	var max_x: float = maxf(0.0, W * 0.5 - half_w)
+	var max_z: float = maxf(0.0, D * 0.5 - half_d)
+	var want := Vector3(clampf(chef["pos"].x + chef_velocity.x * 0.5, -max_x, max_x), 0.0, clampf(chef["pos"].z + chef_velocity.z * 0.5, -max_z, max_z))
+	var real: float = dt / maxf(Engine.time_scale, 0.01)
+	cam_off = cam_off.lerp(want, 1.0 - exp(-real * 5.0))
+	cam.position = cam_home + cam_off
+
+
+func _shot_glow(node: Node3D, col: Color, size: float, trail: bool) -> void:
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	q.mesh = qm
+	var m: StandardMaterial3D = _fx_mat(Color(col.r, col.g, col.b, 0.85), true)
+	m.albedo_texture = glow_tex
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material_override = m
+	node.add_child(q)
+	var ps := CPUParticles3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.09
+	sm.height = 0.18
+	sm.radial_segments = 6
+	sm.rings = 3
+	var pm: StandardMaterial3D = _fx_mat(Color(1, 1, 1), true)
+	pm.vertex_color_use_as_albedo = true
+	sm.material = pm
+	ps.mesh = sm
+	ps.amount = 12
+	ps.lifetime = 0.28
+	ps.local_coords = false
+	ps.gravity = Vector3.ZERO
+	ps.spread = 180.0
+	ps.initial_velocity_min = 0.1
+	ps.initial_velocity_max = 0.4
+	ps.scale_amount_min = 0.8 if trail else 0.5
+	ps.scale_amount_max = 1.6 if trail else 1.0
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(col.r, col.g, col.b, 0.9))
+	ramp.set_color(1, Color(col.r, col.g * 0.5, col.b * 0.3, 0.0))
+	ps.color_ramp = ramp
+	node.add_child(ps)
+
+
+func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
+	# A crescent of light swept in front of the chef: thin at the tail, wide in the middle, white on its inner edge.
+	if slash_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n: int = 20
+		for i in n:
+			var quad: Array = []
+			for t in [float(i) / float(n), float(i + 1) / float(n)]:
+				var ang: float = lerpf(-1.35, 1.35, t)
+				var wide: float = 0.5 * pow(sin(PI * t), 0.7)
+				var dir := Vector3(sin(ang), 0.0, cos(ang))
+				quad.append([dir, dir * (1.0 - wide), pow(t, 1.4)])
+			for corner in [[0, 0], [0, 1], [1, 0], [0, 1], [1, 1], [1, 0]]:
+				var e: Array = quad[int(corner[0])]
+				var inner: bool = int(corner[1]) == 1
+				st.set_color(Color(1.0, 1.0, 1.0, float(e[2])) if inner else Color(0.55, 0.55, 0.55, float(e[2]) * 0.9))
+				st.add_vertex(e[1] if inner else e[0])
+		slash_mesh = st.commit()
+	var q := MeshInstance3D.new()
+	q.mesh = slash_mesh
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color(col.r * 1.6, col.g * 1.6, col.b * 1.6, 1.0)
+	q.material_override = m
+	add_child(q)
+	q.position = at + Vector3(0.0, 0.62, 0.0)
+	q.scale = Vector3(reach, 1.0, reach)
+	q.rotation.y = yaw - 0.9
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(q, "rotation:y", yaw + 0.35, 0.16).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.16).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(q.queue_free)
+
+
+func _hit_flash(r: Dictionary) -> void:
+	# the rat goes warm white for a blink
+	if flash_mat == null:
+		flash_mat = StandardMaterial3D.new()
+		flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flash_mat.albedo_color = Color(1.0, 0.95, 0.82)
+	var inst: Node3D = r["inst"]
+	var lit: Array = inst.find_children("*", "MeshInstance3D", true, false)
+	for mi in lit:
+		mi.material_overlay = flash_mat
+	var tw := create_tween()
+	tw.tween_interval(0.08)
+	tw.tween_callback(_unflash.bind(lit))
+
+
+func _unflash(lit: Array) -> void:
+	for mi in lit:
+		if is_instance_valid(mi):
+			mi.material_overlay = null
+
+
+func _afterimage() -> void:
+	# a pale copy of the chef, frozen in his stride, left behind for a quarter of a second
+	var g: Node3D = _glb("chef.glb").instantiate()
+	add_child(g)
+	g.position = chef["pos"]
+	g.rotation.y = chef["yaw"]
+	g.scale = Vector3.ONE * (CHEF_H / 1.7)
+	var m: StandardMaterial3D = _fx_mat(Color(0.6, 0.9, 1.0, 0.5), true)
+	for mi in g.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = m
+	var ap: AnimationPlayer = g.find_child("AnimationPlayer", true, false)
+	var mine: AnimationPlayer = chef["anim"]
+	if ap != null and ap.has_animation("walk"):
+		ap.play("walk")
+		ap.seek(mine.current_animation_position if mine != null and mine.current_animation == "walk" else 0.2, true)
+		ap.pause()
+	var tw := create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.26)
+	tw.tween_callback(g.queue_free)
 
 
 func _loading(fade_out: bool, then: Callable) -> void:
