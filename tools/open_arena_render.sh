@@ -23,6 +23,11 @@ if [ -s "$OUT/raw.avi" ]; then
   done
 fi
 rm -f "$OUT/raw.avi"
-grep -a -n "SCRIPT ERROR\|ERROR\|Parse Error\|Invalid" "$OUT/headless_log.txt" "$OUT/window_log.txt" | grep -a -v "leaked\|never freed\|still in use\|vsync" | head -n 80 > "$OUT/errors.txt" || true
+
+# 3) the visual test scene: six fixed views saved as PNG by the scene itself
+xvfb-run -a -s "-screen 0 1280x720x24" timeout 420 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
+  --resolution 1280x720 --fixed-fps 30 --quit-after 2400 res://zt_visual_test.tscn -- --visual-audit --demo > "$OUT/visual_log.txt" 2>&1
+echo "exit=$?" >> "$OUT/visual_log.txt"
+grep -a -n "SCRIPT ERROR\|ERROR\|Parse Error\|Invalid" "$OUT/headless_log.txt" "$OUT/window_log.txt" "$OUT/visual_log.txt" | grep -a -v "leaked\|never freed\|still in use\|vsync" | head -n 80 > "$OUT/errors.txt" || true
 ls -la "$OUT"
 exit 0
