@@ -2607,6 +2607,8 @@ func _opt_press(id: String) -> void:
 
 
 func _open_menu(world: Vector3, tower) -> void:
+	if card_open:
+		return
 	_close_menu()
 	# A build wheel owns touch input until it closes; release any active virtual stick.
 	joy = Vector2.ZERO
