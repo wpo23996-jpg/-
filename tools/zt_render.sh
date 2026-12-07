@@ -3,8 +3,23 @@
 set -x
 GODOT="${GODOT:-$HOME/godot}"
 mkdir -p preview/lv
+if [ -f tools/zt_sweep ]; then
+  : > preview/sim.txt
+  k=0
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
+    for h in $(cat tools/zt_sweep); do
+      ( timeout 240 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 9000 res://zt_game.tscn -- --demo --fast=4 --level=$n --hp=$h --limit=900 2>&1 | grep -a "ZTGAME.*\(WON\|LOST\|TIMEOUT\)\|SCRIPT\|Tween\|ERROR: [A-Z]" | sort | uniq -c | head -n 6 > preview/lv/s_${n}_$h.txt ) &
+      k=$((k+1)); if (( k % 4 == 0 )); then wait; fi
+    done
+  done
+  wait
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do for h in $(cat tools/zt_sweep); do echo "L$n hp=$h $(cat preview/lv/s_${n}_$h.txt | tr '\n' ' ')" >> preview/sim.txt; done; done
+  rm -rf preview/lv
+  cat preview/sim.txt
+  exit 0
+fi
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
-  ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 6500 res://zt_game.tscn -- --demo --fast=4 --level=$n 2>&1 | grep -a "ZTGAME\|ERROR\|SCRIPT\|at:" | grep -a -v "wave=\|Parameter \"m\"\|mesh_storage" | tail -n 12 > preview/lv/sim_$n.txt; echo "exit ${PIPESTATUS[0]}" >> preview/lv/sim_$n.txt ) &
+  ( timeout 500 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 9000 res://zt_game.tscn -- --demo --fast=4 --level=$n --limit=1000 2>&1 | grep -a "ZTGAME\|ERROR\|SCRIPT\|at:" | grep -a -v "wave=\|Parameter \"m\"\|mesh_storage" | tail -n 12 > preview/lv/sim_$n.txt; echo "exit ${PIPESTATUS[0]}" >> preview/lv/sim_$n.txt ) &
   if (( n % 4 == 0 )); then wait; fi
 done
 wait
