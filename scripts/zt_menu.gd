@@ -394,7 +394,7 @@ func _build_home() -> void:
 	var plate := Panel.new()
 	plate.add_theme_stylebox_override("panel", _flat(Color(0.3, 0.6, 1.0, 0.22), 200, Color(0.6, 0.85, 1.0, 0.55), 4))
 	plate.set_anchors_preset(Control.PRESET_CENTER)
-	plate.position = Vector2(-150, 232)
+	plate.position = Vector2(-130, 176)
 	plate.size = Vector2(380, 70)
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(plate)
@@ -409,7 +409,7 @@ func _build_home() -> void:
 	root.add_child(hit)
 	var hint := _label("点一下主厨，看他挥锅", 17, Color(0.8, 0.86, 1.0), 5)
 	hint.set_anchors_preset(Control.PRESET_CENTER)
-	hint.position = Vector2(-60, 306)
+	hint.position = Vector2(-40, 262)
 	root.add_child(hint)
 	var y: float = -80.0
 	for it in [["炮塔工坊", "workshop", Color(0.36, 0.56, 0.98)], ["厨神商店", "shop", CORAL]]:
@@ -496,7 +496,6 @@ func _build_modes() -> void:
 func _pick_mode(i: int) -> void:
 	var lv: int = int(MODES[i][2])
 	if lv == 0:
-		_fill_levels()
 		_open("levels")
 	else:
 		_pick(lv)
@@ -530,7 +529,9 @@ func _open(name_: String) -> void:
 	if popup != "":
 		popups[popup].visible = false
 	popup = name_
-	if name_ == "workshop":
+	if name_ == "levels":
+		_fill_levels()
+	elif name_ == "workshop":
 		_fill_workshop()
 	elif name_ == "shop":
 		_fill_shop()
