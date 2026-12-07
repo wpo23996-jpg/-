@@ -184,6 +184,7 @@ var flash_mat: StandardMaterial3D
 var atk_buf: float = 0.0
 var dash_ghosts: int = 0
 var slash_shader: Shader
+var slash_body: Shader
 var orbs: Array = []
 var orb_held: int = 0
 var orb_badge: MeshInstance3D
@@ -193,8 +194,19 @@ render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float fade = 1.0;
 void fragment() {
-	ALBEDO = tint.rgb * (0.7 + COLOR.r);
-	ALPHA = COLOR.a * fade;
+	// hot along the cutting edge, the blade colour behind it, nothing at the inner rim
+	ALBEDO = mix(tint.rgb, vec3(1.0, 0.95, 0.8), COLOR.r * COLOR.r * 0.7) * 0.9;
+	ALPHA = COLOR.a * COLOR.r * fade;
+}
+"""
+const SLASH_BODY: String = """
+shader_type spatial;
+render_mode blend_mix, unshaded, cull_disabled, depth_draw_never;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float fade = 1.0;
+void fragment() {
+	ALBEDO = tint.rgb;
+	ALPHA = COLOR.a * COLOR.r * 0.85 * fade;
 }
 """
 var buff_chili: float = 1.0
@@ -1703,6 +1715,9 @@ func _plan_demo() -> void:
 		demo_steps.append(["up", i])
 	print("ZTGAME level=", level, " ", LEVELS[level - 1][1], " routes=", routes.size(), " spots=", spots.size(), " props=", props.size(), " crates=", crates.size())
 
+	if brawl and not demo_steps.is_empty() and demo_steps[0][0] == "build":
+		# the fighting clip opens with a meatball thrower, so there are meatballs in the air to bat
+		demo_steps[0][1] = "meat"
 
 func _demo(dt: float) -> void:
 	# the auto-player: taps a spot, picks from the wheel, confirms, upgrades as gold allows, and sends the chef at rats that get far
@@ -2777,13 +2792,13 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 			var quad: Array = []
 			for t in [float(i) / float(n), float(i + 1) / float(n)]:
 				var ang: float = lerpf(-1.35, 1.35, t)
-				var wide: float = 0.5 * pow(sin(PI * t), 0.7)
+				var wide: float = 0.36 * pow(sin(PI * t), 0.7)
 				var dir := Vector3(sin(ang), 0.0, cos(ang))
 				quad.append([dir, dir * (1.0 - wide), pow(t, 1.4)])
 			for corner in [[0, 0], [0, 1], [1, 0], [0, 1], [1, 1], [1, 0]]:
 				var e: Array = quad[int(corner[0])]
 				var inner: bool = int(corner[1]) == 1
-				st.set_color(Color(1.0, 1.0, 1.0, float(e[2])) if inner else Color(0.55, 0.55, 0.55, float(e[2]) * 0.9))
+				st.set_color(Color(0.0, 0.0, 0.0, float(e[2])) if inner else Color(1.0, 1.0, 1.0, float(e[2])))
 				st.add_vertex(e[1] if inner else e[0])
 		slash_mesh = st.commit()
 	if slash_shader == null:
@@ -2794,7 +2809,15 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = slash_shader
 	m.set_shader_parameter("tint", col)
-	q.material_override = m
+	# a solid blade underneath so the colour holds on a pale floor, the additive glow on top of it
+	var body := ShaderMaterial.new()
+	if slash_body == null:
+		slash_body = Shader.new()
+		slash_body.code = SLASH_BODY
+	body.shader = slash_body
+	body.set_shader_parameter("tint", col)
+	body.next_pass = m
+	q.material_override = body
 	add_child(q)
 	q.position = at + Vector3(0.0, 0.62, 0.0)
 	q.scale = Vector3(reach, 1.0, reach)
@@ -2803,6 +2826,7 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(q, "rotation:y", yaw + 0.35, 0.16).set_ease(Tween.EASE_OUT)
 	tw.tween_method(_slash_fade.bind(m), 1.0, 0.0, 0.16).set_ease(Tween.EASE_IN)
+	tw.tween_method(_slash_fade.bind(body), 1.0, 0.0, 0.16).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(q.queue_free)
 
 
