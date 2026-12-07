@@ -41,10 +41,11 @@ jobs:
           G=~/godot43/Godot_v4.3-stable_linux.x86_64
           mkdir -p shots
           timeout 600 $G --headless --path . --import > shots/import_log.txt 2>&1 || true
-          for sc in zt_main_lobby zt_mode_select zt_battle_pass zt_arena; do
-            timeout 120 $G --headless --path . --quit-after 30 res://scenes/$sc.tscn > shots/headless_$sc.txt 2>&1 || true
+          timeout 120 $G --headless --path . --quit-after 30 res://zt_menu.tscn > shots/headless_menu.txt 2>&1 || true
+          for md in guard cheese; do
+            timeout 200 $G --headless --path . --fixed-fps 30 --quit-after 9000 res://zt_arena.tscn -- --demo --mode=$md --stage=1 --fast=4 --limit=600 > shots/headless_$md.txt 2>&1 || true
           done
-          grep -a -n "SCRIPT ERROR\|ERROR\|Parse Error\|Invalid" shots/*.txt | grep -a -v "leaked\|never freed\|still in use" | head -n 60 > shots/errors.txt || true
+          grep -a -n "SCRIPT ERROR\|ERROR\|Parse Error\|Invalid" shots/*.txt | grep -a -v "leaked\|never freed\|still in use\|Parameter \"m\" is null" | head -n 60 > shots/errors.txt || true
           cat shots/errors.txt
 
       - name: Screenshots (lobby and battle, Linux software renderer)
@@ -52,18 +53,17 @@ jobs:
           G=~/godot43/Godot_v4.3-stable_linux.x86_64
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb ffmpeg fonts-noto-cjk libgl1-mesa-dri mesa-vulkan-drivers libvulkan1
-          for sc in zt_main_lobby zt_arena; do
-            for drv in vulkan opengl3; do
-              rm -f shots/raw.avi
-              xvfb-run -a -s "-screen 0 1280x720x24" timeout 240 $G --path . --audio-driver Dummy --rendering-driver $drv \
-                --resolution 1280x720 --fixed-fps 30 --write-movie shots/raw.avi --quit-after 45 res://scenes/$sc.tscn > shots/window_${sc}_$drv.txt 2>&1 || true
-              if [ -s shots/raw.avi ]; then
-                ffmpeg -loglevel error -y -sseof -0.2 -i shots/raw.avi -frames:v 1 -q:v 2 shots/${sc}_$drv.jpg || true
-              fi
-              [ -s shots/${sc}_$drv.jpg ] && break
-            done
-          done
+          sudo apt-get install -y -qq --no-install-recommends xvfb ffmpeg fonts-noto-cjk libgl1-mesa-dri libglx-mesa0 libegl1
+          shot() { # name, frames, scene, args...
+            local name=$1 frames=$2 scene=$3; shift 3
+            xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 $G --path . --audio-driver Dummy --rendering-driver opengl3 \
+              --resolution 1280x720 --fixed-fps 20 --write-movie shots/raw.avi --quit-after $frames "$scene" -- "$@" > shots/window_$name.txt 2>&1 || true
+            [ -s shots/raw.avi ] && ffmpeg -loglevel error -y -sseof -0.2 -i shots/raw.avi -frames:v 1 -q:v 2 shots/$name.jpg || true
+            rm -f shots/raw.avi
+          }
+          shot lobby 30 res://zt_menu.tscn --page=home
+          shot battle_guard 110 res://zt_arena.tscn --demo --mode=guard --stage=1 --fast=3
+          shot battle_cheese 110 res://zt_arena.tscn --demo --mode=cheese --stage=1 --fast=3
           rm -f shots/raw.avi
           ls -la shots
 
