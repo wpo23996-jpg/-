@@ -169,12 +169,12 @@ func _level_card(n: int) -> Control:
 	feature.add_theme_color_override("font_color", Color(0.91, 0.86, 0.76))
 	col.add_child(feature)
 	var footer := HBoxContainer.new()
-	footer.alignment = BoxContainer.ALIGNMENT_SPACE_BETWEEN
 	col.add_child(footer)
 	var rating := Label.new()
 	rating.text = "★".repeat(stars[n - 1]) + "☆".repeat(3 - stars[n - 1])
 	rating.add_theme_font_size_override("font_size", 20)
 	rating.add_theme_color_override("font_color", Color(1.0, 0.76, 0.18))
+	rating.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(rating)
 	var state := Label.new()
 	state.text = "可挑战" if unlocked else "🔒 未解锁"

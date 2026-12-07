@@ -2,7 +2,7 @@ extends Node3D
 # 灶台乱斗：开放式竞技场实验版。四向鼠洞进攻，主厨自由移动，空地自由建塔。
 # from the skull gate to the golden gate, the chef runs freely and swings the pan, turrets are built beside the road.
 const A: String = "res://assets/zt/"
-const W: float = 78.0
+const W: float = 48.0
 const PITCH: float = 50.0
 # road centre line traced on the 1376x768 map picture
 # map picture, name, routes (road centre lines in 1376x768 picture pixels; level 1 traced by hand, the rest found along the painted roads by
@@ -28,7 +28,7 @@ const LEVEL_HP: Array = [3.5, 3.1, 3.7, 3.2, 4.1, 3.5, 2.85, 2.9, 3.25, 2.2, 3.1
 const MECH: Dictionary = {1: ["crate"], 2: ["barrel", "pan"], 3: ["gear"], 4: ["spring"], 5: ["altar", "spring"], 6: ["barrel", "crate"], 7: ["pan", "lift"], 8: ["gear", "lift"],
 	9: ["barrel", "pan", "gear", "spring", "lift", "crate"], 10: ["barrel", "pan"], 11: ["altar", "spring"], 12: ["spring", "barrel"], 13: ["barrel", "pan", "gear", "spring", "crate"]}
 # model, height, ground per walk cycle (model units), health, pace, cheese paid, hearts taken, bite on the chef
-const KINDS: Dictionary = {"rat": ["rat.glb", 0.85, 0.832, 150.0, 0.85, 8, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 240.0, 0.62, 12, 2, 7.0], "fast": ["rat.glb", 0.66, 0.832, 100.0, 1.45, 8, 1, 4.0], "king": ["king.glb", 2.0, 0.481, 1900.0, 0.4, 100, 5, 22.0]}
+const KINDS: Dictionary = {"rat": ["rat.glb", 0.95, 0.832, 150.0, 0.85, 8, 1, 5.0], "cheese": ["cheese.glb", 1.0, 0.691, 240.0, 0.62, 12, 2, 7.0], "fast": ["rat.glb", 0.66, 0.832, 100.0, 1.45, 8, 1, 4.0], "king": ["king.glb", 2.0, 0.481, 1900.0, 0.4, 100, 5, 22.0]}
 const CRATES_PX: Array = [[470, 440], [640, 400], [900, 380]]
 # per level: cost (build or upgrade), damage, seconds between shots, range, speed left to a slowed rat
 const STATS: Dictionary = {
@@ -40,12 +40,14 @@ const GEARS8: Array = [[615, 255], [725, 400], [605, 520]]
 const NAMES: Dictionary = {"chili": "辣椒", "honey": "蜂蜜", "meat": "肉丸"}
 const TOWER_H: Array = [1.1, 1.28, 1.5]
 const DEMO_STEPS: Array = [["build", "chili", 325, 430], ["build", "honey", 648, 455], ["up", 0], ["build", "chili", 880, 335], ["up", 1], ["up", 0], ["up", 2]]
-const CHEF_H: float = 1.25
+const CHEF_H: float = 1.35
+# rat health in the open arena: four gates split the towers, so it is set apart from the single-road LEVEL_HP table
+const ARENA_HP: float = 1.6
 const CHEF_SPEED: float = 3.0
 
 var D: float = 0.0
 var cam: Camera3D
-var camera_zoom: float = 12.0
+var camera_zoom: float = 10.5
 var pinch_last_distance: float = 0.0
 var path: Array = []
 var cum: Array = []
@@ -53,6 +55,11 @@ var routes: Array = []
 var mask_rows: Array = []
 var blocks: Array = []
 var arena_solids: Array = []
+var scene_cache: Dictionary = {}
+var stoves: Array = []
+var boosts: Array = []
+var stove_lab: Label
+var gold_shown: float = 140.0
 var props: Array = []
 var waves_n: int = 6
 var spawn_n: int = 0
@@ -190,6 +197,8 @@ func _ready() -> void:
 	sun.light_energy = 1.1
 	sun.name = "DirectionalLight3D"
 	add_child(sun)
+	for cached in ["chef.glb", "rat.glb", "base.glb", "ball.glb", "chili_a.glb", "chili_b.glb", "honey_a.glb", "honey_b.glb", "meat_a.glb", "meat_b.glb"]:
+		_glb(cached)
 	map_tex = load(A + String(LEVELS[level - 1][0])) # retained for the existing minimap and fallback UI
 	_build_open_arena()
 	cam = Camera3D.new()
@@ -207,10 +216,10 @@ func _ready() -> void:
 	if level == 1:
 		# Four independent entrances converge on the central cheese objective.
 		route_data = [
-			[[50, 380], [150, 365], [300, 330], [430, 345], [560, 385], [680, 384]],
-			[[680, 60], [680, 130], [740, 235], [720, 320], [680, 384]],
-			[[1326, 380], [1220, 360], [1080, 330], [940, 345], [800, 385], [680, 384]],
-			[[680, 708], [680, 650], [610, 555], [620, 465], [680, 384]]
+			[[40, 384], [150, 384], [300, 330], [430, 345], [560, 385], [688, 384]],
+			[[688, 22], [688, 130], [748, 235], [728, 320], [688, 384]],
+			[[1336, 384], [1226, 384], [1080, 330], [940, 345], [800, 385], [688, 384]],
+			[[688, 746], [688, 640], [618, 555], [628, 465], [688, 384]]
 		]
 	for rt in route_data:
 		var pts: Array = []
@@ -223,6 +232,8 @@ func _ready() -> void:
 			cm.append(tot)
 		routes.append([pts, cm, tot])
 	path = routes[0][0]
+	if level == 1:
+		_place_arena_objectives()
 	mask_rows = LEVELS[level - 1][3].duplicate()
 	if level == 1:
 		mask_rows.clear()
@@ -257,6 +268,13 @@ func _ready() -> void:
 		_make_ghosts()
 	_plan_demo()
 	_refresh()
+
+
+func _glb(file: String) -> PackedScene:
+	# every model is read from disk once and instanced from memory after that
+	if not scene_cache.has(file):
+		scene_cache[file] = load(A + file)
+	return scene_cache[file]
 
 
 func _arena_material(col: Color, rough: float = 0.86, metal: float = 0.0) -> StandardMaterial3D:
@@ -314,22 +332,33 @@ func _build_open_arena() -> void:
 	var floor_shader := Shader.new()
 	floor_shader.code = """shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec2 arena = vec2(48.0, 35.0);
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 void fragment() {
-	vec2 uv = UV * vec2(34.0, 26.0);
+	vec2 uv = wpos.xz / 2.0;
 	vec2 f = fract(uv);
 	vec2 cell = floor(uv);
+	float checker = mod(cell.x + cell.y, 2.0);
 	float seed = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-	vec3 a = vec3(0.36, 0.235, 0.16);
-	vec3 b = vec3(0.43, 0.285, 0.19);
-	vec3 tile = mix(a, b, step(0.5, seed));
-	float grout = 1.0 - step(0.035, min(min(f.x, 1.0-f.x), min(f.y, 1.0-f.y)));
-	ALBEDO = mix(tile, vec3(0.17, 0.115, 0.085), grout * 0.78);
-	ROUGHNESS = 0.88;
+	vec3 tile = mix(vec3(0.24, 0.27, 0.32), vec3(0.30, 0.33, 0.39), checker) * (0.94 + 0.12 * seed);
+	float grain = fract(sin(dot(floor(wpos.xz * 14.0), vec2(12.9898, 78.233))) * 43758.5453);
+	tile *= 0.97 + 0.06 * grain;
+	float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+	float grout = 1.0 - smoothstep(0.02, 0.045, edge);
+	vec3 col = mix(tile, vec3(0.13, 0.145, 0.175), grout * 0.85);
+	vec2 q = abs(wpos.xz) / (arena * 0.5);
+	float vig = smoothstep(0.55, 1.05, max(q.x, q.y));
+	ALBEDO = col * (1.0 - 0.45 * vig);
+	ROUGHNESS = 0.82;
 	METALLIC = 0.0;
 }
 """
 	var floor_mat := ShaderMaterial.new()
 	floor_mat.shader = floor_shader
+	floor_mat.set_shader_parameter("arena", Vector2(W, D))
 	floor_node.material_override = floor_mat
 	add_child(floor_node)
 	# Low perimeter walls keep the arena readable without closing the central play space.
@@ -339,6 +368,11 @@ void fragment() {
 		_arena_box("south_counter_segment", Vector3(side * W * 0.245, 0, D * 0.46), Vector3(W * 0.43, 1.05, 1.15), Color(0.28, 0.16, 0.11), true)
 		_arena_box("west_counter_segment", Vector3(-W * 0.47, 0, side * D * 0.235), Vector3(1.1, 1.2, D * 0.43), Color(0.34, 0.2, 0.13), true)
 		_arena_box("east_counter_segment", Vector3(W * 0.47, 0, side * D * 0.235), Vector3(1.1, 1.2, D * 0.43), Color(0.34, 0.2, 0.13), true)
+		var steel := Color(0.6, 0.63, 0.67)
+		_arena_box("north_counter_top", Vector3(side * W * 0.245, 1.35, -D * 0.46), Vector3(W * 0.43 + 0.1, 0.12, 1.5), steel, false)
+		_arena_box("south_counter_top", Vector3(side * W * 0.245, 1.05, D * 0.46), Vector3(W * 0.43 + 0.1, 0.12, 1.3), steel, false)
+		_arena_box("west_counter_top", Vector3(-W * 0.47, 1.2, side * D * 0.235), Vector3(1.25, 0.12, D * 0.43 + 0.1), steel, false)
+		_arena_box("east_counter_top", Vector3(W * 0.47, 1.2, side * D * 0.235), Vector3(1.25, 0.12, D * 0.43 + 0.1), steel, false)
 	# Distinct kitchen work islands are pushed toward the outer thirds; the centre stays open.
 	_arena_box("prep_island_west", Vector3(-W * 0.30, 0, -D * 0.28), Vector3(3.8, 1.0, 2.0), Color(0.47, 0.29, 0.18), true)
 	_arena_box("prep_island_east", Vector3(W * 0.30, 0, D * 0.28), Vector3(3.6, 1.0, 2.1), Color(0.47, 0.29, 0.18), true)
@@ -349,12 +383,19 @@ void fragment() {
 	_arena_cylinder("burner_right", Vector3(W * 0.30 + 0.9, 2.72, -D * 0.28), 0.48, 0.10, Color(0.10, 0.12, 0.14), false)
 	_arena_cylinder("soup_kettle", Vector3(-W * 0.16, 0, -D * 0.32), 1.0, 1.3, Color(0.63, 0.31, 0.13), true)
 	_arena_cylinder("ingredient_barrel", Vector3(W * 0.39, 0, D * 0.32), 0.85, 1.2, Color(0.42, 0.24, 0.12), true)
+	# The pack's own barrels, crates and gears as still set dressing in the four corners.
+	for corner in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(-1.0, 1.0), Vector2(1.0, 1.0)]:
+		var cx: float = corner.x * W * 0.425
+		var cz: float = corner.y * D * 0.385
+		_decor("barrel.glb", Vector3(cx, 0, cz), 1.5, 0.5, 0.6)
+		_decor("crate.glb", Vector3(cx - corner.x * 1.5, 0, cz + corner.y * 0.25), 1.35, 0.02, 0.65)
+		_decor("gear.glb", Vector3(cx - corner.x * 0.4, 0, cz - corner.y * 1.7), 2.2, 0.082, 0.0)
 	# Four readable mouse gates: paired pillars leave a clear opening for enemy entry.
 	for side in [-1.0, 1.0]:
-		_arena_box("west_gate_pillar", Vector3(-W * 0.43, 0, side * 0.82), Vector3(0.42, 1.75, 0.55), Color(0.18, 0.105, 0.075), true)
-		_arena_box("east_gate_pillar", Vector3(W * 0.43, 0, side * 0.82), Vector3(0.42, 1.75, 0.55), Color(0.18, 0.105, 0.075), true)
-		_arena_box("north_gate_pillar", Vector3(side * 0.82, 0, -D * 0.42), Vector3(0.55, 1.75, 0.42), Color(0.18, 0.105, 0.075), true)
-		_arena_box("south_gate_pillar", Vector3(side * 0.82, 0, D * 0.42), Vector3(0.55, 1.75, 0.42), Color(0.18, 0.105, 0.075), true)
+		_arena_box("west_gate_pillar", Vector3(-W * 0.43, 0, side * 1.05), Vector3(0.42, 1.75, 0.55), Color(0.18, 0.105, 0.075), true)
+		_arena_box("east_gate_pillar", Vector3(W * 0.43, 0, side * 1.05), Vector3(0.42, 1.75, 0.55), Color(0.18, 0.105, 0.075), true)
+		_arena_box("north_gate_pillar", Vector3(side * 1.05, 0, -D * 0.42), Vector3(0.55, 1.75, 0.42), Color(0.18, 0.105, 0.075), true)
+		_arena_box("south_gate_pillar", Vector3(side * 1.05, 0, D * 0.42), Vector3(0.55, 1.75, 0.42), Color(0.18, 0.105, 0.075), true)
 	# Cheese is the central objective, not a painted exit at the end of a road.
 	var cheese_holder := Node3D.new()
 	cheese_holder.name = "central_cheese_objective"
@@ -400,12 +441,131 @@ void fragment() {
 	# Warm key light plus cool fill gives the arena depth without glossy toy-plastic highlights.
 	var env_node := get_node_or_null("WorldEnvironment")
 	if env_node != null and env_node.environment != null:
-		env_node.environment.ambient_light_energy = 0.72
+		env_node.environment.ambient_light_energy = 0.45
 		env_node.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var key_light := get_node_or_null("DirectionalLight3D")
 	if key_light is DirectionalLight3D:
-		key_light.light_energy = 1.35
+		key_light.light_energy = 0.78
+		key_light.light_color = Color(1.0, 0.94, 0.86)
 		key_light.shadow_enabled = true
+		key_light.shadow_blur = 1.6
+		key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		key_light.directional_shadow_max_distance = 120.0
+
+
+func _decor(file: String, p: Vector3, sc: float, lift: float, radius: float) -> void:
+	_prop(file, p, sc, lift)
+	if radius > 0.0:
+		blocks.append(p)
+		arena_solids.append({"pos": p, "half": Vector2(radius, radius)})
+
+
+func _place_arena_objectives() -> void:
+	# One cheese stove and one fire rune beside the outer half of each route: the stoves pay while no rat is near,
+	# a turret on a rune fires faster and further, so the outer lanes are worth holding.
+	for ri in routes.size():
+		var total: float = float(routes[ri][2])
+		var pd: Array = _along(ri, total * 0.42)
+		var side := Vector3(pd[1].z, 0.0, -pd[1].x)
+		_make_stove(_resolve_arena_point(pd[0] + side * 2.7, 1.2))
+		var pb: Array = _along(ri, total * 0.56)
+		var bside := Vector3(pb[1].z, 0.0, -pb[1].x)
+		_make_boost(_resolve_arena_point(pb[0] - bside * 2.3, 1.4))
+
+
+func _make_stove(p: Vector3) -> void:
+	var holder := _arena_box("cheese_stove", p, Vector3(1.3, 0.85, 1.3), Color(0.5, 0.52, 0.56), true)
+	var top := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.5
+	cm.bottom_radius = 0.5
+	cm.height = 0.08
+	top.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.78, 0.2)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.7, 0.15)
+	mat.emission_energy_multiplier = 1.2
+	top.material_override = mat
+	top.position.y = 0.89
+	holder.add_child(top)
+	var icon := Sprite3D.new()
+	icon.texture = load(A + "ui/cheese.png")
+	icon.pixel_size = 0.007
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.shaded = false
+	icon.position.y = 1.55
+	holder.add_child(icon)
+	stoves.append({"pos": p, "mat": mat, "icon": icon, "t": 0.0, "safe": true})
+
+
+func _make_boost(p: Vector3) -> void:
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.95
+	torus.outer_radius = 1.12
+	ring.mesh = torus
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.55, 0.15)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.5, 0.12)
+	mat.emission_energy_multiplier = 1.4
+	ring.material_override = mat
+	ring.position = Vector3(p.x, 0.03, p.z)
+	add_child(ring)
+	var glow := _disc(0.95, Color(1.0, 0.55, 0.15, 0.22))
+	glow.position = Vector3(p.x, 0.02, p.z)
+	glow.visible = true
+	boosts.append(p)
+
+
+func _stoves(dt: float) -> void:
+	var paying: int = 0
+	for st in stoves:
+		var safe: bool = true
+		for r in rats:
+			if not r["dead"] and r["pos"].distance_to(st["pos"]) < 3.2:
+				safe = false
+				break
+		st["safe"] = safe
+		var mat: StandardMaterial3D = st["mat"]
+		if safe:
+			paying += 1
+			mat.emission = Color(1.0, 0.7, 0.15)
+			mat.emission_energy_multiplier = 1.2
+			if wave > 0 and not over:
+				st["t"] += dt
+				if st["t"] >= 12.0:
+					st["t"] = 0.0
+					gold += 15
+					_number(st["pos"] + Vector3(0, 0.9, 0), 15.0, Color(1.0, 0.85, 0.3), false)
+					_burst(st["pos"] + Vector3(0, 1.2, 0), Color(1.0, 0.85, 0.3), 8, 2.6)
+					_refresh()
+		else:
+			# a rat by the stove: no pay, and the plate blinks red
+			mat.emission = Color(1.0, 0.15, 0.1)
+			mat.emission_energy_multiplier = 1.0 + 1.6 * absf(sin(clock * 9.0))
+	if stove_lab != null:
+		stove_lab.text = "产钱灶台 %d/%d 运转中" % [paying, stoves.size()]
+		stove_lab.add_theme_color_override("font_color", Color(1.0, 0.84, 0.4) if paying == stoves.size() else Color(1.0, 0.5, 0.4))
+
+
+func _rat_rejoin(r: Dictionary) -> void:
+	# Chase over: aim for the nearest point of the route that is clear of kitchen equipment (searching forward along the route) and walk there.
+	r["aggro"] = false
+	r["d"] = _project_route_distance(int(r["ri"]), r["pos"])
+	var rj_total: float = float(routes[r["ri"]][2])
+	var rj_d: float = float(r["d"])
+	while rj_d < rj_total:
+		var rj_probe: Array = _along(r["ri"], rj_d)
+		var rj_point: Vector3 = rj_probe[0] + Vector3(rj_probe[1].z, 0.0, -rj_probe[1].x) * r["side"]
+		if _resolve_arena_point(rj_point, 0.4).distance_to(rj_point) < 0.0005:
+			break
+		rj_d += 0.2
+	r["d"] = minf(rj_d, rj_total)
+	r["rejoin"] = true
+	r["rejoin_slide"] = 0.0
+	r["rejoin_stall"] = 0.0
 
 
 func _shadow(parent: Node3D, r: float) -> void:
@@ -418,7 +578,7 @@ func _shadow(parent: Node3D, r: float) -> void:
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.albedo_color = Color(0.0, 0.0, 0.0, 0.3)
+	sm.albedo_color = Color(0.0, 0.0, 0.0, 0.45)
 	s.material_override = sm
 	s.position.y = 0.03
 	parent.add_child(s)
@@ -457,7 +617,7 @@ func _make_chef() -> void:
 	_shadow(holder, 0.32)
 	var turn := Node3D.new()
 	holder.add_child(turn)
-	var inst: Node3D = load(A + "chef.glb").instantiate()
+	var inst: Node3D = _glb("chef.glb").instantiate()
 	turn.add_child(inst)
 	var sc: float = CHEF_H / 1.7
 	inst.scale = Vector3.ONE * sc
@@ -494,7 +654,7 @@ func _spawn_rat(kind: String) -> void:
 	_shadow(holder, hgt * 0.3)
 	var turn := Node3D.new()
 	holder.add_child(turn)
-	var inst: Node3D = load(A + String(kd[0])).instantiate()
+	var inst: Node3D = _glb(String(kd[0])).instantiate()
 	turn.add_child(inst)
 	var sz: float = randf_range(0.93, 1.08) if kind == "rat" else 1.0
 	var sc: float = hgt / 1.7 * sz
@@ -519,7 +679,7 @@ func _spawn_rat(kind: String) -> void:
 	bar.position.y = hgt * sz + 0.28
 	bar.visible = false
 	holder.add_child(bar)
-	var hp: float = float(kd[3]) * (0.55 + 0.45 * float(wave - 1)) * (hp_mul if hp_mul != 1.0 else float(LEVEL_HP[level - 1])) * hp_k
+	var hp: float = float(kd[3]) * (0.55 + 0.45 * float(wave - 1)) * (hp_mul if hp_mul != 1.0 else (ARENA_HP if level == 1 else float(LEVEL_HP[level - 1]))) * hp_k
 	var ri: int = spawn_n % routes.size()
 	spawn_n += 1
 	holder.position = routes[ri][0][0]
@@ -618,7 +778,7 @@ func _prop(file: String, p: Vector3, sc: float, lift: float) -> Node3D:
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = p
-	var m: Node3D = load(A + file).instantiate()
+	var m: Node3D = _glb(file).instantiate()
 	holder.add_child(m)
 	_matte(m)
 	m.scale = Vector3.ONE * sc
@@ -814,7 +974,7 @@ func _build(kind: String, p: Vector3) -> bool:
 	add_child(holder)
 	holder.position = p
 	_shadow(holder, 0.72)
-	var base: Node3D = load(A + "base.glb").instantiate()
+	var base: Node3D = _glb("base.glb").instantiate()
 	holder.add_child(base)
 	_matte(base)
 	base.scale = Vector3.ONE * 1.25
@@ -822,10 +982,16 @@ func _build(kind: String, p: Vector3) -> bool:
 	var top := Node3D.new()
 	holder.add_child(top)
 	top.position.y = 0.25
-	var t: Dictionary = {"kind": kind, "lv": 1, "spent": cost, "node": holder, "top": top, "model": null, "pos": p, "cd": 0.3, "kick": 0.0}
+	var t: Dictionary = {"kind": kind, "lv": 1, "spent": cost, "node": holder, "top": top, "model": null, "pos": p, "cd": 0.3, "kick": 0.0, "boost": false}
+	for b in boosts:
+		if b.distance_to(p) < 1.3:
+			t["boost"] = true
 	towers.append(t)
 	_set_model(t)
 	_burst(p + Vector3(0, 0.3, 0), Color(1.0, 0.9, 0.6), 14, 3.0)
+	if t["boost"]:
+		_ring(p, Color(1.0, 0.55, 0.15), 2.4)
+		_react(p, "灶火增幅", Color(1.0, 0.6, 0.2))
 	_refresh()
 	return true
 
@@ -833,7 +999,7 @@ func _build(kind: String, p: Vector3) -> bool:
 func _set_model(t: Dictionary) -> void:
 	if t["model"] != null:
 		t["model"].queue_free()
-	var m: Node3D = load(A + String(t["kind"]) + ("_b" if int(t["lv"]) == 3 else "_a") + ".glb").instantiate()
+	var m: Node3D = _glb(String(t["kind"]) + ("_b" if int(t["lv"]) == 3 else "_a") + ".glb").instantiate()
 	t["top"].add_child(m)
 	var th: float = float(TOWER_H[int(t["lv"]) - 1])
 	if t["kind"] == "meat" and int(t["lv"]) == 3:
@@ -1021,7 +1187,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 	var chili: bool = t["kind"] == "chili"
 	var s: Node3D
 	if t["kind"] == "meat":
-		s = load(A + "ball.glb").instantiate()
+		s = _glb("ball.glb").instantiate()
 		add_child(s)
 		s.scale = Vector3.ONE * 0.42
 		muzzle = t["pos"] + Vector3(0.0, 0.25 + h * 0.95, 0.0)
@@ -1061,6 +1227,10 @@ func _process(dt: float) -> void:
 	_chef(dt)
 	_camera_follow(dt)
 	_props(dt)
+	_stoves(dt)
+	if gold_lab != null:
+		gold_shown = move_toward(gold_shown, float(gold), maxf(90.0, absf(float(gold) - gold_shown) * 6.0) * dt)
+		gold_lab.text = str(int(round(gold_shown)))
 	if level != 1:
 		_ghosts(dt)
 	_tutorial_update(dt)
@@ -1142,6 +1312,9 @@ func _rats(dt: float) -> void:
 		r["cara"] = maxf(0.0, r["cara"] - dt)
 		r["dash"] = maxf(0.0, r["dash"] - dt)
 		sp *= float(r["zb"]) * (1.9 if r["dash"] > 0.0 else 1.0) * (1.35 if raid_t > 0.0 else 1.0)
+		r["rush"] = maxf(0.0, float(r.get("rush", 0.0)) - dt)
+		if r["rush"] > 0.0:
+			sp *= 1.5
 		for tr in traps:
 			if r["k"] != "king" and tr["pos"].distance_to(r["pos"]) < tr["r"]:
 				sp = 0.0
@@ -1149,25 +1322,23 @@ func _rats(dt: float) -> void:
 		# they rejoin their original approach route at the nearest point instead of teleporting.
 		if level == 1 and not r["back"] and r["k"] != "king":
 			var chef_dist: float = r["pos"].distance_to(chef["pos"])
-			if not r["aggro"] and chef_dist < 5.2:
+			r["calm"] = maxf(0.0, float(r.get("calm", 0.0)) - dt)
+			var chef_up: bool = chef["down"] <= 0.0 and chef["hp"] > 0.0
+			if not r["aggro"] and chef_up and chef_dist < 5.2 and r["calm"] <= 0.0:
 				r["aggro"] = true
 				r["rejoin"] = false
-			elif r["aggro"] and chef_dist > 7.0:
-				r["aggro"] = false
-				r["d"] = _project_route_distance(int(r["ri"]), r["pos"])
-				# Rejoin on foot: aim for the nearest point of the route that is clear of kitchen equipment (searching forward along the route).
-				var rj_total: float = float(routes[r["ri"]][2])
-				var rj_d: float = float(r["d"])
-				while rj_d < rj_total:
-					var rj_probe: Array = _along(r["ri"], rj_d)
-					var rj_point: Vector3 = rj_probe[0] + Vector3(rj_probe[1].z, 0.0, -rj_probe[1].x) * r["side"]
-					if _resolve_arena_point(rj_point, 0.4).distance_to(rj_point) < 0.0005:
-						break
-					rj_d += 0.2
-				r["d"] = minf(rj_d, rj_total)
-				r["rejoin"] = true
-				r["rejoin_slide"] = 0.0
-				r["rejoin_stall"] = 0.0
+				r["chase_t"] = 0.0
+			elif r["aggro"]:
+				# a chase ends when the chef gets away or goes down, and also when it has dragged the rat too far
+				# from its route or gone three seconds without a bite: then the rat hurries back and ignores the chef for a while
+				r["chase_t"] = float(r.get("chase_t", 0.0)) + dt
+				var leash_pd: Array = _along(r["ri"], _project_route_distance(int(r["ri"]), r["pos"]))
+				var strayed: bool = leash_pd[0].distance_to(r["pos"]) > 3.2 or r["chase_t"] > 3.0
+				if not chef_up or chef_dist > 7.0 or strayed:
+					_rat_rejoin(r)
+					if chef_up and strayed:
+						r["calm"] = 2.5
+						r["rush"] = 1.5
 			if r["aggro"]:
 				var to_chef: Vector3 = chef["pos"] - r["pos"]
 				to_chef.y = 0.0
@@ -1184,6 +1355,7 @@ func _rats(dt: float) -> void:
 					r["bite"] -= dt
 					if r["bite"] <= 0.0 and chef_invuln <= 0.0:
 						r["bite"] = 0.95
+						r["chase_t"] = 0.0
 						chef["hp"] -= float(r["dmg"])
 						chef["calm"] = 0.0
 						_number(chef["pos"] + Vector3(0, 0.6, 0), r["dmg"], Color(1.0, 0.3, 0.3), false)
@@ -1321,7 +1493,7 @@ func _towers(dt: float) -> void:
 		var st: Array = STATS[t["kind"]][int(t["lv"]) - 1]
 		var best = null
 		for r in rats:
-			if not r["dead"] and r["pos"].distance_to(t["pos"]) < float(st[3]) * 1.25 and (best == null or r["prio"] > best["prio"]):
+			if not r["dead"] and r["pos"].distance_to(t["pos"]) < float(st[3]) * 1.25 * (1.15 if t["boost"] else 1.0) and (best == null or r["prio"] > best["prio"]):
 				best = r
 		if best == null:
 			continue
@@ -1329,7 +1501,7 @@ func _towers(dt: float) -> void:
 		var top: Node3D = t["top"]
 		top.rotation.y = lerp_angle(top.rotation.y, atan2(-dv.x, -dv.z), minf(1.0, dt * 9.0))
 		if t["cd"] <= 0.0:
-			t["cd"] = float(st[2])
+			t["cd"] = float(st[2]) / (1.25 if t["boost"] else 1.0)
 			_fire(t, best)
 
 
@@ -1713,9 +1885,9 @@ func _plan_demo() -> void:
 		return
 	var spots: Array = []
 	if level == 1:
-		for st in DEMO_STEPS:
-			if st[0] == "build":
-				spots.append(px([st[2], st[3]]))
+		for b in boosts:
+			if _can_build(b):
+				spots.append(b)
 	# every free floor cell close to a road is a candidate; take the ones that cover the most road, spread apart
 	var cands: Array = []
 	for row in mask_rows.size():
@@ -1740,10 +1912,10 @@ func _plan_demo() -> void:
 				clash = true
 		if not clash:
 			spots.append(c[1])
-	var kinds: Array = ["chili", "honey", "meat", "chili", "meat", "honey"]
+	var kinds: Array = ["chili", "meat", "chili", "meat", "honey", "honey"] if level == 1 else ["chili", "honey", "meat", "chili", "meat", "honey"]
 	for i in spots.size():
 		demo_steps.append(["build", kinds[i], spots[i]])
-		if i >= 1:
+		if i >= 1 and level != 1:
 			demo_steps.append(["up", i - 1])
 	for i in spots.size():
 		demo_steps.append(["up", i])
@@ -1848,7 +2020,6 @@ func _refresh() -> void:
 	info.text = ("第 %d 波" % maxi(wave, 1)) if level == 13 else ("第 %d/%d 波" % [maxi(wave, 1), waves_n])
 	if wave_name_lab != null:
 		wave_name_lab.text = String(LEVELS[level - 1][1])
-	gold_lab.text = str(gold)
 	if fury_lab != null:
 		fury_lab.text = "食材 %d/5" % fury
 	life_fill.size.x = 196.0 * clampf(float(lives) / 20.0, 0.0, 1.0)
@@ -1897,9 +2068,20 @@ func _corner(c: Control, right: float, bottom: float, w: float, h: float) -> voi
 
 
 func _press_fx(b: BaseButton) -> void:
+	b.button_down.connect(_btn_down.bind(b))
+	b.button_up.connect(_btn_up.bind(b))
+
+
+func _btn_down(b: BaseButton) -> void:
 	b.pivot_offset = b.size * 0.5
-	b.button_down.connect(func() -> void: b.scale = Vector2(0.92, 0.92))
-	b.button_up.connect(func() -> void: b.scale = Vector2.ONE)
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(0.9, 0.9), 0.06)
+
+
+func _btn_up(b: BaseButton) -> void:
+	b.pivot_offset = b.size * 0.5
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _build_hud() -> void:
@@ -1953,6 +2135,13 @@ func _build_hud() -> void:
 	wave_name_lab.size = Vector2(440, 28)
 	wave_name_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ui.add_child(wave_name_lab)
+	stove_lab = _text(16, Color(1.0, 0.84, 0.4), 5)
+	stove_lab.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	stove_lab.position = Vector2(-220, 150)
+	stove_lab.size = Vector2(440, 26)
+	stove_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stove_lab.visible = level == 1
+	ui.add_child(stove_lab)
 	ui.add_child(_icon("cheese.png", Vector2(26, 128), 48))
 	var gold_plate := Panel.new()
 	gold_plate.position = Vector2(78, 136)
@@ -2032,6 +2221,7 @@ func _build_hud() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.visible = false
 		row.add_child(b)
+		_press_fx(b)
 		made.append(b)
 	again = made[0]
 	next_btn = made[1]
@@ -2055,6 +2245,7 @@ func _build_hud() -> void:
 	back.position = Vector2(26, 190)
 	back.pressed.connect(_to_menu)
 	ui.add_child(back)
+	_press_fx(back)
 	battle_toggle = _button_hud("战况", Vector2(92, 44))
 	battle_toggle.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	battle_toggle.position = Vector2(-208, 70)
@@ -2077,6 +2268,7 @@ func _button_hud(caption: String, minimum: Vector2) -> Button:
 		b.add_theme_stylebox_override(st, _flat(Color(0.18, 0.13, 0.1, 0.94), 12, Color(1.0, 0.76, 0.28), 3))
 	b.add_theme_color_override("font_color", Color(1.0, 0.9, 0.68))
 	b.focus_mode = Control.FOCUS_NONE
+	_press_fx(b)
 	return b
 
 
@@ -2290,6 +2482,7 @@ func _opt(id: String, tex: String, at: Vector2, price: String, ok: bool, act: Ca
 	if not ok:
 		b.modulate = Color(0.55, 0.55, 0.6)
 	menu.add_child(b)
+	_press_fx(b)
 	b.pressed.connect(_opt_press.bind(id))
 	var title_text := String(NAMES.get(id, "升级" if id == "up" else "回收" if id == "sell" else "确认"))
 	var title_lab := _text(14, Color(1.0, 0.93, 0.72), 4)
@@ -2443,6 +2636,9 @@ func _tap(sp: Vector2) -> void:
 		if minf(t["pos"].distance_to(w), t["pos"].distance_to(w + Vector3(0, 0, 0.8))) < 1.15:
 			_open_menu(t["pos"], t)
 			return
+	for b in boosts:
+		if b.distance_to(w) < 1.3 and _can_build(b):
+			w = b
 	if _can_build(w):
 		_open_menu(w, null)
 	else:
@@ -2452,10 +2648,10 @@ func _tap(sp: Vector2) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and menu == null:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera_zoom = clampf(camera_zoom - 2.0, 9.0, 40.0)
+			camera_zoom = clampf(camera_zoom - 2.0, 8.5, 22.0)
 			return
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera_zoom = clampf(camera_zoom + 2.0, 9.0, 40.0)
+			camera_zoom = clampf(camera_zoom + 2.0, 8.5, 22.0)
 			return
 		elif ev.button_index == MOUSE_BUTTON_RIGHT:
 			want_attack = true
@@ -2491,7 +2687,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var pinch_keys := touch_from.keys()
 			var pinch_distance: float = touch_from[pinch_keys[0]][2].distance_to(touch_from[pinch_keys[1]][2])
 			if pinch_last_distance > 0.0:
-				camera_zoom = clampf(camera_zoom - (pinch_distance - pinch_last_distance) * 0.025, 9.0, 40.0)
+				camera_zoom = clampf(camera_zoom - (pinch_distance - pinch_last_distance) * 0.025, 8.5, 22.0)
 			pinch_last_distance = pinch_distance
 		if ev.index != joy_id:
 			return
