@@ -680,8 +680,8 @@ func _fill_wardrobe() -> void:
 		c.queue_free()
 	var today: String = Time.get_date_string_from_system()
 	var claimed: bool = String(cfg.get_value("daily", "day", "")) == today
-	var daily := _btn("今日已领取" if claimed else "每日免费奶酪  +100", Vector2(360, 66), YELLOW, 24)
-	daily.position = Vector2(572, -74)
+	var daily := _btn("今日已领取" if claimed else "每日免费奶酪  +100", Vector2(330, 60), YELLOW, 22)
+	daily.position = Vector2(520, -72)
 	daily.disabled = claimed
 	daily.pressed.connect(_claim_daily)
 	wardrobe_info.add_child(daily)
