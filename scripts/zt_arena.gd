@@ -11,9 +11,9 @@ const SAVE: String = "user://zt_save.cfg"
 const COLS: int = 16
 const ROWS: int = 10
 const CELL: float = 2.0
-const CHEF_SCALE: float = 1.6
-const RAT_SCALE: float = 1.0
-const REACH: float = 3.4
+const CHEF_SCALE: float = 1.3
+const RAT_SCALE: float = 0.85
+const REACH: float = 3.0
 
 # . floor  I island  C crate  B bush  P turret pad  S rat hole  G cheese store  H chef  O pot
 const GUARD_MAPS: Array = [
@@ -681,8 +681,8 @@ func _make_chef() -> void:
 	if file == "chef.glb":
 		Outfit.apply(inst, skin)
 		Outfit.aura(inst, skin)
-	holder.add_child(_disc(Color(0.2, 0.9, 1.0, 0.22), 0.95))
-	holder.add_child(_ring(Color(0.25, 0.95, 1.0, 0.95), 1.02, 0.12))
+	holder.add_child(_disc(Color(0.2, 0.9, 1.0, 0.22), 0.8))
+	holder.add_child(_ring(Color(0.25, 0.95, 1.0, 0.95), 0.86, 0.1))
 	dust = CPUParticles3D.new()
 	var puff := SphereMesh.new()
 	puff.radius = 0.11
@@ -914,7 +914,7 @@ func _chef(dt: float) -> void:
 	var mv := Vector3(joy.x, 0.0, joy.y)
 	var desired: Vector3 = mv * 6.2
 	chef["vel"] = chef["vel"].lerp(desired, 1.0 - exp(-dt * (11.0 if mv.length() > 0.05 else 14.0)))
-	chef["pos"] = _push_out(chef["pos"] + chef["vel"] * dt, 0.7)
+	chef["pos"] = _push_out(chef["pos"] + chef["vel"] * dt, 0.6)
 	if chef["state"] != "attack" and mv.length() > 0.1:
 		chef["yaw"] = lerp_angle(chef["yaw"], atan2(mv.x, mv.z), 1.0 - exp(-dt * 16.0))
 	dust.emitting = chef["vel"].length() > 2.2
@@ -1101,8 +1101,8 @@ func _spawn_rat(at: Vector3, hp: float, speed: float) -> void:
 			anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if an == "walk" else Animation.LOOP_NONE
 		if anim.has_animation("walk"):
 			anim.play("walk")
-	holder.add_child(_disc(Color(1.0, 0.3, 0.25, 0.2), 0.76))
-	holder.add_child(_ring(Color(1.0, 0.35, 0.3, 0.95), 0.82, 0.1))
+	holder.add_child(_disc(Color(1.0, 0.3, 0.25, 0.2), 0.64))
+	holder.add_child(_ring(Color(1.0, 0.35, 0.3, 0.95), 0.7, 0.09))
 	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "pos": at, "hp": hp, "max": hp, "speed": speed, "dead": false,
 		"push": Vector3.ZERO, "slow": 0.0, "bite": 0.0, "carry": 0, "full": inst.scale, "yaw": 0.0})
 
@@ -1138,7 +1138,7 @@ func _rats(dt: float) -> void:
 				gap.y = 0.0
 				if gap.length() < 1.2 and gap.length() > 0.001:
 					pos += gap.normalized() * (1.2 - gap.length()) * 0.5
-		pos = _push_out(pos, 0.6)
+		pos = _push_out(pos, 0.5)
 		r["pos"] = pos
 		r["node"].position = pos
 		r["turn"].rotation.y = r["yaw"]
@@ -1235,7 +1235,7 @@ func _build(kind: String) -> void:
 	var node: Node3D = p["node"]
 	var inst: Node3D = load(A + ("chili_a.glb" if kind == "chili" else "honey_a.glb")).instantiate()
 	node.add_child(inst)
-	_fit(inst, 2.6)
+	_fit(inst, 2.1)
 	var full: Vector3 = inst.scale
 	inst.scale = full * 0.2
 	var tw := inst.create_tween()
@@ -1694,9 +1694,9 @@ func _draw_hud() -> void:
 	# bars over heads, drawn flat so they stay crisp
 	for r in rats:
 		if not r["dead"]:
-			_bar(r["pos"] + Vector3(0, 2.15, 0), 70.0, float(r["hp"]) / float(r["max"]), Color(0.95, 0.25, 0.25))
+			_bar(r["pos"] + Vector3(0, 1.85, 0), 66.0, float(r["hp"]) / float(r["max"]), Color(0.95, 0.25, 0.25))
 	if chef["down"] <= 0.0:
-		var p: Vector2 = _bar(chef["pos"] + Vector3(0, 3.35, 0), 92.0, float(chef["hp"]) / 100.0, Color(0.3, 0.9, 0.3))
+		var p: Vector2 = _bar(chef["pos"] + Vector3(0, 2.8, 0), 92.0, float(chef["hp"]) / 100.0, Color(0.3, 0.9, 0.3))
 		for i in 3:
 			var seg := Rect2(p.x - 46.0 + 32.0 * float(i), p.y + 16.0, 28.0, 8.0)
 			hud.draw_rect(seg.grow(2.0), Color(0.1, 0.12, 0.22, 0.9))

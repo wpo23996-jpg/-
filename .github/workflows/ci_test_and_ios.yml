@@ -53,7 +53,7 @@ jobs:
           G=~/godot43/Godot_v4.3-stable_linux.x86_64
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb ffmpeg fonts-noto-cjk libgl1-mesa-dri libglx-mesa0 libegl1
+          sudo apt-get install -y -qq --no-install-recommends xvfb ffmpeg fonts-noto-cjk libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libvulkan1
           shot() { # name, frames, scene, args...
             local name=$1 frames=$2 scene=$3; shift 3
             xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 $G --path . --audio-driver Dummy --rendering-driver opengl3 \
@@ -64,6 +64,17 @@ jobs:
           shot lobby 30 res://zt_menu.tscn --page=home
           shot battle_guard 110 res://zt_arena.tscn --demo --mode=guard --stage=1 --fast=3
           shot battle_cheese 110 res://zt_arena.tscn --demo --mode=cheese --stage=1 --fast=3
+          # the same two battle pictures drawn by the Mobile renderer (what the tone-mapping numbers were tuned on)
+          shot_mobile() {
+            local name=$1 frames=$2 scene=$3; shift 3
+            xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 $G --path . --audio-driver Dummy --rendering-method mobile --rendering-driver vulkan \
+              --resolution 1280x720 --fixed-fps 20 --write-movie shots/raw.avi --quit-after $frames "$scene" -- "$@" > shots/window_$name.txt 2>&1 || true
+            [ -s shots/raw.avi ] && ffmpeg -loglevel error -y -sseof -0.2 -i shots/raw.avi -frames:v 1 -q:v 2 shots/$name.jpg || true
+            rm -f shots/raw.avi
+          }
+          shot_mobile battle_guard_mobile 110 res://zt_arena.tscn --demo --mode=guard --stage=1 --fast=3
+          shot_mobile battle_cheese_mobile 110 res://zt_arena.tscn --demo --mode=cheese --stage=1 --fast=3
+          shot_mobile lobby_mobile 30 res://zt_menu.tscn --page=home
           rm -f shots/raw.avi
           ls -la shots
 
