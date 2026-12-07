@@ -41,6 +41,14 @@ const NAMES: Dictionary = {"chili": "辣椒", "honey": "蜂蜜", "meat": "肉丸
 const TOWER_H: Array = [1.1, 1.28, 1.5]
 const DEMO_STEPS: Array = [["build", "chili", 325, 430], ["build", "honey", 648, 455], ["up", 0], ["build", "chili", 880, 335], ["up", 1], ["up", 0], ["up", 2]]
 const CHEF_H: float = 1.35
+# id, name, what it does, picture, whether it needs turrets (level 12 has none)
+const CARDS: Array = [
+	["chili", "辣椒连喷", "辣椒塔攻速 +25%", "art/art_chili.png", true],
+	["honey", "浓稠蜂蜜", "蜂蜜减速效果翻倍", "art/art_honey.png", true],
+	["meat", "巨型肉丸", "肉丸溅射范围 +30%", "art/art_meat.png", true],
+	["burn", "烈焰锅气", "挥锅附带灼烧，伤害 +30%", "pan.png", false],
+	["gold", "奶酪到账", "立刻获得 80 奶酪", "art/cheese_2.png", false],
+	["heal", "紧急补货", "修复 5 点奶酪生命", "heart.png", false]]
 const CHEF_SPEED: float = 1.9
 
 var D: float = 0.0
@@ -135,6 +143,29 @@ var paused_game: bool = false
 # permanent workshop levels and the chef's look, read from the save the front end writes
 var wk: Dictionary = {"chili": 1, "honey": 1, "meat": 1}
 var chef_skin: String = "classic"
+var scene_cache: Dictionary = {}
+var sfx_streams: Dictionary = {}
+var sfx_players: Array = []
+var sfx_last: Dictionary = {}
+var muted: bool = false
+var mute_btn: Button
+# the chef's charge for the big flaming toss, and the ring drawn round the pan button
+var energy: float = 0.0
+var energy_ring: Control
+var atk_btn: TextureButton
+var pulse_t: float = 0.0
+var boss_bar: Panel
+var boss_fill: Panel
+# the pick-one-of-three cards between waves, and what they have changed so far
+var card_open: bool = false
+var card_veil: Control
+var card_pick: Array = []
+var card_wait: float = 0.0
+var hold_cards: bool = false
+var buff_chili: float = 1.0
+var buff_honey: float = 1.0
+var buff_splash: float = 1.0
+var buff_burn: bool = false
 var tutorial_label: Label
 var tutorial_step: int = 0
 var tutorial_crate_done: bool = false
@@ -156,6 +187,8 @@ func _ready() -> void:
 			demo = true
 		elif a.begins_with("--level="):
 			level = clampi(a.substr(8).to_int(), 1, LEVELS.size())
+		elif a == "--hold-cards":
+			hold_cards = true
 		elif a.begins_with("--hpk="):
 			hp_k = a.substr(6).to_float()
 		elif a.begins_with("--hp="):
@@ -171,7 +204,9 @@ func _ready() -> void:
 				wk[k] = clampi(int(save.get_value("workshop", k, 1)), 1, 5)
 			chef_skin = String(save.get_value("chef", "skin", "classic"))
 	D = 18.0 / sin(deg_to_rad(PITCH))
-	get_viewport().msaa_3d = Viewport.MSAA_4X
+	get_viewport().msaa_3d = Viewport.MSAA_2X
+	for cached in ["chef.glb", "rat.glb", "cheese.glb", "king.glb", "base.glb", "ball.glb", "crate.glb", "barrel.glb", "chili_a.glb", "chili_b.glb", "honey_a.glb", "honey_b.glb", "meat_a.glb", "meat_b.glb"]:
+		_glb(cached)
 	var gr := Gradient.new()
 	gr.set_color(0, Color(1, 1, 1, 1))
 	gr.set_color(1, Color(1, 1, 1, 0))
@@ -240,7 +275,7 @@ func _ready() -> void:
 		var holder := Node3D.new()
 		add_child(holder)
 		holder.position = px(c)
-		var m: Node3D = load(A + "crate.glb").instantiate()
+		var m: Node3D = _glb("crate.glb").instantiate()
 		holder.add_child(m)
 		m.scale = Vector3.ONE * 1.2
 		m.position.y = 0.02
@@ -253,6 +288,7 @@ func _ready() -> void:
 	if level == 12:
 		chef["hp"] = 220.0
 		chef["max"] = 220.0
+	_sfx_setup()
 	_build_hud()
 	_setup_tutorial()
 	_place_props()
@@ -260,6 +296,8 @@ func _ready() -> void:
 	_make_ghosts()
 	_plan_demo()
 	_refresh()
+	if not demo:
+		_loading(true, Callable())
 
 
 func _shadow(parent: Node3D, r: float) -> void:
@@ -311,7 +349,7 @@ func _make_chef() -> void:
 	_shadow(holder, 0.32)
 	var turn := Node3D.new()
 	holder.add_child(turn)
-	var inst: Node3D = load(A + "chef.glb").instantiate()
+	var inst: Node3D = _glb("chef.glb").instantiate()
 	turn.add_child(inst)
 	if chef_skin == "gold":
 		_tint(inst, Color(1.0, 0.86, 0.4))
@@ -352,7 +390,7 @@ func _spawn_rat(kind: String) -> void:
 	_shadow(holder, hgt * 0.3)
 	var turn := Node3D.new()
 	holder.add_child(turn)
-	var inst: Node3D = load(A + String(kd[0])).instantiate()
+	var inst: Node3D = _glb(String(kd[0])).instantiate()
 	turn.add_child(inst)
 	var sz: float = randf_range(0.93, 1.08) if kind == "rat" else 1.0
 	var sc: float = hgt / 1.7 * sz
@@ -447,7 +485,7 @@ func _prop(file: String, p: Vector3, sc: float, lift: float) -> Node3D:
 	var holder := Node3D.new()
 	add_child(holder)
 	holder.position = p
-	var m: Node3D = load(A + file).instantiate()
+	var m: Node3D = _glb(file).instantiate()
 	holder.add_child(m)
 	_matte(m)
 	m.scale = Vector3.ONE * sc
@@ -604,6 +642,8 @@ func _props(dt: float) -> void:
 
 
 func _explode(pr: Dictionary) -> void:
+	_sfx("boom")
+	_shake(0.2)
 	_flash(pr["pos"] + Vector3(0, 0.8, 0), Color(1.0, 0.5, 0.15), 6.0, 0.3)
 	_ring(pr["pos"], Color(1.0, 0.5, 0.15), 3.4)
 	_burst(pr["pos"] + Vector3(0, 0.6, 0), Color(1.0, 0.45, 0.1), 28, 7.0)
@@ -643,7 +683,7 @@ func _build(kind: String, p: Vector3) -> bool:
 	add_child(holder)
 	holder.position = p
 	_shadow(holder, 0.72)
-	var base: Node3D = load(A + "base.glb").instantiate()
+	var base: Node3D = _glb("base.glb").instantiate()
 	holder.add_child(base)
 	_matte(base)
 	base.scale = Vector3.ONE * 1.25
@@ -660,9 +700,10 @@ func _build(kind: String, p: Vector3) -> bool:
 
 
 func _set_model(t: Dictionary) -> void:
+	_sfx("upgrade")
 	if t["model"] != null:
 		t["model"].queue_free()
-	var m: Node3D = load(A + String(t["kind"]) + ("_b" if int(t["lv"]) == 3 else "_a") + ".glb").instantiate()
+	var m: Node3D = _glb(String(t["kind"]) + ("_b" if int(t["lv"]) == 3 else "_a") + ".glb").instantiate()
 	t["top"].add_child(m)
 	var th: float = float(TOWER_H[int(t["lv"]) - 1])
 	if t["kind"] == "meat" and int(t["lv"]) == 3:
@@ -822,6 +863,8 @@ func _damage(r: Dictionary, dmg: float, slowf: float, col: Color = Color(1.0, 0.
 		r["t"] = 0.0
 		r["bar"].visible = false
 		gold += int(r["reward"])
+		energy = minf(100.0, energy + 3.0)
+		_sfx("coin")
 		kills += 1
 		if level == 12 and randf() < 0.6:
 			var ball := MeshInstance3D.new()
@@ -850,7 +893,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 	var chili: bool = t["kind"] == "chili"
 	var s: Node3D
 	if t["kind"] == "meat":
-		s = load(A + "ball.glb").instantiate()
+		s = _glb("ball.glb").instantiate()
 		add_child(s)
 		s.scale = Vector3.ONE * 0.42
 		muzzle = t["pos"] + Vector3(0.0, 0.25 + h * 0.95, 0.0)
@@ -872,6 +915,13 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 
 
 func _process(dt: float) -> void:
+	_hud_tick(dt)
+	if card_open:
+		if demo and not hold_cards:
+			card_wait -= dt
+			if card_wait <= 0.0:
+				_pick_card(0)
+		return
 	clock += dt
 	if not over:
 		_waves(dt)
@@ -913,6 +963,8 @@ func _waves(dt: float) -> void:
 			gap_t = 4.0
 			if wave > 0:
 				gold += 25
+				if (wave % 2 == 0 or level == 13) and wave < waves_n:
+					_offer_cards()
 				_say("第 %d 波守住，奶酪 +25" % wave)
 			wave += 1
 			# level 1 is rats only; cheese carriers join from level 2; the rat king closes levels 9 and each boss wave, and comes every fifth endless wave
@@ -966,6 +1018,18 @@ func _rats(dt: float) -> void:
 			loot.material_override = _fx_mat(Color(1.0, 0.82, 0.2), false)
 			loot.position.y = float(KINDS[r["k"]][1]) + 0.25
 			r["node"].add_child(loot)
+			var warn := Label3D.new()
+			warn.text = "▼"
+			warn.font = font
+			warn.font_size = 96
+			warn.pixel_size = 0.008
+			warn.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			warn.no_depth_test = true
+			warn.modulate = Color(1.0, 0.2, 0.15)
+			warn.outline_size = 18
+			warn.position.y = float(KINDS[r["k"]][1]) + 1.0
+			r["node"].add_child(warn)
+			r["warn"] = warn
 			_say("老鼠抢到奶酪了，别让它跑回洞口")
 			continue
 		if (r["back"] and r["d"] <= 0.0) or (not r["back"] and r["f"] >= 1.0):
@@ -1033,15 +1097,19 @@ func _towers(dt: float) -> void:
 		var top: Node3D = t["top"]
 		top.rotation.y = lerp_angle(top.rotation.y, atan2(-dv.x, -dv.z), minf(1.0, dt * 9.0))
 		if t["cd"] <= 0.0:
-			t["cd"] = float(st[2])
+			t["cd"] = float(st[2]) / (buff_chili if t["kind"] == "chili" else 1.0)
 			_fire(t, best)
 
 
 func _react(p: Vector3, txt: String, col: Color) -> void:
+	_shake(0.16)
+	_ring(p, col, 2.9)
+	_burst(p + Vector3(0, 0.5, 0), col, 22, 6.5)
+	_sfx("boom")
 	var l := Label3D.new()
 	l.text = txt
 	l.font = font
-	l.font_size = 84
+	l.font_size = 120
 	l.pixel_size = 0.008
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
@@ -1104,9 +1172,9 @@ func _shots(dt: float) -> void:
 		elif s["kind"] == "honey":
 			_ring(goal, Color(1.0, 0.8, 0.15), 1.3)
 			_burst(goal, Color(1.0, 0.82, 0.2), 9, 2.6)
-			_damage(r, s["dmg"], s["slowf"], Color(1.0, 0.9, 0.3))
+			_damage(r, s["dmg"], maxf(0.12, float(s["slowf"]) * buff_honey), Color(1.0, 0.9, 0.3))
 		else:
-			var rad: float = float(SPLASH[int(s["lv"]) - 1])
+			var rad: float = float(SPLASH[int(s["lv"]) - 1]) * buff_splash
 			var sticky: bool = r["slow"] > 0.0
 			var hot: bool = false
 			_flash(goal, Color(0.9, 0.5, 0.3), rad * 1.8, 0.16)
@@ -1228,6 +1296,7 @@ func _chef(dt: float) -> void:
 	if want_attack and chef_attack_cd <= 0.0:
 		want_attack = false
 		chef_attack_cd = 0.48
+		_sfx("swing")
 		chef["state"] = "attack"
 		chef["t"] = 0.0
 		chef["hit"] = false
@@ -1246,21 +1315,32 @@ func _chef(dt: float) -> void:
 			chef["hit"] = true
 			var fw := Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
 			var shake := false
-			if fury >= 5:
+			if fury >= 5 or energy >= 100.0:
 				fury = 0
+				energy = 0.0
 				shake = true
+				_react(chef["pos"], "烈焰大颠勺", Color(1.0, 0.55, 0.15))
+				_ring(chef["pos"], Color(1.0, 0.4, 0.1), 6.4)
+				_shake(0.42)
+				_sfx("boom")
 				_flash(chef["pos"] + Vector3(0, 1.0, 0), Color(1.0, 0.6, 0.15), 9.0, 0.35)
 				_ring(chef["pos"], Color(1.0, 0.6, 0.15), 4.6)
 				_burst(chef["pos"] + Vector3(0, 0.8, 0), Color(1.0, 0.7, 0.2), 30, 8.0)
 				for r in rats.duplicate():
-					if not r["dead"] and r["pos"].distance_to(chef["pos"]) < 4.4:
+					if not r["dead"] and r["pos"].distance_to(chef["pos"]) < 5.0:
 						_damage(r, 260.0, 1.0, Color(1.0, 0.5, 0.2), true)
+						if r["k"] != "king" and not r["back"]:
+							r["d"] = maxf(0.0, r["d"] - 3.0)
 				_refresh()
 			_ring(chef["pos"] + fw * 0.9, Color(1.0, 0.75, 0.3), 1.5)
 			for r in rats:
 				var dv: Vector3 = r["pos"] - chef["pos"]
 				if not r["dead"] and dv.length() < 1.9 and (dv.length() < 0.8 or dv.normalized().dot(fw) > 0.1):
 					_damage(r, chef_dmg, 1.0, Color(1.0, 0.55, 0.2), true)
+					if buff_burn:
+						r["hot"] = 2.0
+					energy = minf(100.0, energy + 9.0)
+					_sfx("hit")
 					r["knockback"] = fw * 2.0
 					r["knockback_t"] = 0.16
 					_flash(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.7, 0.3), 1.6, 0.16)
@@ -1273,6 +1353,8 @@ func _chef(dt: float) -> void:
 			for c in crates.duplicate():
 				if c["pos"].distance_to(chef["pos"] + fw * 0.65) < 1.9:
 					c["hp"] -= 1
+					energy = minf(100.0, energy + 10.0)
+					_sfx("hit")
 					shake = true
 					_burst(c["pos"] + Vector3(0, 0.6, 0), Color(0.8, 0.55, 0.3), 10, 3.5)
 					var cn: Node3D = c["node"]
@@ -1595,9 +1677,21 @@ func _corner(c: Control, right: float, bottom: float, w: float, h: float) -> voi
 
 
 func _press_fx(b: BaseButton) -> void:
+	b.button_down.connect(_btn_down.bind(b))
+	b.button_up.connect(_btn_up.bind(b))
+
+
+func _btn_down(b: Control) -> void:
 	b.pivot_offset = b.size * 0.5
-	b.button_down.connect(func() -> void: b.scale = Vector2(0.92, 0.92))
-	b.button_up.connect(func() -> void: b.scale = Vector2.ONE)
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(0.9, 0.9), 0.06)
+
+
+func _btn_up(b: Control) -> void:
+	b.pivot_offset = b.size * 0.5
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_sfx("click")
 
 
 func _build_hud() -> void:
@@ -1677,6 +1771,13 @@ func _build_hud() -> void:
 	_corner(atk, 8.0, 4.0, 186.0, 186.0)
 	ui.add_child(atk)
 	_press_fx(atk)
+	atk_btn = atk
+	energy_ring = Control.new()
+	energy_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_corner(energy_ring, -6.0, -10.0, 214.0, 214.0)
+	ui.add_child(energy_ring)
+	ui.move_child(energy_ring, atk.get_index())
+	energy_ring.draw.connect(_draw_energy)
 	atk.button_down.connect(func() -> void: want_attack = true)
 	if level == 12:
 		fury_lab = _text(24, Color(1.0, 0.9, 0.45), 8)
@@ -1768,6 +1869,30 @@ func _build_hud() -> void:
 	pause_btn.position = Vector2(-312, 70)
 	pause_btn.pressed.connect(_toggle_pause)
 	ui.add_child(pause_btn)
+	mute_btn = _button_hud("静音" if muted else "声音", Vector2(88, 44))
+	mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mute_btn.position = Vector2(-410, 70)
+	mute_btn.pressed.connect(_toggle_mute)
+	ui.add_child(mute_btn)
+	boss_bar = Panel.new()
+	boss_bar.add_theme_stylebox_override("panel", _flat(Color(0.08, 0.05, 0.08, 0.95), 12, Color(0.05, 0.05, 0.09), 5))
+	boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_bar.position = Vector2(-290, 158)
+	boss_bar.size = Vector2(580, 40)
+	boss_bar.visible = false
+	boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(boss_bar)
+	boss_fill = Panel.new()
+	boss_fill.add_theme_stylebox_override("panel", _flat(Color(0.85, 0.16, 0.2), 7, Color(1.0, 0.45, 0.4), 2))
+	boss_fill.position = Vector2(7, 7)
+	boss_fill.size = Vector2(566, 26)
+	boss_bar.add_child(boss_fill)
+	var boss_name := _text(22, Color(1, 1, 1), 8)
+	boss_name.text = "鼠王"
+	boss_name.size = Vector2(580, 38)
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	boss_bar.add_child(boss_name)
 
 
 func _button_hud(caption: String, minimum: Vector2) -> Button:
@@ -1908,10 +2033,21 @@ func _show_result(won: bool, earned: int, pay_cheese: int, pay_gems: int) -> voi
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar.add_child(count)
-	var medal := _text(50, Color(1.0, 0.8, 0.2), 12)
-	medal.text = "★".repeat(earned) + "☆".repeat(3 - earned)
-	medal.position = Vector2(26, 244)
-	screen.add_child(medal)
+	for i in 3:
+		var star := _text(56, Color(1.0, 0.8, 0.2) if i < earned else Color(0.25, 0.32, 0.36), 12)
+		star.text = "★"
+		star.position = Vector2(30 + 58 * i, 240)
+		star.size = Vector2(56, 64)
+		star.pivot_offset = Vector2(28, 34)
+		screen.add_child(star)
+		if i < earned:
+			star.scale = Vector2(2.2, 2.2)
+			star.modulate.a = 0.0
+			var drop := star.create_tween()
+			drop.tween_interval(0.45 + 0.22 * i)
+			drop.tween_property(star, "modulate:a", 1.0, 0.04)
+			drop.tween_property(star, "scale", Vector2.ONE, 0.16).set_ease(Tween.EASE_IN)
+			drop.tween_callback(_star_land.bind(screen, star))
 	var where := _text(22, Color(0.97, 0.93, 0.82), 8)
 	where.text = "第 %d 关 · %s" % [level, String(LEVELS[level - 1][1])]
 	where.position = Vector2(34, 312)
@@ -1934,7 +2070,10 @@ func _show_result(won: bool, earned: int, pay_cheese: int, pay_gems: int) -> voi
 		pay.add_child(name_lab)
 		pay.add_child(_icon(art + String(rows[i][1]), Vector2(138, 12 + 60 * i), 44))
 		var amount := _text(30, Color(1.0, 0.84, 0.25) if i == 0 else Color(1, 1, 1), 8)
-		amount.text = "+%d" % int(rows[i][2])
+		amount.text = "+0"
+		var count_up := amount.create_tween()
+		count_up.tween_interval(0.5)
+		count_up.tween_method(_roll_amount.bind(amount), 0.0, float(int(rows[i][2])), 0.8)
 		amount.position = Vector2(186, 12 + 60 * i)
 		pay.add_child(amount)
 	var again_btn := _result_btn("再玩一次", Color(0.97, 0.93, 0.82), true)
@@ -1976,6 +2115,7 @@ func _show_result(won: bool, earned: int, pay_cheese: int, pay_gems: int) -> voi
 		x += 186.0
 	banner.visible = false
 	again.get_parent().visible = false
+	_sfx("win" if won else "boom")
 	screen.modulate.a = 0.0
 	hero.pivot_offset = Vector2(415, 400)
 	hero.scale = Vector2(0.86, 0.86)
@@ -2132,12 +2272,246 @@ func _ghosts(dt: float) -> void:
 
 func _goto(n: int) -> void:
 	Engine.set_meta("zt_level", n)
-	get_tree().reload_current_scene()
+	Engine.time_scale = 1.0
+	_loading(false, get_tree().reload_current_scene)
 
 
 func _to_menu() -> void:
 	if ResourceLoader.exists("res://zt_menu.tscn"):
-		get_tree().change_scene_to_file("res://zt_menu.tscn")
+		Engine.time_scale = 1.0
+		_loading(false, get_tree().change_scene_to_file.bind("res://zt_menu.tscn"))
+
+
+func _glb(file: String) -> PackedScene:
+	# every model is read from disk once and instanced from memory after that
+	if not scene_cache.has(file):
+		scene_cache[file] = load(A + file)
+	return scene_cache[file]
+
+
+func _sfx_setup() -> void:
+	var save := ConfigFile.new()
+	save.load("user://zt_save.cfg")
+	muted = bool(save.get_value("settings", "mute", false))
+	for n in ["click", "upgrade", "swing", "hit", "coin", "boom", "win"]:
+		var path: String = "res://assets/zt/sfx/sfx_%s.wav" % n
+		if ResourceLoader.exists(path):
+			sfx_streams[n] = load(path)
+	for i in 8:
+		var pl := AudioStreamPlayer.new()
+		add_child(pl)
+		sfx_players.append(pl)
+
+
+func _sfx(n: String) -> void:
+	if muted or not sfx_streams.has(n):
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - int(sfx_last.get(n, -1000)) < 70:
+		return
+	sfx_last[n] = now
+	for pl in sfx_players:
+		if not pl.playing:
+			pl.stream = sfx_streams[n]
+			pl.play()
+			return
+
+
+func _toggle_mute() -> void:
+	muted = not muted
+	mute_btn.text = "静音" if muted else "声音"
+	var save := ConfigFile.new()
+	save.load("user://zt_save.cfg")
+	save.set_value("settings", "mute", muted)
+	save.save("user://zt_save.cfg")
+
+
+func _shake(amount: float) -> void:
+	var sk := create_tween()
+	sk.tween_property(cam, "h_offset", amount, 0.04)
+	sk.tween_property(cam, "h_offset", -amount * 0.7, 0.05)
+	sk.tween_property(cam, "v_offset", amount * 0.5, 0.04)
+	sk.tween_property(cam, "h_offset", 0.0, 0.06)
+	sk.tween_property(cam, "v_offset", 0.0, 0.05)
+
+
+func _draw_energy() -> void:
+	var c := Vector2(107, 107)
+	energy_ring.draw_arc(c, 99.0, 0.0, TAU, 64, Color(0.05, 0.05, 0.09, 0.8), 15.0)
+	var f: float = clampf(energy / 100.0, 0.0, 1.0)
+	if f > 0.0:
+		var lift: float = (0.75 + 0.25 * sin(pulse_t * 9.0)) if f >= 1.0 else 0.82
+		energy_ring.draw_arc(c, 99.0, -PI * 0.5, -PI * 0.5 + TAU * f, 64, Color(1.0, lift, 0.15), 10.0)
+
+
+func _hud_tick(dt: float) -> void:
+	pulse_t += maxf(dt, 0.008)
+	if energy_ring != null:
+		energy_ring.queue_redraw()
+		# a full charge makes the pan button throb until it is spent
+		atk_btn.pivot_offset = atk_btn.size * 0.5
+		if energy >= 100.0:
+			atk_btn.scale = Vector2.ONE * (1.0 + 0.06 * sin(pulse_t * 9.0))
+			atk_btn.modulate = Color(1.0, 0.9 + 0.1 * sin(pulse_t * 9.0), 0.75)
+		elif atk_btn.modulate != Color(1, 1, 1):
+			atk_btn.modulate = Color(1, 1, 1)
+			atk_btn.scale = Vector2.ONE
+	if boss_bar != null:
+		var king = null
+		for r in rats:
+			if r["k"] == "king" and not r["dead"]:
+				king = r
+		boss_bar.visible = king != null and not over
+		if king != null:
+			boss_fill.size.x = 566.0 * clampf(float(king["hp"]) / float(king["max"]), 0.0, 1.0)
+	for r in rats:
+		if r.has("warn") and is_instance_valid(r["warn"]):
+			r["warn"].visible = fmod(pulse_t * 4.0, 1.0) < 0.6
+
+
+func _offer_cards() -> void:
+	# Three upgrades to choose from; the battle waits until one is taken.
+	var pool: Array = []
+	for c in CARDS:
+		if level != 12 or not c[4]:
+			pool.append(c)
+	pool.shuffle()
+	card_pick = pool.slice(0, 3)
+	card_open = true
+	card_wait = 1.4
+	card_veil = ColorRect.new()
+	card_veil.color = Color(0.03, 0.02, 0.08, 0.72)
+	card_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(card_veil)
+	card_veil.modulate.a = 0.0
+	var fade := card_veil.create_tween()
+	fade.tween_property(card_veil, "modulate:a", 1.0, 0.15)
+	var head := _text(46, Color(1.0, 0.82, 0.2), 14)
+	head.text = "厨神强化 · 三选一"
+	head.set_anchors_preset(Control.PRESET_CENTER)
+	head.position = Vector2(-300, -262)
+	head.size = Vector2(600, 64)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_veil.add_child(head)
+	for i in card_pick.size():
+		var c: Array = card_pick[i]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		for st in ["normal", "hover", "pressed"]:
+			var sb := _flat(Color(0.16, 0.18, 0.26) if st != "pressed" else Color(0.22, 0.25, 0.36), 20, Color(1.0, 0.72, 0.2), 6)
+			sb.border_width_bottom = 14
+			b.add_theme_stylebox_override(st, sb)
+		b.set_anchors_preset(Control.PRESET_CENTER)
+		b.position = Vector2(-420 + 290 * i, -180)
+		b.size = Vector2(260, 360)
+		card_veil.add_child(b)
+		_press_fx(b)
+		b.add_child(_icon(String(c[3]), Vector2(45, 22), 170))
+		var nm := _text(32, Color(1.0, 0.82, 0.2), 10)
+		nm.text = String(c[1])
+		nm.position = Vector2(0, 200)
+		nm.size = Vector2(260, 44)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_child(nm)
+		var what := _text(20, Color(0.97, 0.93, 0.82), 6)
+		what.text = String(c[2])
+		what.position = Vector2(18, 250)
+		what.size = Vector2(224, 80)
+		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_child(what)
+		b.pressed.connect(_pick_card.bind(i))
+		# each card comes up a beat after the one before it
+		var rest: float = b.position.y
+		b.position.y = rest + 90.0
+		b.modulate.a = 0.0
+		var tw := b.create_tween()
+		tw.tween_interval(0.08 + 0.05 * i)
+		tw.tween_property(b, "modulate:a", 1.0, 0.08)
+		tw.parallel().tween_property(b, "position:y", rest, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _pick_card(i: int) -> void:
+	if not card_open or i >= card_pick.size():
+		return
+	var c: Array = card_pick[i]
+	var id: String = String(c[0])
+	if id == "chili":
+		buff_chili *= 1.25
+	elif id == "honey":
+		buff_honey *= 0.5
+	elif id == "meat":
+		buff_splash *= 1.3
+	elif id == "burn":
+		buff_burn = true
+		chef_dmg *= 1.3
+	elif id == "gold":
+		gold += 80
+	elif id == "heal":
+		lives = mini(20, lives + 5)
+	card_open = false
+	card_veil.queue_free()
+	_sfx("upgrade")
+	_say("%s：%s" % [String(c[1]), String(c[2])])
+	_refresh()
+
+
+func _loading(fade_out: bool, then: Callable) -> void:
+	# The pot painting between scenes: coming in it fades away over the battle, going out it fills its bar and hands over.
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var pic := TextureRect.new()
+	pic.texture = load(A + "ui/art/bg_loading_1.jpg")
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(pic)
+	var tw := pic.create_tween()
+	if fade_out:
+		tw.tween_interval(0.12)
+		tw.tween_property(pic, "modulate:a", 0.0, 0.4)
+		tw.tween_callback(layer.queue_free)
+		return
+	var track := Panel.new()
+	track.add_theme_stylebox_override("panel", _flat(Color(0.1, 0.08, 0.08), 22, Color(0.72, 0.68, 0.62), 6))
+	track.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	track.position = Vector2(-408, -140)
+	track.size = Vector2(816, 56)
+	pic.add_child(track)
+	var fill := Panel.new()
+	fill.add_theme_stylebox_override("panel", _flat(Color(1.0, 0.62, 0.1), 16, Color(1.0, 0.86, 0.3), 4))
+	fill.position = Vector2(10, 9)
+	fill.size = Vector2(20, 38)
+	track.add_child(fill)
+	pic.modulate.a = 0.0
+	tw.tween_property(pic, "modulate:a", 1.0, 0.14)
+	tw.tween_property(fill, "size:x", 796.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(then)
+
+
+func _star_land(screen: Control, star: Control) -> void:
+	_sfx("hit")
+	var ring := Panel.new()
+	ring.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0), 60, Color(1.0, 0.85, 0.3), 5))
+	ring.position = star.position - Vector2(12, 8)
+	ring.size = Vector2(80, 80)
+	ring.pivot_offset = Vector2(40, 40)
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(ring)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(2.4, 2.4), 0.3).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(ring.queue_free)
+	var jolt := screen.create_tween()
+	jolt.tween_property(screen, "position", Vector2(7, 4), 0.03)
+	jolt.tween_property(screen, "position", Vector2(-5, -3), 0.04)
+	jolt.tween_property(screen, "position", Vector2.ZERO, 0.05)
+
+
+func _roll_amount(v: float, lab: Label) -> void:
+	lab.text = "+%d" % int(round(v))
 
 
 func _say(msg: String) -> void:

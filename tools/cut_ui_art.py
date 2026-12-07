@@ -128,4 +128,29 @@ l.save(os.path.join(OUT, "bg_loading_1.jpg"), quality=88)
 soft = np.array(l.filter(ImageFilter.GaussianBlur(9))).astype(np.float32)
 for name, tint in [("bg_shop.jpg", (0.62, 0.5, 0.42)), ("bg_workshop.jpg", (0.5, 0.42, 0.95))]:
     Image.fromarray(np.clip(soft * np.array(tint, np.float32), 0, 255).astype(np.uint8)).save(os.path.join(OUT, name), quality=86)
+# --- game modes: each card is kept whole, lettering and badge included, keyed off the violet ground around it
+modes = Image.open(os.path.join(SRC, "modes.png")).convert("RGB")
+violet = lambda r, g, b: (b > r * 1.1) & (b > g * 1.1) & (r < 140) & (g < 120)
+for name, box in [("mode_campaign.png", (84, 134, 876, 520)), ("mode_boss.png", (846, 134, 1640, 512))]:
+    save(key_colour(modes.crop(box), violet, keep=0.35), name)
+# the three lower cards are violet themselves, so the colour rule may only eat a thin band around a hand-placed outline
+for name, quad, badge in [("mode_steal.png", [(6, 902), (532, 906), (580, 526), (46, 554)], (110, 590)),
+                          ("mode_chef.png", [(542, 902), (1066, 898), (1112, 528), (586, 554)], (652, 590)),
+                          ("mode_endless.png", [(1084, 900), (1616, 894), (1656, 530), (1124, 554)], (1192, 588))]:
+    shape = Image.new("L", modes.size, 0)
+    d = ImageDraw.Draw(shape)
+    d.polygon(quad, fill=255)
+    d.ellipse((badge[0] - 84, badge[1] - 84, badge[0] + 84, badge[1] + 84), fill=255)
+    box = shape.getbbox()
+    box = (max(0, box[0] - 4), max(0, box[1] - 4), min(modes.width, box[2] + 4), min(modes.height, box[3] + 4))
+    outer = np.array(shape.crop(box)) > 0
+    inner = np.array(shape.crop(box).filter(ImageFilter.MinFilter(31))) > 0
+    im = modes.crop(box).convert("RGBA")
+    rgb = np.array(im)[..., :3].astype(np.float32)
+    ground = violet(rgb[..., 0], rgb[..., 1], rgb[..., 2]) & ~inner | ~outer
+    lab, n = ndimage.label(ground)
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    ground = np.isin(lab, edge[edge > 0])
+    im.putalpha(Image.fromarray(((~ground) * 255).astype(np.uint8)))
+    save(finish(im, 0.35), name)
 print("done")
