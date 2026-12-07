@@ -11,9 +11,9 @@ const SAVE: String = "user://zt_save.cfg"
 const COLS: int = 16
 const ROWS: int = 10
 const CELL: float = 2.0
-const CHEF_SCALE: float = 1.9
-const RAT_SCALE: float = 1.2
-const REACH: float = 3.7
+const CHEF_SCALE: float = 1.6
+const RAT_SCALE: float = 1.0
+const REACH: float = 3.4
 
 # . floor  I island  C crate  B bush  P turret pad  S rat hole  G cheese store  H chef  O pot
 const GUARD_MAPS: Array = [
@@ -40,8 +40,8 @@ void fragment() {
 """
 const FLOOR_CODE: String = """
 shader_type spatial;
-uniform vec3 tile_a : source_color = vec3(0.7, 0.86, 0.96);
-uniform vec3 tile_b : source_color = vec3(0.99, 0.95, 0.84);
+uniform vec3 tile_a : source_color = vec3(0.45, 0.72, 0.95);
+uniform vec3 tile_b : source_color = vec3(0.97, 0.83, 0.56);
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -52,7 +52,7 @@ void fragment() {
 	vec3 c = mix(tile_a, tile_b, pick);
 	// a thin soft joint between tiles
 	float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-	c *= mix(0.9, 1.0, smoothstep(0.0, 0.035, edge));
+	c *= mix(0.86, 1.0, smoothstep(0.0, 0.03, edge));
 	ALBEDO = c;
 	ROUGHNESS = 0.85;
 }
@@ -416,24 +416,27 @@ func _build_world() -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.56, 0.78, 0.98)
+	e.background_color = Color(0.86, 0.72, 0.55)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	# a strong cool ambient is what keeps the shadows pale blue-violet instead of black
 	e.ambient_light_color = Color(0.74, 0.76, 1.0)
-	e.ambient_light_energy = 0.5
+	e.ambient_light_energy = 0.42
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	e.tonemap_exposure = 0.95
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52.0, 38.0, 0.0)
 	sun.light_color = Color(1.0, 0.97, 0.9)
-	sun.light_energy = 0.72
+	sun.light_energy = 0.58
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.55
+	sun.shadow_opacity = 0.78
+	sun.shadow_blur = 1.6
+	sun.shadow_bias = 0.06
 	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
 	cam = Camera3D.new()
-	cam.fov = 40.0
+	cam.fov = 32.0
 	cam.far = 120.0
 	add_child(cam)
 	cam.current = true
@@ -446,32 +449,57 @@ func _build_world() -> void:
 	fs.code = FLOOR_CODE
 	fm.shader = fs
 	if mode == "cheese":
-		fm.set_shader_parameter("tile_a", Color(0.45, 0.66, 0.95))
-		fm.set_shader_parameter("tile_b", Color(1.0, 0.9, 0.76))
+		fm.set_shader_parameter("tile_a", Color(0.4, 0.64, 0.96))
+		fm.set_shader_parameter("tile_b", Color(0.98, 0.8, 0.56))
 	floor_mesh.material_override = fm
 	add_child(floor_mesh)
 	var apron := MeshInstance3D.new()
 	var am := PlaneMesh.new()
-	am.size = Vector2(120, 90)
+	am.size = Vector2(140, 110)
 	apron.mesh = am
-	apron.material_override = _mat(Color(0.5, 0.68, 0.9))
+	apron.material_override = _mat(Color(0.8, 0.62, 0.44))
 	apron.position.y = -0.05
 	add_child(apron)
-	# kitchen counters all the way round
-	var counter: ArrayMesh = _rounded(CELL * 0.98, 1.5, CELL * 0.98, 0.22, Color(1.0, 0.8, 0.6), Color(0.52, 0.7, 0.93), 0.22)
-	var counter_b: ArrayMesh = _rounded(CELL * 0.98, 1.5, CELL * 0.98, 0.22, Color(0.99, 0.93, 0.8), Color(0.62, 0.6, 0.9), 0.22)
-	for c in range(-1, COLS + 1):
-		for r in [-1, ROWS]:
+	var counter: ArrayMesh = _rounded(CELL * 0.98, 2.3, CELL * 0.98, 0.2, Color(1.0, 0.68, 0.36), Color(0.5, 0.72, 0.94), 0.2)
+	var counter_b: ArrayMesh = _rounded(CELL * 0.98, 2.3, CELL * 0.98, 0.2, Color(1.0, 0.74, 0.46), Color(0.58, 0.66, 0.92), 0.2)
+	var door := BoxMesh.new()
+	door.size = Vector3(CELL * 0.72, 1.25, 0.08)
+	var door_mat: StandardMaterial3D = _mat(Color(0.64, 0.82, 0.98))
+	var knob := SphereMesh.new()
+	knob.radius = 0.1
+	knob.height = 0.2
+	var knob_mat: StandardMaterial3D = _mat(Color(1.0, 0.9, 0.7))
+	for c in range(-3, COLS + 3):
+		for r in range(-3, ROWS + 3):
+			if c >= 0 and c < COLS and r >= 0 and r < ROWS:
+				continue
 			var mi := MeshInstance3D.new()
 			mi.mesh = counter if (c + r) % 3 != 0 else counter_b
 			mi.position = _cell_pos(Vector2i(c, r))
+			# cells outside the grid: _cell_pos clamps nothing, it is plain arithmetic
 			add_child(mi)
-	for r in range(0, ROWS):
-		for c in [-1, COLS]:
-			var mi2 := MeshInstance3D.new()
-			mi2.mesh = counter if (c + r) % 3 != 0 else counter_b
-			mi2.position = _cell_pos(Vector2i(c, r))
-			add_child(mi2)
+			# a door and a knob on the side that looks into the room
+			var inward := Vector3.ZERO
+			if r == -1 and c >= 0 and c < COLS:
+				inward = Vector3(0, 0, 1)
+			elif r == ROWS and c >= 0 and c < COLS:
+				inward = Vector3(0, 0, -1)
+			elif c == -1 and r >= 0 and r < ROWS:
+				inward = Vector3(1, 0, 0)
+			elif c == COLS and r >= 0 and r < ROWS:
+				inward = Vector3(-1, 0, 0)
+			if inward != Vector3.ZERO:
+				var d := MeshInstance3D.new()
+				d.mesh = door
+				d.material_override = door_mat
+				d.position = Vector3(0, 0.95, 0) + inward * (CELL * 0.49)
+				d.rotation.y = 0.0 if absf(inward.z) > 0.5 else PI * 0.5
+				mi.add_child(d)
+				var k := MeshInstance3D.new()
+				k.mesh = knob
+				k.material_override = knob_mat
+				k.position = Vector3(0, 1.3, 0) + inward * (CELL * 0.54)
+				mi.add_child(k)
 
 
 func _block(kind: String, c: Vector2i) -> Node3D:
@@ -480,10 +508,8 @@ func _block(kind: String, c: Vector2i) -> Node3D:
 	holder.position = _cell_pos(c)
 	add_child(holder)
 	var file: String = {"island": "block_island.glb", "crate": "block_crate.glb", "bush": "block_bush.glb", "pot": "soup_pot.glb"}[kind]
-	var want_h: float = {"island": 1.25, "crate": 1.5, "bush": 1.5, "pot": 1.9}[kind]
+	var want_h: float = {"island": 1.35, "crate": 1.5, "bush": 1.6, "pot": 1.9}[kind]
 	var ps: PackedScene = _scene(file)
-	if ps == null and kind == "crate":
-		ps = _scene("crate.glb")
 	if ps != null:
 		var inst: Node3D = ps.instantiate()
 		holder.add_child(inst)
@@ -491,25 +517,37 @@ func _block(kind: String, c: Vector2i) -> Node3D:
 		return holder
 	if kind == "island":
 		var mi := MeshInstance3D.new()
-		mi.mesh = _rounded(CELL * 1.0, 1.25, CELL * 1.0, 0.36, Color(1.0, 0.8, 0.62) if mode == "cheese" else Color(0.99, 0.9, 0.76), Color(0.47, 0.68, 0.93))
+		mi.mesh = _rounded(CELL * 1.0, 1.35, CELL * 1.0, 0.36, Color(0.98, 0.84, 0.6), Color(0.42, 0.66, 0.93), 0.38)
 		holder.add_child(mi)
 	elif kind == "crate":
 		var mi2 := MeshInstance3D.new()
-		mi2.mesh = _rounded(CELL * 0.86, 1.5, CELL * 0.86, 0.12, Color(0.86, 0.56, 0.3), Color(0.72, 0.43, 0.2), 0.12)
+		mi2.mesh = _rounded(CELL * 0.86, 1.5, CELL * 0.86, 0.1, Color(0.6, 0.38, 0.2), Color(0.46, 0.27, 0.14), 0.14)
 		holder.add_child(mi2)
+		# planks: a frame round the lid and one across each side
+		var plank_mat: StandardMaterial3D = _mat(Color(0.36, 0.2, 0.1))
+		for bar in [[Vector3(CELL * 0.86, 0.08, 0.16), Vector3(0, 1.5, CELL * 0.35)], [Vector3(CELL * 0.86, 0.08, 0.16), Vector3(0, 1.5, -CELL * 0.35)],
+				[Vector3(0.16, 0.08, CELL * 0.86), Vector3(CELL * 0.35, 1.5, 0)], [Vector3(0.16, 0.08, CELL * 0.86), Vector3(-CELL * 0.35, 1.5, 0)],
+				[Vector3(CELL * 0.88, 0.16, CELL * 0.88), Vector3(0, 0.62, 0)]]:
+			var pl := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = bar[0]
+			pl.mesh = bm
+			pl.material_override = plank_mat
+			pl.position = bar[1]
+			holder.add_child(pl)
 	elif kind == "bush":
 		var base := MeshInstance3D.new()
-		base.mesh = _rounded(CELL * 0.92, 1.0, CELL * 0.92, 0.4, Color(0.42, 0.86, 0.26), Color(0.26, 0.68, 0.2), 0.5)
+		base.mesh = _rounded(CELL * 0.94, 1.05, CELL * 0.94, 0.42, Color(0.3, 0.66, 0.26), Color(0.17, 0.48, 0.2), 0.5)
 		holder.add_child(base)
 		for k in 7:
 			var leaf := MeshInstance3D.new()
 			var sm := SphereMesh.new()
-			sm.radius = 0.36
-			sm.height = 0.9
+			sm.radius = 0.42
+			sm.height = 0.95
 			sm.radial_segments = 8
 			sm.rings = 4
 			leaf.mesh = sm
-			leaf.material_override = _mat(Color(0.45, 0.9, 0.28) if k % 2 == 0 else Color(0.33, 0.78, 0.22))
+			leaf.material_override = _mat(Color(0.36, 0.72, 0.28) if k % 2 == 0 else Color(0.22, 0.56, 0.22))
 			var ang: float = TAU * float(k) / 6.0
 			leaf.position = Vector3(cos(ang) * 0.5, 1.05, sin(ang) * 0.5) if k < 6 else Vector3(0, 1.2, 0)
 			holder.add_child(leaf)
@@ -672,8 +710,8 @@ func _make_chef() -> void:
 	if file == "chef.glb":
 		Outfit.apply(inst, skin)
 		Outfit.aura(inst, skin)
-	holder.add_child(_disc(Color(0.2, 0.9, 1.0, 0.22), 1.1))
-	holder.add_child(_ring(Color(0.25, 0.95, 1.0, 0.95), 1.18, 0.13))
+	holder.add_child(_disc(Color(0.2, 0.9, 1.0, 0.22), 0.95))
+	holder.add_child(_ring(Color(0.25, 0.95, 1.0, 0.95), 1.02, 0.12))
 	dust = CPUParticles3D.new()
 	var puff := SphereMesh.new()
 	puff.radius = 0.11
@@ -851,14 +889,14 @@ func _process(dt: float) -> void:
 
 func _camera(real: float) -> void:
 	var want: Vector3 = chef["pos"] + chef["vel"] * 0.35
-	want.x = clampf(want.x, -5.5, 5.5)
-	want.z = clampf(want.z, -4.0, 5.0)
+	want.x = clampf(want.x, -9.0, 9.0)
+	want.z = clampf(want.z, -5.0, 6.5)
 	want.y = 0.0
 	cam_at = cam_at.lerp(want, 1.0 - exp(-real * 5.0))
 	shake = maxf(0.0, shake - real * 1.6)
 	var jolt: Vector3 = shake_dir * shake + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * shake * 0.35
-	# high and straight on: 14 up, 10.5 back
-	cam.position = cam_at + Vector3(0.0, 14.0, 10.5) + jolt
+	# from the front, looking down at about 55 degrees: close enough to see faces and the sides of the islands
+	cam.position = cam_at + Vector3(0.0, 13.5, 9.5) + jolt
 	cam.look_at(cam_at + jolt, Vector3.UP)
 
 
@@ -1092,8 +1130,8 @@ func _spawn_rat(at: Vector3, hp: float, speed: float) -> void:
 			anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if an == "walk" else Animation.LOOP_NONE
 		if anim.has_animation("walk"):
 			anim.play("walk")
-	holder.add_child(_disc(Color(1.0, 0.3, 0.25, 0.2), 0.9))
-	holder.add_child(_ring(Color(1.0, 0.35, 0.3, 0.95), 0.96, 0.11))
+	holder.add_child(_disc(Color(1.0, 0.3, 0.25, 0.2), 0.76))
+	holder.add_child(_ring(Color(1.0, 0.35, 0.3, 0.95), 0.82, 0.1))
 	rats.append({"node": holder, "turn": turn, "inst": inst, "anim": anim, "pos": at, "hp": hp, "max": hp, "speed": speed, "dead": false,
 		"push": Vector3.ZERO, "slow": 0.0, "bite": 0.0, "carry": 0, "full": inst.scale, "yaw": 0.0})
 
@@ -1476,7 +1514,7 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 	q.material_override = m
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(q)
-	q.position = at + Vector3(0.0, 1.3, 0.0)
+	q.position = at + Vector3(0.0, 1.1, 0.0)
 	q.scale = Vector3(reach, 1.0, reach)
 	q.rotation.y = yaw - 0.8
 	var tw := create_tween()
@@ -1685,9 +1723,9 @@ func _draw_hud() -> void:
 	# bars over heads, drawn flat so they stay crisp
 	for r in rats:
 		if not r["dead"]:
-			_bar(r["pos"] + Vector3(0, 2.5, 0), 70.0, float(r["hp"]) / float(r["max"]), Color(0.95, 0.25, 0.25))
+			_bar(r["pos"] + Vector3(0, 2.15, 0), 70.0, float(r["hp"]) / float(r["max"]), Color(0.95, 0.25, 0.25))
 	if chef["down"] <= 0.0:
-		var p: Vector2 = _bar(chef["pos"] + Vector3(0, 3.9, 0), 92.0, float(chef["hp"]) / 100.0, Color(0.3, 0.9, 0.3))
+		var p: Vector2 = _bar(chef["pos"] + Vector3(0, 3.35, 0), 92.0, float(chef["hp"]) / 100.0, Color(0.3, 0.9, 0.3))
 		for i in 3:
 			var seg := Rect2(p.x - 46.0 + 32.0 * float(i), p.y + 16.0, 28.0, 8.0)
 			hud.draw_rect(seg.grow(2.0), Color(0.1, 0.12, 0.22, 0.9))
