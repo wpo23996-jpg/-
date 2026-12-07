@@ -8,7 +8,7 @@ if [ -f tools/zt_sweep ]; then
   k=0
   for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
     for h in $(cat tools/zt_sweep); do
-      ( timeout 240 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 9000 res://zt_game.tscn -- --demo --fast=4 --level=$n --hp=$h --limit=900 2>&1 | grep -a "ZTGAME.*\(WON\|LOST\|TIMEOUT\)\|SCRIPT\|Tween\|ERROR: [A-Z]" | sort | uniq -c | head -n 6 > preview/lv/s_${n}_$h.txt ) &
+      ( timeout 240 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 30 --quit-after 9000 res://zt_game.tscn -- --demo --fast=4 --level=$n --hpk=$h --limit=900 2>&1 | grep -a "ZTGAME.*\(WON\|LOST\|TIMEOUT\)\|SCRIPT\|Tween\|ERROR: [A-Z]" | sort | uniq -c | head -n 6 > preview/lv/s_${n}_$h.txt ) &
       k=$((k+1)); if (( k % 4 == 0 )); then wait; fi
     done
   done

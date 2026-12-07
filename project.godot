@@ -3,9 +3,9 @@ config_version=5
 
 [application]
 
-config/name="Kitchen Defense"
-config/icon="res://assets/kitchen/ui3/app_icon.png"
-run/main_scene="res://front.tscn"
+config/name="灶台乱斗"
+config/icon="res://assets/zt/app_icon.png"
+run/main_scene="res://zt_menu.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [display]
