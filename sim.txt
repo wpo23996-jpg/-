@@ -1,0 +1,51 @@
+== level 1
+ZTGAME level=1 前厅入门竞技场 routes=1 spots=6 props=0 crates=3
+ZTGAME level=1 hp=3.5 WON reached=6 kills=87 clock=298 lives=20 gold=71 towers=6
+exit 0
+== level 2
+ZTGAME level=2 烈焰烧烤竞技场 routes=2 spots=6 props=7 crates=0
+ZTGAME level=2 hp=3.1 WON reached=6 kills=114 clock=362 lives=20 gold=114 towers=6
+exit 0
+== level 3
+ZTGAME level=3 食材加工工坊 routes=2 spots=6 props=2 crates=0
+ZTGAME level=3 hp=3.7 WON reached=6 kills=114 clock=356 lives=20 gold=114 towers=6
+exit 0
+== level 4
+ZTGAME level=4 冰霜冷库竞技场 routes=2 spots=6 props=2 crates=0
+ZTGAME level=4 hp=3.2 WON reached=6 kills=114 clock=301 lives=20 gold=114 towers=6
+exit 0
+== level 5
+ZTGAME level=5 中央料理竞技场 routes=3 spots=6 props=5 crates=0
+ZTGAME level=5 hp=4.1 WON reached=6 kills=113 clock=416 lives=19 gold=106 towers=6
+exit 0
+== level 6
+ZTGAME level=6 地下酒窖迷宫 routes=3 spots=6 props=5 crates=1
+ZTGAME level=6 hp=3.5 WON reached=6 kills=114 clock=403 lives=20 gold=24 towers=6
+exit 0
+== level 7
+ZTGAME level=7 焦糖甜品熔炉 routes=2 spots=6 props=5 crates=0
+ZTGAME level=7 hp=2.85 WON reached=6 kills=114 clock=277 lives=20 gold=114 towers=6
+exit 0
+== level 8
+ZTGAME level=8 机械传送厨房 routes=2 spots=6 props=13 crates=0
+ZTGAME level=8 hp=2.9 WON reached=6 kills=114 clock=317 lives=20 gold=114 towers=6
+exit 0
+== level 9
+ZTGAME level=9 终极御膳大殿 routes=3 spots=6 props=10 crates=2
+ZTGAME level=9 hp=3.25 WON reached=6 kills=112 clock=422 lives=16 gold=56 towers=6
+exit 0
+== level 10
+ZTGAME level=10 首领挑战：鼠王角斗场 routes=2 spots=6 props=5 crates=0
+ZTGAME level=10 hp=2.2 WON reached=3 kills=29 clock=199 lives=9 gold=47 towers=4
+exit 0
+== level 11
+ZTGAME level=11 中央抢奶酪 + 跨服偷袭 routes=2 spots=6 props=4 crates=0
+ZTGAME level=11 hp=3.1 WON reached=6 kills=113 clock=338 lives=19 gold=106 towers=6
+exit 0
+== level 12
+ZTGAME level=12 hp=1 WON reached=6 kills=59 clock=169 lives=18 gold=805 towers=0
+exit 0
+== level 13
+ZTGAME level=13 无尽鼠潮 + 全球榜冲分 routes=2 spots=6 props=6 crates=0
+ZTGAME level=13 TIMEOUT reached=13 kills=278 clock=1000 lives=20 gold=1646 towers=6 rats=9
+exit 0
