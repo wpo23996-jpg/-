@@ -45,7 +45,7 @@ const CHEF_SPEED: float = 3.0
 
 var D: float = 0.0
 var cam: Camera3D
-var camera_zoom: float = 31.0
+var camera_zoom: float = 12.0
 var pinch_last_distance: float = 0.0
 var path: Array = []
 var cum: Array = []
@@ -183,10 +183,12 @@ func _ready() -> void:
 	e.ambient_light_color = Color(1.0, 0.96, 0.9)
 	e.ambient_light_energy = 0.95
 	env.environment = e
+	env.name = "WorldEnvironment"
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, -28.0, 0.0)
 	sun.light_energy = 1.1
+	sun.name = "DirectionalLight3D"
 	add_child(sun)
 	map_tex = load(A + String(LEVELS[level - 1][0])) # retained for the existing minimap and fallback UI
 	_build_open_arena()
@@ -1042,7 +1044,7 @@ func _fire(t: Dictionary, r: Dictionary) -> void:
 
 func _process(dt: float) -> void:
 	# Desktop keyboard support mirrors the mobile virtual stick.
-	if not joy_live and menu == null:
+	if not joy_live and menu == null and not demo:
 		var keys := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 		if keys.length() > 0.08:
 			joy = keys
@@ -2450,10 +2452,10 @@ func _tap(sp: Vector2) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and menu == null:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera_zoom = clampf(camera_zoom - 2.0, 18.0, 40.0)
+			camera_zoom = clampf(camera_zoom - 2.0, 9.0, 40.0)
 			return
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera_zoom = clampf(camera_zoom + 2.0, 18.0, 40.0)
+			camera_zoom = clampf(camera_zoom + 2.0, 9.0, 40.0)
 			return
 		elif ev.button_index == MOUSE_BUTTON_RIGHT:
 			want_attack = true
@@ -2489,7 +2491,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var pinch_keys := touch_from.keys()
 			var pinch_distance: float = touch_from[pinch_keys[0]][2].distance_to(touch_from[pinch_keys[1]][2])
 			if pinch_last_distance > 0.0:
-				camera_zoom = clampf(camera_zoom - (pinch_distance - pinch_last_distance) * 0.025, 18.0, 40.0)
+				camera_zoom = clampf(camera_zoom - (pinch_distance - pinch_last_distance) * 0.025, 9.0, 40.0)
 			pinch_last_distance = pinch_distance
 		if ev.index != joy_id:
 			return

@@ -14,11 +14,11 @@ echo "exit=$?" >> "$OUT/headless_log.txt"
 
 # 2) the same scene in a real window (software OpenGL), recorded frame by frame
 xvfb-run -a -s "-screen 0 1280x720x24" timeout 600 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
-  --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 1500 res://zt_open_arena.tscn -- --demo --fast=2 > "$OUT/window_log.txt" 2>&1
+  --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 1500 res://zt_open_arena.tscn -- --demo --fast=1 > "$OUT/window_log.txt" 2>&1
 echo "exit=$?" >> "$OUT/window_log.txt"
 if [ -s "$OUT/raw.avi" ]; then
   ffmpeg -loglevel error -y -i "$OUT/raw.avi" -c:v libx264 -preset fast -pix_fmt yuv420p -crf 23 -an "$OUT/open_arena.mp4"
-  for t in 01 08 16 24 32 40 48; do
+  for t in 02 10 18 26 34 42 49; do
     ffmpeg -loglevel error -y -ss $t -i "$OUT/open_arena.mp4" -frames:v 1 -q:v 3 "$OUT/shot_$t.jpg"
   done
 fi
