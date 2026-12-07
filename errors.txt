@@ -1,0 +1,1 @@
+preview/zg/log_zt_lobby.txt:7:ERROR: Node not inside tree. Use look_at_from_position() instead.

@@ -1,0 +1,25 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+Movie Maker mode enabled, recording movie at 30 FPS...
+ZTGAME level=1 前厅入门竞技场 routes=1 spots=6 props=0 crates=3
+ZTGAME t=0 wave=0 rats=0 gold=140 lives=20 towers=0
+ZTGAME t=5 wave=1 rats=2 gold=70 lives=20 towers=1
+ZTGAME t=10 wave=1 rats=6 gold=108 lives=20 towers=1
+ZTGAME t=15 wave=1 rats=7 gold=58 lives=20 towers=2
+ZTGAME t=20 wave=1 rats=6 gold=39 lives=20 towers=2
+ZTGAME t=25 wave=1 rats=4 gold=55 lives=20 towers=2
+ZTGAME t=30 wave=1 rats=2 gold=3 lives=20 towers=3
+ZTGAME t=35 wave=1 rats=1 gold=11 lives=20 towers=3
+ZTGAME t=40 wave=1 rats=1 gold=11 lives=20 towers=3
+ZTGAME t=45 wave=1 rats=0 gold=19 lives=20 towers=3
+ZTGAME t=50 wave=2 rats=1 gold=44 lives=20 towers=3
+ZTGAME t=55 wave=2 rats=6 gold=52 lives=20 towers=3
+----------------
+Done recording movie at path: /home/runner/work/-/-/preview/zg/raw.avi
+900 frames at 30 FPS (movie length: 00:00:30), recorded in 00:02:07 (23% of real-time speed).
+CPU time: 98.11 seconds (average: 109.01 ms/frame)
+GPU time: 103.09 seconds (average: 114.54 ms/frame)
+----------------

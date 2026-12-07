@@ -1,0 +1,14 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+Movie Maker mode enabled, recording movie at 30 FPS...
+ERROR: Node not inside tree. Use look_at_from_position() instead.
+   at: look_at (scene/3d/node_3d.cpp:939)
+----------------
+Done recording movie at path: /home/runner/work/-/-/preview/zg/raw.avi
+75 frames at 30 FPS (movie length: 00:00:02), recorded in 00:00:14 (14% of real-time speed).
+CPU time: 5.74 seconds (average: 76.48 ms/frame)
+GPU time: 1.10 seconds (average: 14.69 ms/frame)
+----------------
