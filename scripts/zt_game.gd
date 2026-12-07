@@ -1977,11 +1977,12 @@ func _show_result(won: bool, earned: int, pay_cheese: int, pay_gems: int) -> voi
 	banner.visible = false
 	again.get_parent().visible = false
 	screen.modulate.a = 0.0
-	hero.position.y = -210.0
+	hero.pivot_offset = Vector2(415, 400)
+	hero.scale = Vector2(0.86, 0.86)
 	var tw := screen.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(screen, "modulate:a", 1.0, 0.25)
-	tw.tween_property(hero, "position:y", -250.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(hero, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _mini(p: Vector3) -> Vector2:

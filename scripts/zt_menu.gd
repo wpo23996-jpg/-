@@ -942,7 +942,7 @@ func _fill_shop() -> void:
 			card.position = Vector2(500 + 250 * col, 134 + 312 * row)
 			card.size = Vector2(232, 250)
 			shop_root.add_child(card)
-			var name_lab := _label(String(g[1]), 28 if String(g[1]).length() < 6 else 24, Color(1, 1, 1), 10)
+			var name_lab := _label(String(g[1]), 28 if String(g[1]).length() <= 6 else 24, Color(1, 1, 1), 10)
 			name_lab.position = Vector2(0, 8)
 			name_lab.size = Vector2(232, 40)
 			name_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
