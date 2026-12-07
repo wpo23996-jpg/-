@@ -10,7 +10,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" timeout 200 "$GODOT" --path . --audio-dri
   --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 75 res://zt_menu.tscn > "$OUT/log_menu.txt" 2>&1
 [ -s "$OUT/raw.avi" ] && ffmpeg -loglevel error -y -sseof -0.2 -i "$OUT/raw.avi" -frames:v 1 -q:v 2 "$OUT/screen_menu.jpg"
 rm -f "$OUT/raw.avi"
-for pg in home modes levels workshop shop; do
+for pg in home modes levels workshop shop wardrobe loading; do
   xvfb-run -a -s "-screen 0 1280x720x24" timeout 200 "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 \
     --resolution 1280x720 --fixed-fps 30 --write-movie "$OUT/raw.avi" --quit-after 60 res://zt_menu.tscn -- --page=$pg > "$OUT/log_page_$pg.txt" 2>&1
   [ -s "$OUT/raw.avi" ] && ffmpeg -loglevel error -y -sseof -0.2 -i "$OUT/raw.avi" -frames:v 1 -q:v 2 "$OUT/page_$pg.jpg"

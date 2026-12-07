@@ -1828,61 +1828,160 @@ func _tint(n: Node, col: Color) -> void:
 		_tint(c, col)
 
 
+func _result_btn(text: String, col: Color, dark_text: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.size = Vector2(226, 86)
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", 34)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := _flat(col.darkened(0.12) if st == "pressed" else col, 12, Color(0.05, 0.05, 0.09), 5)
+		sb.border_width_bottom = 8 if st == "pressed" else 14
+		b.add_theme_stylebox_override(st, sb)
+	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, Color(0.05, 0.05, 0.09) if dark_text else Color(1, 1, 1))
+	b.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.09))
+	b.add_theme_constant_override("outline_size", 0 if dark_text else 10)
+	b.focus_mode = Control.FOCUS_NONE
+	_press_fx(b)
+	return b
+
+
+func _result_plate(parent: Control, pos: Vector2, size: Vector2) -> Panel:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", _flat(Color(0.2, 0.27, 0.31, 0.96), 20, Color(0.6, 0.47, 0.36), 4))
+	p.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	p.position = pos
+	p.size = size
+	parent.add_child(p)
+	return p
+
+
 func _show_result(won: bool, earned: int, pay_cheese: int, pay_gems: int) -> void:
-	# the end-of-battle card: verdict, stars, the tally and what was paid into the save, over the three buttons
-	var veil := ColorRect.new()
-	veil.color = Color(0.03, 0.02, 0.08, 0.66)
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ui.add_child(veil)
-	var card := Panel.new()
-	card.add_theme_stylebox_override("panel", _flat(Color(0.15, 0.14, 0.3), 28, Color(0.07, 0.06, 0.13), 8))
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.position = Vector2(-310, -240)
-	card.size = Vector2(620, 450)
-	card.pivot_offset = Vector2(310, 225)
-	veil.add_child(card)
-	var head := _text(70, Color(1.0, 0.82, 0.2) if won else Color(0.95, 0.42, 0.34), 16)
-	head.text = "胜利！" if won else "奶酪被偷光了"
-	head.position = Vector2(0, 14)
-	head.size = Vector2(620, 92)
-	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_child(head)
-	var star_row := _text(62, Color(1.0, 0.8, 0.2), 10)
-	star_row.text = "★".repeat(earned) + "☆".repeat(3 - earned)
-	star_row.position = Vector2(0, 104)
-	star_row.size = Vector2(620, 76)
-	star_row.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_child(star_row)
-	var tally := _text(22, Color(0.97, 0.92, 0.78), 5)
-	tally.text = "第 %d 关 · %s\n击杀 %d    守到第 %d 波    剩余奶酪 %d/20" % [level, String(LEVELS[level - 1][1]), kills, wave, maxi(lives, 0)]
-	tally.position = Vector2(0, 186)
-	tally.size = Vector2(620, 64)
-	tally.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_child(tally)
-	var pay := Panel.new()
-	pay.add_theme_stylebox_override("panel", _flat(Color(0.08, 0.07, 0.16), 18, Color(1.0, 0.77, 0.25), 4))
-	pay.position = Vector2(110, 262)
-	pay.size = Vector2(400, 62)
-	card.add_child(pay)
-	pay.add_child(_icon("cheese.png", Vector2(26, 9), 44))
-	var pay_lab := _text(28, Color(1.0, 0.84, 0.25), 6)
-	pay_lab.text = "+%d          宝石 +%d" % [pay_cheese, pay_gems]
-	pay_lab.position = Vector2(80, 0)
-	pay_lab.size = Vector2(310, 62)
-	pay_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	pay.add_child(pay_lab)
-	var row: Control = again.get_parent()
-	ui.move_child(row, -1)
-	row.offset_top = 112
-	row.offset_bottom = 172
+	# The end-of-battle screen, laid out after the victory painting: verdict and stars on the left, the chef with his
+	# turrets in the middle, the tally and the pay on the right, two big buttons below. The art is cut from that painting.
+	var art: String = "art/"
+	var ink := Color(0.05, 0.05, 0.09)
+	var save := ConfigFile.new()
+	save.load("user://zt_save.cfg")
+	var total: int = 0
+	for v in save.get_value("progress", "stars", []):
+		total += int(v)
+	var screen := Control.new()
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(screen)
+	var back := TextureRect.new()
+	back.texture = load(A + "ui/art/bg_victory.jpg")
+	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.modulate = Color(1, 1, 1) if won else Color(0.8, 0.6, 0.66)
+	screen.add_child(back)
+	var hero := TextureRect.new()
+	hero.texture = load(A + "ui/art/hero_victory_group.png")
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero.set_anchors_preset(Control.PRESET_CENTER)
+	hero.position = Vector2(-420, -250)
+	hero.size = Vector2(830, 524)
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero.modulate = Color(1, 1, 1) if won else Color(0.5, 0.5, 0.56)
+	screen.add_child(hero)
+	var head := _text(124, Color(0.97, 0.93, 0.82) if won else Color(0.95, 0.42, 0.34), 26)
+	head.text = "胜利!" if won else "失败…"
+	head.position = Vector2(104, 18)
+	head.rotation = -0.09
+	screen.add_child(head)
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel", _flat(Color(0.13, 0.2, 0.24), 10, Color(0.42, 0.34, 0.3), 4))
+	bar.position = Vector2(64, 196)
+	bar.size = Vector2(266, 46)
+	screen.add_child(bar)
+	var fill := Panel.new()
+	fill.add_theme_stylebox_override("panel", _flat(Color(0.25, 0.55, 0.5), 6, Color(0, 0, 0, 0), 0))
+	fill.position = Vector2(6, 6)
+	fill.size = Vector2(254.0 * clampf(float(total) / 39.0, 0.04, 1.0), 34)
+	bar.add_child(fill)
+	var count := _text(26, Color(1, 1, 1), 8)
+	count.text = "★ %d/39" % total
+	count.size = Vector2(266, 44)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bar.add_child(count)
+	var medal := _text(50, Color(1.0, 0.8, 0.2), 12)
+	medal.text = "★".repeat(earned) + "☆".repeat(3 - earned)
+	medal.position = Vector2(26, 244)
+	screen.add_child(medal)
+	var where := _text(22, Color(0.97, 0.93, 0.82), 8)
+	where.text = "第 %d 关 · %s" % [level, String(LEVELS[level - 1][1])]
+	where.position = Vector2(34, 312)
+	screen.add_child(where)
+	var tally := _result_plate(screen, Vector2(-336, -170), Vector2(306, 102))
+	var tl := _text(27, Color(1, 1, 1), 8)
+	tl.text = "击杀  %d      守到第 %d 波" % [kills, wave]
+	tl.size = Vector2(306, 102)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tally.add_child(tl)
+	var pay := _result_plate(screen, Vector2(-296, -40), Vector2(266, 142))
+	var rows: Array = [["奶酪奖励", "icon_cheese.png", pay_cheese], ["宝石", "icon_gem.png", pay_gems]]
+	for i in 2:
+		var name_lab := _text(27, Color(1, 1, 1), 8)
+		name_lab.text = String(rows[i][0])
+		name_lab.position = Vector2(14, 14 + 60 * i)
+		name_lab.size = Vector2(118, 44)
+		name_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pay.add_child(name_lab)
+		pay.add_child(_icon(art + String(rows[i][1]), Vector2(138, 12 + 60 * i), 44))
+		var amount := _text(30, Color(1.0, 0.84, 0.25) if i == 0 else Color(1, 1, 1), 8)
+		amount.text = "+%d" % int(rows[i][2])
+		amount.position = Vector2(186, 12 + 60 * i)
+		pay.add_child(amount)
+	var again_btn := _result_btn("再玩一次", Color(0.97, 0.93, 0.82), true)
+	again_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	again_btn.position = Vector2(-500, -118)
+	again_btn.pressed.connect(_goto.bind(level))
+	screen.add_child(again_btn)
+	var can_go_on: bool = won and level < LEVELS.size()
+	var go_btn := _result_btn("继续" if can_go_on else "返回主页", Color(0.93, 0.42, 0.3), false)
+	go_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	go_btn.position = Vector2(-256, -118)
+	if can_go_on:
+		go_btn.pressed.connect(_goto.bind(level + 1))
+	else:
+		go_btn.pressed.connect(_to_menu)
+	screen.add_child(go_btn)
+	var home := _result_btn("", Color(0.24, 0.27, 0.37), false)
+	home.size = Vector2(96, 70)
+	home.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	home.position = Vector2(-104, 4)
+	home.add_child(_icon(art + "icon_home.png", Vector2(24, 8), 46))
+	home.pressed.connect(_to_menu)
+	screen.add_child(home)
+	var x: float = -470.0
+	for it in [["icon_cheese.png", int(save.get_value("wallet", "cheese", 300))], ["icon_gem.png", int(save.get_value("wallet", "gems", 20))]]:
+		var pill := Panel.new()
+		pill.add_theme_stylebox_override("panel", _flat(Color(0.08, 0.09, 0.15, 0.95), 16, ink, 4))
+		pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		pill.position = Vector2(x, 18)
+		pill.size = Vector2(150, 40)
+		screen.add_child(pill)
+		pill.add_child(_icon(art + String(it[0]), Vector2(-28, -8), 54))
+		var num := _text(24, Color(1, 1, 1), 8)
+		num.text = str(int(it[1]))
+		num.size = Vector2(150, 40)
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pill.add_child(num)
+		x += 186.0
 	banner.visible = false
-	menu_btn.text = "返回主页"
-	again.visible = true
-	menu_btn.visible = true
-	next_btn.visible = won and level < LEVELS.size()
-	card.scale = Vector2(0.7, 0.7)
-	var tw := card.create_tween()
-	tw.tween_property(card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	again.get_parent().visible = false
+	screen.modulate.a = 0.0
+	hero.position.y = -210.0
+	var tw := screen.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(screen, "modulate:a", 1.0, 0.25)
+	tw.tween_property(hero, "position:y", -250.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _mini(p: Vector3) -> Vector2:
