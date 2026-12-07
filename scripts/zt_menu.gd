@@ -295,7 +295,7 @@ func _draw_pedestal(c: Control, r: float, beam: float) -> void:
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _chef_stage(size: Vector2, tint: Color) -> Dictionary:
+func _chef_stage(size: Vector2, tint: Color, dist: float = 5.4) -> Dictionary:
 	# a small 3D stage drawn into the page: its own world, a camera, two lights and the chef on a pivot
 	var box := SubViewportContainer.new()
 	box.stretch = true
@@ -327,7 +327,7 @@ func _chef_stage(size: Vector2, tint: Color) -> Dictionary:
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.0, 1.15, 5.4), Vector3(0.0, 0.86, 0.0), Vector3.UP)
+	cam.look_at_from_position(Vector3(0.0, 1.15, dist), Vector3(0.0, 0.86, 0.0), Vector3.UP)
 	cam.current = true
 	var pivot := Node3D.new()
 	vp.add_child(pivot)
@@ -851,7 +851,7 @@ func _fill_wardrobe() -> void:
 		plate.position = Vector2(x, 30)
 		plate.size = Vector2(298, 320)
 		wardrobe_info.add_child(plate)
-		var stage3: Dictionary = _chef_stage(Vector2(250, 190), s[3])
+		var stage3: Dictionary = _chef_stage(Vector2(250, 190), s[3], 3.7)
 		var show_box: SubViewportContainer = stage3["box"]
 		show_box.position = Vector2(24, -14)
 		plate.add_child(show_box)

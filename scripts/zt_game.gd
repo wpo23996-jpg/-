@@ -918,7 +918,7 @@ func _process(dt: float) -> void:
 	_hud_tick(dt)
 	if card_open:
 		if demo and not hold_cards:
-			card_wait -= dt
+			card_wait -= dt / maxf(Engine.time_scale, 0.01)
 			if card_wait <= 0.0:
 				_pick_card(0)
 		return
@@ -2378,7 +2378,8 @@ func _offer_cards() -> void:
 	pool.shuffle()
 	card_pick = pool.slice(0, 3)
 	card_open = true
-	card_wait = 1.4
+	card_wait = 2.2
+	_close_menu()
 	card_veil = ColorRect.new()
 	card_veil.color = Color(0.03, 0.02, 0.08, 0.72)
 	card_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
