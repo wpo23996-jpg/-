@@ -1282,6 +1282,8 @@ func _shots(dt: float) -> void:
 						q["hot"] = 2.0
 			if s.get("bat", false):
 				_crit_text(goal, "280!")
+				if demo:
+					print("ZTEVENT crit280 frame=", Engine.get_process_frames())
 				_shake(0.3)
 				_sfx("boom")
 				_burst(goal, Color(1.0, 0.5, 0.1), 24, 7.0)
@@ -1377,6 +1379,8 @@ func _chef(dt: float) -> void:
 			dash_t = 0.18
 			dash_ghost_t = 0.0
 			dash_ghosts = 3
+			if demo:
+				print("ZTEVENT dash frame=", Engine.get_process_frames())
 			dash_dir = mv.normalized() if mv.length() > 0.08 else Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
 			_sfx("swing")
 			_ring(chef["pos"], Color(0.7, 0.95, 1.0), 1.4)
@@ -1422,7 +1426,7 @@ func _chef(dt: float) -> void:
 	# a press up to 0.12 s before the swing ends is remembered and goes off the moment it can
 	if want_attack:
 		want_attack = false
-		atk_buf = 0.12
+		atk_buf = 0.12 + dt
 	atk_buf = maxf(0.0, atk_buf - dt)
 	if atk_buf > 0.0 and chef_attack_cd <= 0.0:
 		atk_buf = 0.0
@@ -1445,6 +1449,8 @@ func _chef(dt: float) -> void:
 		chef["t"] += dt
 		if chef["t"] >= 0.07 and not chef.get("cut", true):
 			chef["cut"] = true
+			if demo:
+				print("ZTEVENT swing frame=", Engine.get_process_frames())
 			var big_one: bool = fury >= 5 or energy >= 100.0
 			_slash(chef["pos"], chef["yaw"], Color(1.0, 0.35, 0.1) if (big_one or chef_skin == "flame") else Color(1.0, 0.82, 0.3), 3.4 if big_one else 1.9)
 		if chef["t"] >= 0.16 and not chef["hit"]:
@@ -1482,6 +1488,8 @@ func _chef(dt: float) -> void:
 					r["knockback_t"] = 0.16
 					hitstop = maxf(hitstop, 0.035)
 					_hit_flash(r)
+					if demo:
+						print("ZTEVENT hit frame=", Engine.get_process_frames())
 					var body: Node3D = r["inst"]
 					var full: Vector3 = Vector3.ONE * float(r["sc"])
 					var sq := body.create_tween()
@@ -1498,6 +1506,8 @@ func _chef(dt: float) -> void:
 					away.y = 0.0
 					if away.length() < 2.4:
 						sh["bat"] = true
+						if demo:
+							print("ZTEVENT bat frame=", Engine.get_process_frames())
 						sh["dur"] = float(sh["dur"]) * 0.5
 						sh["dmg"] = 280.0
 						shake = true
@@ -2522,6 +2532,8 @@ func _draw_energy() -> void:
 
 func _hud_tick(dt: float) -> void:
 	pulse_t += maxf(dt, 0.008)
+	if card_open and tip != null:
+		tip.visible = false
 	if energy_ring != null:
 		energy_ring.queue_redraw()
 		# a full charge makes the pan button throb until it is spent
@@ -2867,6 +2879,8 @@ func _orbs(dt: float) -> void:
 			if float(t.get("over", 0.0)) <= 0.0 and t["pos"].distance_to(chef["pos"]) < 2.4:
 				orb_held -= 1
 				t["over"] = 8.0
+				if demo:
+					print("ZTEVENT overload frame=", Engine.get_process_frames())
 				var fire := CPUParticles3D.new()
 				var sm := SphereMesh.new()
 				sm.radius = 0.1

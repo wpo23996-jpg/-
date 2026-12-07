@@ -288,7 +288,7 @@ func _fx3(col: Color, add: bool) -> StandardMaterial3D:
 	return m
 
 
-func _stage(show: float, with_chef: bool, skin_id: String = "classic") -> Dictionary:
+func _stage(show: float, with_chef: bool, skin_id: String = "classic", close: bool = false) -> Dictionary:
 	# A real 3D stage drawn at 768 px and shown smaller, so it stays sharp on a phone screen:
 	# a metal drum with a lit ring, a column of light, three lights, and the chef standing on it.
 	var px_size: int = 768
@@ -332,7 +332,10 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic") -> Dictio
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.0, 1.7, 6.5), Vector3(0.0, 0.74, 0.0), Vector3.UP)
+	if close:
+		cam.look_at_from_position(Vector3(0.0, 1.55, 4.7), Vector3(0.0, 0.84, 0.0), Vector3.UP)
+	else:
+		cam.look_at_from_position(Vector3(0.0, 1.7, 6.5), Vector3(0.0, 0.74, 0.0), Vector3.UP)
 	cam.current = true
 	# the drum
 	var drum := MeshInstance3D.new()
@@ -1001,7 +1004,7 @@ func _fill_wardrobe() -> void:
 		halo.size = Vector2(320, 320)
 		halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		plate.add_child(halo)
-		var st: Dictionary = _stage(292.0, true, id)
+		var st: Dictionary = _stage(292.0, true, id, true)
 		var show_box: SubViewportContainer = st["box"]
 		show_box.position = Vector2(4, 22)
 		plate.add_child(show_box)
@@ -1489,6 +1492,8 @@ func _gacha_run(prize: Array, held: bool) -> void:
 	halo.size = Vector2(660, 660)
 	mid.add_child(halo)
 	var pan := _pic(A + "ui/pan.png", Vector2(-130, 60), Vector2(260, 260))
+	pan.name = "pan"
+	head.name = "head"
 	pan.pivot_offset = Vector2(130, 130)
 	mid.add_child(pan)
 	var box := _pic(ART + "mystery_box.png", Vector2(-95, -40), Vector2(190, 160))
@@ -1519,6 +1524,8 @@ func _gacha_run(prize: Array, held: bool) -> void:
 func _gacha_burst(mid: Control, box: Control, pillar: Polygon2D, halo: Control, prize: Array, hue: Color, held: bool) -> void:
 	_sfx("coin")
 	box.visible = false
+	mid.get_node("pan").visible = false
+	mid.get_node("head").visible = false
 	var flash := ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.9)
 	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1573,7 +1580,7 @@ func _gacha_burst(mid: Control, box: Control, pillar: Polygon2D, halo: Control, 
 	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tag.add_child(tl)
 	if prize[0] == "skin":
-		var st: Dictionary = _stage(230.0, true, String(prize[1]))
+		var st: Dictionary = _stage(230.0, true, String(prize[1]), true)
 		var sb: SubViewportContainer = st["box"]
 		sb.position = Vector2(95, 4)
 		card.add_child(sb)
@@ -1591,7 +1598,7 @@ func _gacha_burst(mid: Control, box: Control, pillar: Polygon2D, halo: Control, 
 	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(dl)
 	var ok := _btn("收下", Vector2(220, 64), YELLOW, 30)
-	ok.position = Vector2(-110, 250)
+	ok.position = Vector2(-110, 70)
 	ok.modulate.a = 0.0
 	ok.pressed.connect(_gacha_done)
 	mid.add_child(ok)
