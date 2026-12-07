@@ -2,7 +2,7 @@ extends Control
 # 灶台乱斗 front end: home, game modes, turret workshop and chef's shop, laid out after the UI paintings and built from
 # the pieces tools/cut_ui_art.py cuts out of them. Everything the player keeps lives in user://zt_save.cfg.
 const NAMES: Array = ["前厅入门竞技场", "烈焰烧烤竞技场", "食材加工工坊", "冰霜冷库竞技场", "中央料理竞技场", "地下酒窖迷宫", "焦糖甜品熔炉", "机械传送厨房", "终极御膳大殿", "首领挑战：鼠王角斗场", "中央抢奶酪 + 跨服偷袭", "主厨自由颠勺（厨神反击）", "无尽鼠潮 + 全球榜冲分"]
-const Skin = preload("res://scripts/zt_skin.gd")
+const Outfit = preload("res://scripts/zt_skin.gd")
 const SAVE: String = "user://zt_save.cfg"
 const A: String = "res://assets/zt/"
 const ART: String = "res://assets/zt/ui/art/"
@@ -406,7 +406,7 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic") -> Dictio
 		qm.size = Vector2(1.5, 1.5)
 		blob.mesh = qm
 		var sh: StandardMaterial3D = _fx3(Color(0, 0, 0, 0.5), false)
-		sh.albedo_texture = Skin._spark()
+		sh.albedo_texture = Outfit._spark()
 		blob.material_override = sh
 		blob.position.y = 0.02
 		vp.add_child(blob)
@@ -420,8 +420,8 @@ func _stage(show: float, with_chef: bool, skin_id: String = "classic") -> Dictio
 				anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR if (an == "walk" or an == "idle") else Animation.LOOP_NONE
 			if anim.has_animation("idle"):
 				anim.play("idle")
-		Skin.apply(model, skin_id)
-		Skin.aura(model, skin_id)
+		Outfit.apply(model, skin_id)
+		Outfit.aura(model, skin_id)
 		pivot.rotation.y = 0.35
 		out["pivot"] = pivot
 		out["model"] = model
@@ -531,8 +531,8 @@ func _process(dt: float) -> void:
 
 func _dress_home() -> void:
 	if chef_model != null:
-		Skin.apply(chef_model, skin)
-		Skin.aura(chef_model, skin)
+		Outfit.apply(chef_model, skin)
+		Outfit.aura(chef_model, skin)
 
 
 # ---------- the bar every page shares
@@ -707,7 +707,7 @@ func _build_home() -> void:
 	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(low)
 	var embers := CPUParticles2D.new()
-	embers.texture = Skin._spark()
+	embers.texture = Outfit._spark()
 	embers.amount = 46
 	embers.lifetime = 7.0
 	embers.preprocess = 7.0
@@ -994,7 +994,7 @@ func _fill_wardrobe() -> void:
 		plate.size = Vector2(300, 448)
 		wardrobe_info.add_child(plate)
 		var halo := TextureRect.new()
-		halo.texture = Skin._spark()
+		halo.texture = Outfit._spark()
 		halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		halo.modulate = Color(hue.r, hue.g, hue.b, 0.4)
 		halo.position = Vector2(-10, 10)
@@ -1482,7 +1482,7 @@ func _gacha_run(prize: Array, held: bool) -> void:
 	pillar.scale = Vector2(0.0, 1.0)
 	mid.add_child(pillar)
 	var halo := TextureRect.new()
-	halo.texture = Skin._spark()
+	halo.texture = Outfit._spark()
 	halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	halo.modulate = Color(hue.r, hue.g, hue.b, 0.0)
 	halo.position = Vector2(-330, -390)

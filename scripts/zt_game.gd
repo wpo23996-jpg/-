@@ -1,7 +1,7 @@
 extends Node3D
 # 灶台乱斗 第1关「前厅入门竞技场」: the painted arena from the asset pack is the floor, rats follow its road
 # from the skull gate to the golden gate, the chef runs freely and swings the pan, turrets are built beside the road.
-const Skin = preload("res://scripts/zt_skin.gd")
+const Outfit = preload("res://scripts/zt_skin.gd")
 const A: String = "res://assets/zt/"
 const W: float = 32.0
 const PITCH: float = 50.0
@@ -181,6 +181,22 @@ var dash_btn: Button
 var dust: CPUParticles3D
 var slash_mesh: ArrayMesh
 var flash_mat: StandardMaterial3D
+var atk_buf: float = 0.0
+var dash_ghosts: int = 0
+var slash_shader: Shader
+var orbs: Array = []
+var orb_held: int = 0
+var orb_badge: MeshInstance3D
+const SLASH_CODE: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float fade = 1.0;
+void fragment() {
+	ALBEDO = tint.rgb * (0.7 + COLOR.r);
+	ALPHA = COLOR.a * fade;
+}
+"""
 var buff_chili: float = 1.0
 var buff_honey: float = 1.0
 var buff_splash: float = 1.0
@@ -378,8 +394,8 @@ func _make_chef() -> void:
 	holder.add_child(turn)
 	var inst: Node3D = _glb("chef.glb").instantiate()
 	turn.add_child(inst)
-	Skin.apply(inst, chef_skin)
-	Skin.aura(inst, chef_skin)
+	Outfit.apply(inst, chef_skin)
+	Outfit.aura(inst, chef_skin)
 	dust = CPUParticles3D.new()
 	var puff := SphereMesh.new()
 	puff.radius = 0.09
@@ -407,6 +423,15 @@ func _make_chef() -> void:
 	dust.position = Vector3(0, 0.08, 0)
 	dust.emitting = false
 	holder.add_child(dust)
+	orb_badge = MeshInstance3D.new()
+	var ob := SphereMesh.new()
+	ob.radius = 0.16
+	ob.height = 0.32
+	orb_badge.mesh = ob
+	orb_badge.material_override = _fx_mat(Color(1.0, 0.85, 0.25), false)
+	orb_badge.position.y = CHEF_H + 0.55
+	orb_badge.visible = false
+	holder.add_child(orb_badge)
 	var sc: float = CHEF_H / 1.7
 	inst.scale = Vector3.ONE * sc
 	var anim: AnimationPlayer = _anims(inst)
@@ -922,6 +947,8 @@ func _damage(r: Dictionary, dmg: float, slowf: float, col: Color = Color(1.0, 0.
 		energy = minf(100.0, energy + 3.0)
 		_sfx("coin")
 		kills += 1
+		if level != 12 and not towers.is_empty() and randf() < 0.15:
+			_drop_orb(r["pos"])
 		if level == 12 and randf() < 0.6:
 			var ball := MeshInstance3D.new()
 			var bs := SphereMesh.new()
@@ -990,6 +1017,7 @@ func _process(dt: float) -> void:
 	_towers(dt)
 	_shots(dt)
 	_chef(dt)
+	_orbs(dt)
 	_props(dt)
 	_ghosts(dt)
 	_tutorial_update(dt)
@@ -1158,7 +1186,7 @@ func _towers(dt: float) -> void:
 		var top: Node3D = t["top"]
 		top.rotation.y = lerp_angle(top.rotation.y, atan2(-dv.x, -dv.z), minf(1.0, dt * 9.0))
 		if t["cd"] <= 0.0:
-			t["cd"] = float(st[2]) / (buff_chili if t["kind"] == "chili" else 1.0)
+			t["cd"] = float(st[2]) / (buff_chili if t["kind"] == "chili" else 1.0) / (2.0 if float(t.get("over", 0.0)) > 0.0 else 1.0)
 			_fire(t, best)
 
 
@@ -1249,7 +1277,15 @@ func _shots(dt: float) -> void:
 				if not q["dead"] and q["pos"].distance_to(r["pos"]) < rad:
 					if q["hot"] > 0.0:
 						hot = true
-					_damage(q, s["dmg"], 1.0, Color(0.95, 0.75, 0.6))
+					_damage(q, s["dmg"], 1.0, Color(1.0, 0.9, 0.2) if s.get("bat", false) else Color(0.95, 0.75, 0.6), s.get("bat", false))
+					if s.get("bat", false):
+						q["hot"] = 2.0
+			if s.get("bat", false):
+				_crit_text(goal, "280!")
+				_shake(0.3)
+				_sfx("boom")
+				_burst(goal, Color(1.0, 0.5, 0.1), 24, 7.0)
+				_ring(goal, Color(1.0, 0.7, 0.15), rad * 1.6)
 			if hot:
 				# 铁板爆炒: a meatball on burning rats splashes a further 35 percent wider
 				_react(goal, "铁板爆炒", Color(1.0, 0.4, 0.25))
@@ -1331,14 +1367,16 @@ func _chef(dt: float) -> void:
 	var desired := Vector3.ZERO
 	if mv.length() > 0.08:
 		desired = mv.normalized() * chef_spd * minf(mv.length(), 1.0)
-	chef_velocity = chef_velocity.move_toward(desired, (16.0 if desired.length() > 0.01 else 20.0) * dt)
+	# eases toward the wanted speed: quick off the mark, a short glide to a stop
+	chef_velocity = chef_velocity.lerp(desired, 1.0 - exp(-dt * (11.0 if desired.length() > 0.01 else 14.0)))
 	dash_cd = maxf(0.0, dash_cd - dt)
 	if want_dash:
 		want_dash = false
 		if dash_cd <= 0.0:
-			dash_cd = 1.8
+			dash_cd = 2.5
 			dash_t = 0.18
 			dash_ghost_t = 0.0
+			dash_ghosts = 3
 			dash_dir = mv.normalized() if mv.length() > 0.08 else Vector3(sin(chef["yaw"]), 0.0, cos(chef["yaw"]))
 			_sfx("swing")
 			_ring(chef["pos"], Color(0.7, 0.95, 1.0), 1.4)
@@ -1346,8 +1384,9 @@ func _chef(dt: float) -> void:
 		dash_t -= dt
 		chef_velocity = dash_dir * chef_spd * 4.4
 		dash_ghost_t -= dt
-		if dash_ghost_t <= 0.0:
-			dash_ghost_t = 0.045
+		if dash_ghost_t <= 0.0 and dash_ghosts > 0:
+			dash_ghost_t = 0.06
+			dash_ghosts -= 1
 			_afterimage()
 		if dash_t <= 0.0:
 			chef_velocity = dash_dir * chef_spd
@@ -1380,8 +1419,13 @@ func _chef(dt: float) -> void:
 			anim.play("idle", 0.18)
 
 	chef_attack_cd = maxf(0.0, chef_attack_cd - dt)
-	if want_attack and chef_attack_cd <= 0.0:
+	# a press up to 0.12 s before the swing ends is remembered and goes off the moment it can
+	if want_attack:
 		want_attack = false
+		atk_buf = 0.12
+	atk_buf = maxf(0.0, atk_buf - dt)
+	if atk_buf > 0.0 and chef_attack_cd <= 0.0:
+		atk_buf = 0.0
 		chef_attack_cd = 0.48
 		_sfx("swing")
 		chef["state"] = "attack"
@@ -1438,9 +1482,30 @@ func _chef(dt: float) -> void:
 					r["knockback_t"] = 0.16
 					hitstop = maxf(hitstop, 0.035)
 					_hit_flash(r)
+					var body: Node3D = r["inst"]
+					var full: Vector3 = Vector3.ONE * float(r["sc"])
+					var sq := body.create_tween()
+					sq.tween_property(body, "scale", Vector3(full.x * 1.4, full.y * 0.55, full.z * 1.4), 0.04)
+					sq.tween_property(body, "scale", Vector3(full.x * 0.85, full.y * 1.25, full.z * 0.85), 0.07)
+					sq.tween_property(body, "scale", full, 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 					_flash(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.75, 0.35), 2.2, 0.16)
 					_burst(r["pos"] + Vector3(0, 0.5, 0), Color(1.0, 0.85, 0.45), 14, 5.5)
 					shake = true
+			for sh in shots:
+				# a meatball in reach of the swing is batted on: twice as fast, on fire, and it lands as a 280 crit
+				if sh["kind"] == "meat" and not sh.get("bat", false) and is_instance_valid(sh["node"]):
+					var away: Vector3 = sh["node"].position - chef["pos"]
+					away.y = 0.0
+					if away.length() < 2.4:
+						sh["bat"] = true
+						sh["dur"] = float(sh["dur"]) * 0.5
+						sh["dmg"] = 280.0
+						shake = true
+						hitstop = maxf(hitstop, 0.05)
+						_sfx("hit")
+						_react(chef["pos"], "颠勺抽飞", Color(1.0, 0.85, 0.2))
+						_flash(sh["node"].position, Color(1.0, 0.6, 0.15), 3.0, 0.2)
+						_shot_glow(sh["node"], Color(1.0, 0.35, 0.05), 3.4, true)
 			for pr in props.duplicate():
 				if pr["k"] == "barrel" and pr["pos"].distance_to(chef["pos"] + fw * 0.65) < 1.9:
 					shake = true
@@ -1672,7 +1737,13 @@ func _demo(dt: float) -> void:
 			goal = r
 	var gp: Vector3 = chef["pos"]
 	var reach: float = 1.35
-	if goal != null:
+	if brawl and orb_held > 0 and not towers.is_empty():
+		gp = towers[0]["pos"]
+		reach = 0.0
+	elif brawl and not orbs.is_empty():
+		gp = orbs[0]["pos"]
+		reach = 0.0
+	elif goal != null:
 		gp = goal["pos"]
 	elif not balls.is_empty():
 		gp = balls[0].position
@@ -2417,6 +2488,7 @@ func _sfx(n: String) -> void:
 	for pl in sfx_players:
 		if not pl.playing:
 			pl.stream = sfx_streams[n]
+			pl.pitch_scale = randf_range(0.9, 1.1) if (n == "swing" or n == "hit") else 1.0
 			pl.play()
 			return
 
@@ -2702,15 +2774,14 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 				st.set_color(Color(1.0, 1.0, 1.0, float(e[2])) if inner else Color(0.55, 0.55, 0.55, float(e[2]) * 0.9))
 				st.add_vertex(e[1] if inner else e[0])
 		slash_mesh = st.commit()
+	if slash_shader == null:
+		slash_shader = Shader.new()
+		slash_shader.code = SLASH_CODE
 	var q := MeshInstance3D.new()
 	q.mesh = slash_mesh
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(col.r * 1.6, col.g * 1.6, col.b * 1.6, 1.0)
+	var m := ShaderMaterial.new()
+	m.shader = slash_shader
+	m.set_shader_parameter("tint", col)
 	q.material_override = m
 	add_child(q)
 	q.position = at + Vector3(0.0, 0.62, 0.0)
@@ -2719,8 +2790,121 @@ func _slash(at: Vector3, yaw: float, col: Color, reach: float) -> void:
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(q, "rotation:y", yaw + 0.35, 0.16).set_ease(Tween.EASE_OUT)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.16).set_ease(Tween.EASE_IN)
+	tw.tween_method(_slash_fade.bind(m), 1.0, 0.0, 0.16).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(q.queue_free)
+
+
+func _slash_fade(v: float, m: ShaderMaterial) -> void:
+	m.set_shader_parameter("fade", v)
+
+
+func _crit_text(p: Vector3, txt: String) -> void:
+	var l := Label3D.new()
+	l.text = txt
+	l.font = font
+	l.font_size = 150
+	l.pixel_size = 0.008
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.modulate = Color(1.0, 0.9, 0.15)
+	l.outline_size = 26
+	l.outline_modulate = Color(0.35, 0.1, 0.02)
+	add_child(l)
+	l.position = p + Vector3(0.0, 1.5, 0.0)
+	l.scale = Vector3.ONE * 2.0
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.35)
+	tw.tween_property(l, "modulate:a", 0.0, 0.3)
+	tw.parallel().tween_property(l, "outline_modulate:a", 0.0, 0.3)
+	tw.parallel().tween_property(l, "position:y", l.position.y + 0.8, 0.3)
+	tw.tween_callback(l.queue_free)
+
+
+func _drop_orb(p: Vector3) -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	holder.position = Vector3(p.x, 0.0, p.z)
+	var ball := MeshInstance3D.new()
+	var bs := SphereMesh.new()
+	bs.radius = 0.2
+	bs.height = 0.4
+	ball.mesh = bs
+	ball.material_override = _fx_mat(Color(1.0, 0.85, 0.25), false)
+	ball.position.y = 0.4
+	holder.add_child(ball)
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.5, 1.5)
+	q.mesh = qm
+	var gm: StandardMaterial3D = _fx_mat(Color(1.0, 0.8, 0.2, 0.8), true)
+	gm.albedo_texture = glow_tex
+	gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material_override = gm
+	q.position.y = 0.4
+	holder.add_child(q)
+	orbs.append({"node": holder, "ball": ball, "pos": holder.position, "t": 14.0})
+
+
+func _orbs(dt: float) -> void:
+	# glowing ingredients: picked up by walking over them, then poured into the first turret the chef comes near
+	for o in orbs.duplicate():
+		o["t"] -= dt
+		o["ball"].position.y = 0.4 + 0.1 * sin(clock * 5.0 + o["pos"].x)
+		var take: bool = chef["down"] <= 0.0 and o["pos"].distance_to(chef["pos"]) < 1.1
+		if take or o["t"] <= 0.0:
+			if take:
+				orb_held += 1
+				_burst(o["pos"] + Vector3(0, 0.4, 0), Color(1.0, 0.9, 0.4), 8, 3.0)
+				_sfx("coin")
+				_say("拿到发光食材，靠近炮塔让它过载")
+			o["node"].queue_free()
+			orbs.erase(o)
+	if orb_badge != null:
+		orb_badge.visible = orb_held > 0
+	if orb_held > 0 and chef["down"] <= 0.0:
+		for t in towers:
+			if float(t.get("over", 0.0)) <= 0.0 and t["pos"].distance_to(chef["pos"]) < 2.4:
+				orb_held -= 1
+				t["over"] = 8.0
+				var fire := CPUParticles3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.1
+				sm.height = 0.2
+				sm.radial_segments = 6
+				sm.rings = 3
+				var pm: StandardMaterial3D = _fx_mat(Color(1, 1, 1), true)
+				pm.vertex_color_use_as_albedo = true
+				sm.material = pm
+				fire.mesh = sm
+				fire.amount = 26
+				fire.lifetime = 0.7
+				fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+				fire.emission_ring_axis = Vector3(0, 1, 0)
+				fire.emission_ring_radius = 0.85
+				fire.emission_ring_inner_radius = 0.7
+				fire.emission_ring_height = 0.1
+				fire.direction = Vector3(0, 1, 0)
+				fire.spread = 10.0
+				fire.gravity = Vector3(0, 2.0, 0)
+				fire.initial_velocity_min = 1.0
+				fire.initial_velocity_max = 1.8
+				var ramp := Gradient.new()
+				ramp.set_color(0, Color(1.0, 0.85, 0.3, 0.95))
+				ramp.set_color(1, Color(1.0, 0.45, 0.1, 0.0))
+				fire.color_ramp = ramp
+				fire.position.y = 0.15
+				t["node"].add_child(fire)
+				t["over_fx"] = fire
+				_react(t["pos"], "过载狂暴", Color(1.0, 0.82, 0.2))
+				_ring(t["pos"], Color(1.0, 0.8, 0.2), 2.4)
+				_sfx("upgrade")
+				break
+	for t in towers:
+		if float(t.get("over", 0.0)) > 0.0:
+			t["over"] = float(t["over"]) - dt
+			if t["over"] <= 0.0 and t.has("over_fx") and is_instance_valid(t["over_fx"]):
+				t["over_fx"].queue_free()
 
 
 func _hit_flash(r: Dictionary) -> void:
