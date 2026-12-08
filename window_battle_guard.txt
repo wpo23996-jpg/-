@@ -1,0 +1,42 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+Vulkan 1.4.354 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+Movie Maker mode enabled, recording movie at 20 FPS...
+ZTARENA start mode=guard stage=1 pads=5 spawns=2 reach=true
+ZTEVENT build chili frame=0
+ZTARENA t=0 mode=guard wave=0 rats=0 lives=20 gold=70 kills=0 held=0 hp=100 safe=18.5
+ZTEVENT build chili frame=10
+ZTARENA t=5 mode=guard wave=1 rats=2 lives=20 gold=10 kills=0 held=0 hp=100 safe=18.5
+ZTEVENT swing frame=37
+ZTEVENT hit frame=38
+ZTEVENT swing frame=42
+ZTEVENT hit frame=43
+ZTEVENT swing frame=47
+ZTEVENT swing frame=52
+ZTEVENT hit frame=53
+ZTEVENT swing frame=57
+ZTEVENT hit frame=58
+ZTEVENT swing frame=63
+ZTEVENT hit frame=64
+ZTEVENT swing frame=72
+ZTEVENT hit frame=73
+ZTARENA t=10 mode=guard wave=1 rats=5 lives=20 gold=30 kills=2 held=0 hp=100 safe=18.5
+ZTEVENT swing frame=80
+ZTEVENT hit frame=81
+ZTEVENT swing frame=88
+ZTEVENT hit frame=89
+ZTEVENT ult frame=92
+ZTEVENT hit frame=92
+ZTEVENT swing frame=104
+ZTEVENT hit frame=105
+ZTEVENT swing frame=109
+----------------
+Done recording movie at path: /home/runner/work/-/-/shots/raw.avi
+110 frames at 20 FPS (movie length: 00:00:05), recorded in 00:00:34 (14% of real-time speed).
+CPU time: 0.32 seconds (average: 2.95 ms/frame)
+GPU time: 22.29 seconds (average: 202.63 ms/frame)
+----------------
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2284)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:604)
